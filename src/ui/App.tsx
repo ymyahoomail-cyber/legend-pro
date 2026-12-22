@@ -8,9 +8,23 @@ import { uid } from './brain';
 
 const page = (name: 'ChatHistory'|'Saved'|'Angel'|'MarketData'|'Settings') => lazy(() => import('./pages').then(m => ({ default: m[name] as React.ComponentType<any> })));
 const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('Angel'), MarketData = page('MarketData'), SettingsPage = page('Settings');
-const NAV: [Page|'new'|'backtest'|'futures', string, string][] = [['new', '＋', 'New Chat'], ['backtest', '📈', 'Supertrend Backtest'], ['futures', '⚡', 'Supertrend Futures Backtest'], ['history', '💬', 'Chat History'], ['saved', '★', 'Saved Analyses'], ['angel', '🔗', 'Data Source'], ['data', '📊', 'Market Data'], ['settings', '⚙', 'Settings']];
+type AppView = Page | 'backtest' | 'futures' | 'invest' | 'invest_future';
+const NAV: [AppView|'new', string, string][] = [
+  ['new', '＋', 'New Chat'],
+  ['invest', '💼', 'Invest'],
+  ['invest_future', '🎯', 'Invest Future'],
+  ['backtest', '📈', 'Supertrend Backtest'],
+  ['futures', '⚡', 'Supertrend Futures Backtest'],
+  ['history', '💬', 'Chat History'],
+  ['saved', '★', 'Saved Analyses'],
+  ['angel', '🔗', 'Data Source'],
+  ['data', '📊', 'Market Data'],
+  ['settings', '⚙', 'Settings'],
+];
 const BACKTEST_URL = './backtest/';
 const FUTURES_BACKTEST_URL = './futures-backtest/';
+const INVEST_URL = './invest/';
+const INVEST_FUTURE_URL = './invest-future/';
 
 const newChat = (s: AppSettings, from?: Query): ChatT => ({ id: uid(), title: 'New chat', updatedAt: Date.now(), hasRun: false, messages: [], context: from ?? { ...defaultQuery(), settings: { horizon: s.horizon, sidewaysPct: s.sidewaysPct, overlap: s.overlap } } });
 
@@ -41,7 +55,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, { error: Er
 
 export default function App() {
   const hash = /#angel=([\w-]+)/.exec(location.hash)?.[1] ?? '';
-  const [view, setView] = useState<Page|'backtest'|'futures'>(hash ? 'angel' : 'chat');
+  const [view, setView] = useState<AppView>(hash ? 'angel' : 'chat');
   const [menu, setMenu] = useState(false);
   const [settings, setSettingsState] = useState<AppSettings>(defaultSettings);
   const [metas, setMetas] = useState<DatasetMeta[]>([]);
@@ -55,7 +69,6 @@ export default function App() {
   const refreshData = useCallback(async () => setMetas(await db.metas()), []);
   const refreshStatus = useCallback(async () => { const s = await getStatus(); setStatus(s); return s; }, []);
 
-  // The interface is already on screen; storage and server status load behind it.
   useEffect(() => {
     if (hash) history.replaceState(null, '', location.pathname);
     (async () => {
@@ -64,7 +77,6 @@ export default function App() {
         const cfg = { ...defaultSettings, ...s };
         setSettingsState(cfg); setMetas(m);
         const list = all.sort((a, b) => b.updatedAt - a.updatedAt);
-        // One-time move of the previous version's saved context into a chat.
         const old = await db.get<Query>('context');
         if (old) {
           if (old.symbol || old.pattern) { const c = { ...newChat(cfg, old), title: 'Previous analysis', messages: [{ id: uid(), role: 'ai' as const, kind: (old.pattern ? 'rules' : 'stock') as 'rules'|'stock', query: old, text: old.pattern ? 'Aapka pichhla analysis:' : undefined }] }; await db.putChat(c); list.unshift(c); }
@@ -102,7 +114,6 @@ export default function App() {
     }).catch(() => {});
   }, []);
 
-  // Chats are written shortly after changes, and immediately when the app is hidden.
   const flush = useCallback(() => { clearTimeout(timer.current); const c = pending.current; pending.current = null; if (c) db.putChat(c).catch(() => setError('Could not save the chat (storage full?).')); }, []);
   useEffect(() => { const h = () => document.hidden && flush(); document.addEventListener('visibilitychange', h); addEventListener('pagehide', flush); return () => { document.removeEventListener('visibilitychange', h); removeEventListener('pagehide', flush); }; }, [flush]);
   const changeChat = useCallback((c: ChatT) => {
@@ -113,7 +124,7 @@ export default function App() {
     setChats(list => list.some(x => x.id === c.id) ? list.map(x => x.id === c.id ? c : x) : [c, ...list]);
   }, [flush]);
 
-  const go = useCallback((p: Page|'backtest'|'futures') => { setView(p); setMenu(false); }, []);
+  const go = useCallback((p: AppView) => { setView(p); setMenu(false); }, []);
   const startChat = (from?: Query) => { flush(); setChat(newChat(settings, from)); go('chat'); };
   const open = (id: string) => { flush(); const c = chats.find(x => x.id === id); if (c) setChat(c); go('chat'); };
   const reopen = (h: HistoryItem) => { flush(); const c = { ...newChat(settings, h.query), title: `${h.symbol} · ${h.description}`, hasRun: true, messages: [{ id: uid(), role: 'ai' as const, kind: 'result' as const, query: h.query }] }; changeChat(c); go('chat'); };
@@ -121,6 +132,19 @@ export default function App() {
   const rename = (id: string, title: string) => { const c = chats.find(x => x.id === id); if (!c) return; const n = { ...c, title }; db.putChat(n); setChats(chats.map(x => x.id === id ? n : x)); if (chat.id === id) setChat(n); };
   const remove = (id: string) => { if (pending.current?.id === id) { clearTimeout(timer.current); pending.current = null; } db.deleteChat(id); setChats(chats.filter(x => x.id !== id)); if (chat.id === id) setChat(newChat(settings)); };
   const setSettings = (s: AppSettings) => { setSettingsState(s); db.putSettings(s).catch(() => {}); };
+
+  const renderFrame = (key: string, title: string, url: string) => (
+    <main className="page" key={key} style={{ padding: 0, display: 'flex', flexDirection: 'column', flex: 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', gap: 8 }}>
+        <strong>{title}</strong>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <a href={url} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 10px', borderRadius: 8, background: '#26272b', color: '#fff', textDecoration: 'none', fontSize: 13 }}>Full Screen ↗</a>
+          <button onClick={() => go('chat')}>← Chat</button>
+        </div>
+      </div>
+      <iframe src={url} title={title} style={{ width: '100%', flex: 1, minHeight: '78vh', border: 'none', background: '#16070c' }} />
+    </main>
+  );
 
   return (
     <ErrorBoundary>
@@ -156,36 +180,19 @@ export default function App() {
             </header>
             {error && <div className="note bad" role="alert">{error}</div>}
             {update && <div className="toast">New version ready <button className="primary" onClick={() => { flush(); navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); update.postMessage('activate'); }}>Update</button></div>}
-            {view === 'chat' ? <Chat key={chat.id} chat={chat} onChange={changeChat} /> : view === 'backtest' ? (
-              <main className="page" key="backtest" style={{ padding: 0, display: 'flex', flexDirection: 'column', flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', gap: 8 }}>
-                  <strong>Supertrend Backtest Viewer</strong>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <a href={BACKTEST_URL} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 10px', borderRadius: 8, background: '#26272b', color: '#fff', textDecoration: 'none', fontSize: 13 }}>Full Screen ↗</a>
-                    <button onClick={() => go('chat')}>← Chat</button>
-                  </div>
-                </div>
-                <iframe src={BACKTEST_URL} title="Supertrend Backtest Viewer" style={{ width: '100%', flex: 1, minHeight: '78vh', border: 'none', background: '#0b0e14' }} />
-              </main>
-            ) : view === 'futures' ? (
-              <main className="page" key="futures" style={{ padding: 0, display: 'flex', flexDirection: 'column', flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', gap: 8 }}>
-                  <strong>Supertrend Futures Backtest (218 FUT · ST 6, 1)</strong>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <a href={FUTURES_BACKTEST_URL} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 10px', borderRadius: 8, background: '#26272b', color: '#fff', textDecoration: 'none', fontSize: 13 }}>Full Screen ↗</a>
-                    <button onClick={() => go('chat')}>← Chat</button>
-                  </div>
-                </div>
-                <iframe src={FUTURES_BACKTEST_URL} title="Supertrend Futures Backtest Viewer" style={{ width: '100%', flex: 1, minHeight: '78vh', border: 'none', background: '#0b0e14' }} />
-              </main>
-            ) : <main className="page" key={view}><Suspense fallback={<div className="skeleton tall" />}>
-              {view === 'history' && <ChatHistory chats={[...chats].sort((a, b) => b.updatedAt - a.updatedAt)} current={chat.id} open={open} rename={rename} remove={remove} />}
-              {view === 'saved' && <Saved reopen={reopen} />}
-              {view === 'angel' && <Angel result={hash} />}
-              {view === 'data' && <MarketData openStock={openStock} />}
-              {view === 'settings' && <SettingsPage />}
-              <button className="wide" onClick={() => go('chat')}>← Back to chat</button>
-            </Suspense></main>}
+            {view === 'chat' ? <Chat key={chat.id} chat={chat} onChange={changeChat} />
+              : view === 'invest' ? renderFrame('invest', 'Invest — Live Stock Trade Tracker', INVEST_URL)
+              : view === 'invest_future' ? renderFrame('invest_future', 'Invest Future — Call / Put Live Tracker', INVEST_FUTURE_URL)
+              : view === 'backtest' ? renderFrame('backtest', 'Supertrend Backtest Viewer', BACKTEST_URL)
+              : view === 'futures' ? renderFrame('futures', 'Supertrend Futures Backtest (218 FUT · ST 6, 1)', FUTURES_BACKTEST_URL)
+              : <main className="page" key={view}><Suspense fallback={<div className="skeleton tall" />}>
+                {view === 'history' && <ChatHistory chats={[...chats].sort((a, b) => b.updatedAt - a.updatedAt)} current={chat.id} open={open} rename={rename} remove={remove} />}
+                {view === 'saved' && <Saved reopen={reopen} />}
+                {view === 'angel' && <Angel result={hash} />}
+                {view === 'data' && <MarketData openStock={openStock} />}
+                {view === 'settings' && <SettingsPage />}
+                <button className="wide" onClick={() => go('chat')}>← Back to chat</button>
+              </Suspense></main>}
           </div>
         </div>
       </Ctx.Provider>
