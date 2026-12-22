@@ -8,7 +8,7 @@ export interface Instrument { token: string; symbol: string; name: string; excha
 export interface Tick { ltp: number; time: number; open?: number; high?: number; low?: number; prevClose?: number; volume?: number }
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
-  try { res = await fetch(path, { credentials: 'same-origin', ...init, headers: { ...(init.method === 'POST' ? { 'x-ashraf': '1', 'Content-Type': 'application/json' } : {}), ...init.headers } }); }
+  try { res = await fetch(path, { credentials: 'same-origin', ...init, headers: { ...(init.method === 'POST' ? { 'x-legend-pro': '1', 'Content-Type': 'application/json' } : {}), ...init.headers } }); }
   catch (e) { if ((e as Error).name === 'AbortError') throw e; throw new Error('No connection to your server. Check the internet.'); }
   const j = await res.json().catch(() => null);
   if (!res.ok || !j) throw Object.assign(new Error(j?.error ?? `Server error ${res.status}`), { code: j?.code });
@@ -40,7 +40,7 @@ export function downloadRange(years: number|null, have: { first: string; last: s
   if (have && years && have.first.slice(0, 10) <= isoDate(toUTC(want) + 7 * dayMs)) return [isoDate(toUTC(have.last.slice(0, 10)) - dayMs), today];
   return [want, today];
 }
-const CACHE_PREFIX = 'ashraf_c_';
+const CACHE_PREFIX = 'legend_pro_c_';
 const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 hours for historical daily/weekly/monthly data
 type CandleResult = { candles: Candle[]; truncated: boolean };
 function readCache(key: string): CandleResult | null {
@@ -88,7 +88,7 @@ export function openStream(ins: { exchange: Exchange; token: string }, onTick: (
 }
 /** Streams text from the optional server-side AI model (OpenAI-compatible SSE). */
 export async function streamAI(system: string, user: string, onText: (all: string) => void, signal: AbortSignal): Promise<string> {
-  const res = await fetch('api/ai', { method: 'POST', credentials: 'same-origin', signal, headers: { 'x-ashraf': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ system, user }) });
+  const res = await fetch('api/ai', { method: 'POST', credentials: 'same-origin', signal, headers: { 'x-legend-pro': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ system, user }) });
   if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? 'AI request failed');
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buffer = '', all = '';
