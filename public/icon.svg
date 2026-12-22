@@ -1,1 +1,37 @@
- 
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#1b2430"/>
+      <stop offset="55%" stop-color="#161b22"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </radialGradient>
+    <linearGradient id="greenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#56d364"/>
+      <stop offset="45%" stop-color="#3fb950"/>
+      <stop offset="100%" stop-color="#2ea043"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d29922"/>
+      <stop offset="100%" stop-color="#f2cc60"/>
+    </linearGradient>
+    <linearGradient id="glossGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#0d1117"/>
+  <rect width="512" height="512" fill="url(#bgGlow)"/>
+  <g transform="translate(256,256) scale(1.18) translate(-256,-256) translate(-12,17)">
+    <!-- Gold breakout bevel behind the green L arrow -->
+    <g transform="translate(5,7)">
+      <path d="M236 356 H244 Q272 356 290 332 L342 280 L360 298 L380 212 L374 214 L310 250 L264 296 Q248 314 224 314 Z" fill="url(#goldGrad)"/>
+    </g>
+    <!-- Top candlestick wick & upper body -->
+    <rect x="176" y="122" width="12" height="38" rx="3" fill="#3fb950"/>
+    <path d="M156 164 Q156 158 162 158 H202 Q208 158 208 164 V228 L156 270 Z" fill="url(#greenGrad)"/>
+    <path d="M161 164 Q161 162 163 162 H178 V247 L161 261 Z" fill="url(#glossGrad)"/>
+    <!-- Lower candle + L base + upward breakout arrow -->
+    <path d="M156 292 L208 250 V314 H224 Q248 314 264 296 L310 250 L292 232 L380 210 L358 298 L340 280 L288 332 Q270 356 242 356 H162 Q156 356 156 350 Z" fill="url(#greenGrad)"/>
+  </g>
+</svg>
