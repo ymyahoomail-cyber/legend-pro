@@ -49,13 +49,60 @@
       margin-bottom: 12px;
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+    .live-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      border-radius: 12px;
+      background: rgba(16, 102, 72, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      font-size: 13px;
+    }
+    .live-banner.show { display: flex; }
+    .live-price { font-size: 16px; font-weight: 700; color: var(--up); font-variant-numeric: tabular-nums; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); position: relative; }
     input, select {
       padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
-      background: rgba(34, 11, 19, 0.72); color: var(--text); font-size: 13.5px; outline: none;
+      background: rgba(34, 11, 19, 0.72); color: var(--text); font-size: 13.5px; outline: none; width: 100%;
     }
     input:focus, select:focus { border-color: var(--acc); }
+    .suggest-box {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      max-height: 220px;
+      overflow-y: auto;
+      margin-top: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--line-strong);
+      background: rgba(30, 9, 17, 0.96);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+    }
+    .suggest-box.open { display: block; }
+    .suggest-item {
+      padding: 9px 11px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .suggest-item:last-child { border-bottom: none; }
+    .suggest-item:hover, .suggest-item.active {
+      background: rgba(232, 69, 107, 0.25);
+      color: #fff;
+    }
     .btn {
       padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line);
       background: var(--soft); color: var(--text); cursor: pointer; font-weight: 600; font-size: 13px;
@@ -100,9 +147,18 @@
   <h1>Invest Future — Call / Put Tracker <span class="badge">F&O / FUTURES</span></h1>
 
   <div class="card">
+    <div id="liveBanner" class="live-banner">
+      <div>
+        <strong id="lbSym">—</strong>
+        <span class="muted" id="lbDate" style="margin-left:6px;"></span>
+      </div>
+      <div class="live-price" id="lbPrice">Fetching...</div>
+    </div>
+
     <div class="grid">
       <label>FUT Stock Symbol
-        <input id="fSym" placeholder="e.g. GAIL, ABCAPITAL" autocomplete="off" />
+        <input id="fSym" placeholder="Type A, AD, ADANI..." autocomplete="off" />
+        <div id="suggestBox" class="suggest-box"></div>
       </label>
       <label>Option Type
         <select id="fType">
@@ -139,6 +195,32 @@
     const KEY = "legend_pro_invest_future_v1";
     const API_BASE = location.hostname === "legend-pro.onrender.com" ? "" : "https://legend-pro.onrender.com";
 
+    const DEFAULT_SYMBOLS = [
+      "ABCAPITAL","ADANIENT","ADANIGREEN","ADANIPORTS","ADANIPOWER","AFFLE","AMBUJACEM","APOLLOHOSP","ASIANPAINT","ASTRAL","ATGL","AUBANK","AUROPHARMA","AXISBANK",
+      "BAJAJ-AUTO","BAJAJFINSV","BAJFINANCE","BALKRISIND","BANDHANBNK","BANKBARODA","BEL","BERGEPAINT","BHARATFORG","BHARTIARTL","BHEL","BIOCON","BOSCHLTD","BPCL","BRITANNIA","BSE",
+      "CANBK","CGPOWER","CHOLAFIN","CIPLA","COALINDIA","COFORGE","COLPAL","CONCOR","CUMMINSIND",
+      "DABUR","DALBHARAT","DEEPAKNTR","DIVISLAB","DIXON","DLF","DMART","DRREDDY",
+      "EICHERMOT","ESCORTS","ETERNAL","EXIDEIND",
+      "FEDERALBNK","FORTIS",
+      "GAIL","GLENMARK","GMRINFRA","GODREJCP","GODREJPROP","GRASIM","GUJGASLTD",
+      "HAL","HAVELLS","HCLTECH","HDFCAMC","HDFCBANK","HDFCLIFE","HEROMOTOCO","HINDALCO","HINDPETRO","HINDUNILVR","HUDCO",
+      "ICICIBANK","ICICIGI","ICICIPRULI","IDEA","IDFCFIRSTB","IEX","IGL","INDHOTEL","INDIGO","INDUSINDBK","INDUSTOWER","INFY","IOC","IRCTC","IRFC","ITC",
+      "JINDALSTEL","JIOFIN","JSWENERGY","JSWSTEEL","JUBLFOOD",
+      "KOTAKBANK","KPITTECH",
+      "LICHSGFIN","LICI","LT","LTF","LTIM","LTTS","LUPIN",
+      "M&M","M&MFIN","MANAPPURAM","MARICO","MARUTI","MAXHEALTH","MCX","MFSL","MOTHERSON","MPHASIS","MRF","MUTHOOTFIN",
+      "NATIONALUM","NAUKRI","NESTLEIND","NHPC","NMDC","NTPC",
+      "OBEROIRLTY","OFSS","OIL","ONGC",
+      "PAGEIND","PAYTM","PERSISTENT","PETRONET","PFC","PIDILITIND","PIIND","PNB","POLICYBZR","POLYCAB","POWERGRID","PRESTIGE","PVRINOX",
+      "RBLBANK","RECLTD","RELIANCE","RVNL",
+      "SAIL","SBICARD","SBILIFE","SBIN","SHREECEM","SHRIRAMFIN","SIEMENS","SJVN","SRF","SUNPHARMA","SUZLON","SYNGENE",
+      "TATACHEM","TATACOMM","TATACONSUM","TATAELXSI","TATAMOTORS","TATAPOWER","TATASTEEL","TCS","TECHM","TIINDIA","TITAN","TORNTPHARM","TRENT","TVSMOTOR",
+      "ULTRACEMCO","UNIONBANK","UNITDSPR","UPL",
+      "VBL","VEDL","VOLTAS",
+      "WIPRO","YESBANK","ZOMATO","ZYDUSLIFE"
+    ];
+
+    let allSymbols = [...DEFAULT_SYMBOLS];
     let trades = loadTrades();
     let liveMap = {};
 
@@ -150,6 +232,86 @@
     }
     const fmt = n => (n === null || n === undefined || Number.isNaN(Number(n))) ? "—" : Number(n).toFixed(2);
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+    async function loadRepoSymbols() {
+      const set = new Set(DEFAULT_SYMBOLS);
+      try {
+        const r = await fetch("../futures-backtest/fo_mktlots.csv?t=" + Date.now());
+        if (r.ok) {
+          const txt = await r.text();
+          txt.split(/\r?\n/).forEach(line => {
+            const cols = line.split(",");
+            if (cols.length >= 2) {
+              const s = cols[1].trim().toUpperCase().replace(/[^A-Z0-9&-]/g, "");
+              if (s.length >= 2 && s.length <= 20 && s !== "SYMBOL" && s !== "NIFTY" && s !== "BANKNIFTY" && s !== "FINNIFTY" && s !== "MIDCPNIFTY") {
+                set.add(s);
+              }
+            }
+          });
+        }
+      } catch {}
+      allSymbols = [...set].sort();
+    }
+
+    const fSym = document.getElementById("fSym");
+    const suggestBox = document.getElementById("suggestBox");
+    const liveBanner = document.getElementById("liveBanner");
+    const lbSym = document.getElementById("lbSym");
+    const lbDate = document.getElementById("lbDate");
+    const lbPrice = document.getElementById("lbPrice");
+
+    function renderSuggestions(raw) {
+      const q = raw.trim().toUpperCase();
+      if (!q) { suggestBox.classList.remove("open"); suggestBox.innerHTML = ""; return; }
+      const starts = allSymbols.filter(s => s.startsWith(q));
+      const contains = allSymbols.filter(s => !s.startsWith(q) && s.includes(q));
+      const matches = [...starts, ...contains].slice(0, 25);
+      if (!matches.length) {
+        suggestBox.innerHTML = `<div class="suggest-item muted">No match — press Add for "${esc(q)}"</div>`;
+        suggestBox.classList.add("open");
+        return;
+      }
+      suggestBox.innerHTML = matches.map(s => `<div class="suggest-item" data-sym="${esc(s)}"><span>${esc(s)}</span><span class="muted">FUT / NSE</span></div>`).join("");
+      suggestBox.classList.add("open");
+    }
+
+    async function selectSymbol(sym) {
+      const clean = sym.trim().toUpperCase().replace(/\.NS$/i, "");
+      fSym.value = clean;
+      suggestBox.classList.remove("open");
+      lbSym.textContent = clean;
+      lbDate.textContent = "";
+      lbPrice.textContent = "Loading...";
+      lbPrice.style.color = "var(--muted)";
+      liveBanner.classList.add("show");
+      try {
+        await fetchStockLive(clean);
+        const info = liveMap[clean];
+        if (info && info.ltp !== undefined) {
+          lbPrice.textContent = "Live LTP: ₹" + fmt(info.ltp);
+          lbPrice.style.color = "var(--up)";
+          lbDate.textContent = info.date ? "(" + info.date + ")" : "";
+        } else {
+          lbPrice.textContent = "Rate unavailable";
+          lbPrice.style.color = "var(--warn)";
+        }
+      } catch {
+        lbPrice.textContent = "Fetch failed";
+        lbPrice.style.color = "var(--down)";
+      }
+    }
+
+    fSym.addEventListener("input", () => renderSuggestions(fSym.value));
+    fSym.addEventListener("focus", () => { if (fSym.value.trim()) renderSuggestions(fSym.value); });
+    suggestBox.addEventListener("click", e => {
+      const item = e.target.closest(".suggest-item[data-sym]");
+      if (item) selectSymbol(item.dataset.sym);
+    });
+    document.addEventListener("click", e => {
+      if (!fSym.contains(e.target) && !suggestBox.contains(e.target)) {
+        suggestBox.classList.remove("open");
+      }
+    });
 
     function calcSupertrendSMA(candles, period = 6, mult = 1) {
       const n = candles.length;
@@ -307,7 +469,7 @@
             </div>
             <div class="stats">
               <div class="sbox"><small>Entry</small><b>₹${fmt(entry)}</b></div>
-              <div class="sbox"><small>Live LTP</small><b>${ltp ? "₹" + fmt(ltp) : "—"}</b></div>
+              <div class="sbox"><small>Live LTP</small><b>${ltp !== undefined ? "₹" + fmt(ltp) : "—"}</b></div>
               <div class="sbox"><small>CTC (0.5x)</small><b class="ctc">₹${fmt(ctc)}</b></div>
               <div class="sbox"><small>Target (1:1)</small><b class="pos">₹${fmt(t11)}</b></div>
               <div class="sbox"><small>SL</small><b class="neg">₹${fmt(sl)}</b></div>
@@ -325,7 +487,7 @@
     };
 
     document.getElementById("btnAdd").addEventListener("click", async () => {
-      const sym = document.getElementById("fSym").value.trim().toUpperCase().replace(/\.NS$/i, "");
+      const sym = fSym.value.trim().toUpperCase().replace(/\.NS$/i, "");
       const type = document.getElementById("fType").value;
       const strike = document.getElementById("fStrike").value.trim();
       const entry = parseFloat(document.getElementById("fEntry").value);
@@ -335,7 +497,8 @@
       if (!sym || !entry || !size) { alert("Stock, Entry Price aur Candle Size zaroori hai."); return; }
       trades.unshift({ id: Date.now().toString(36), sym, type, strike, entry, size, qty: Math.max(1, qty), sl: slRaw ? parseFloat(slRaw) : null, addedAt: Date.now() });
       saveTrades();
-      document.getElementById("fSym").value = "";
+      fSym.value = "";
+      liveBanner.classList.remove("show");
       document.getElementById("fStrike").value = "";
       document.getElementById("fEntry").value = "";
       document.getElementById("fSize").value = "";
@@ -346,6 +509,7 @@
 
     document.getElementById("btnRefresh").addEventListener("click", refreshAll);
 
+    loadRepoSymbols();
     render();
     if (trades.length) refreshAll();
   </script>
