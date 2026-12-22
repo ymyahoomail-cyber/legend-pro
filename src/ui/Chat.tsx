@@ -68,7 +68,7 @@ const Message = memo(function Message({ m, last, act }: { m: Msg; last: boolean;
   const parsed = m.kind === 'text' && m.text ? parseButtons(m.text) : null;
   return (
     <div className="msg ai">
-      <div className="avatar" aria-hidden="true">A</div>
+      <div className="avatar" aria-hidden="true">L</div>
       <div className={'bubble' + (m.kind === 'text' || m.kind === 'help' ? '' : ' card')}>
         {m.kind === 'help' && (
           <>
@@ -354,14 +354,14 @@ export function Chat({ chat, onChange }: { chat: ChatT; onChange: (c: ChatT) => 
       <div className="messages" ref={list}>
         {!chat.messages.length && (
           <div className="welcome">
-            <div className="logo" aria-hidden="true">A</div>
+            <div className="logo" aria-hidden="true">L</div>
             <h2>What would you like to analyse today?</h2>
             <div className="examples">{EXAMPLES.map(x => <button key={x} onClick={() => send(x)}>{x}</button>)}</div>
           </div>
         )}
         {hidden > 0 && <button className="older" onClick={() => setShown(shown + 30)}>Load {Math.min(30, hidden)} earlier messages</button>}
         {chat.messages.slice(hidden).map((m, i, a) => <Message key={m.id} m={m} last={i >= a.length - 2} act={act} />)}
-        {thinking && <div className="msg ai"><div className="avatar">A</div><div className="dots" aria-label="Thinking"><i /><i /><i /></div></div>}
+        {thinking && <div className="msg ai"><div className="avatar">L</div><div className="dots" aria-label="Thinking"><i /><i /><i /></div></div>}
         {!!chat.messages.length && <div className="tail" />}
       </div>
       <div className="composer">
@@ -442,7 +442,7 @@ export function Chat({ chat, onChange }: { chat: ChatT; onChange: (c: ChatT) => 
             ref={input}
             rows={1}
             value={text}
-            placeholder={listening ? 'Sun raha hoon…' : (activeCsv ? `${activeCsv.name} ke baare me poochho…` : 'Ask Ashraf Trading')}
+            placeholder={listening ? 'Sun raha hoon…' : (activeCsv ? `${activeCsv.name} ke baare me poochho…` : 'Ask Legend Pro')}
             aria-label="Message"
             onChange={e => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 130) + 'px'; }}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
