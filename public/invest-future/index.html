@@ -125,6 +125,12 @@
     .sbox { background: rgba(78, 28, 44, 0.42); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; }
     .sbox small { display: block; font-size: 10.5px; color: var(--muted); }
     .sbox b { font-size: 13px; font-variant-numeric: tabular-nums; }
+    .sbox.live-now {
+      background: rgba(16, 102, 72, 0.22);
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+    .sbox.live-now small { color: #a7f3d0; }
+    .sbox.live-now b { color: var(--up); font-size: 14px; }
     .ai-box {
       background: rgba(16, 102, 72, 0.16); border: 1px solid rgba(52, 211, 153, 0.32);
       border-radius: 12px; padding: 9px 11px; font-size: 12px; line-height: 1.5; margin-top: 8px;
@@ -474,6 +480,7 @@
               <div class="sbox"><small>Target (1:1)</small><b class="pos">₹${fmt(t11)}</b></div>
               <div class="sbox"><small>SL</small><b class="neg">₹${fmt(sl)}</b></div>
               <div class="sbox"><small>Live P&L</small><b class="${pnlPts >= 0 ? "pos" : "neg"}">${pnlPts !== null ? (pnlPts >= 0 ? "+" : "") + "₹" + fmt(pnlRs) + " (" + fmt(pnlPct) + "%)" : "—"}</b></div>
+              <div class="sbox live-now"><small>Live Rate (अभी)</small><b>${ltp !== undefined ? "₹" + fmt(ltp) : "—"}</b></div>
             </div>
             ${aiHtml}
           </div>`;
