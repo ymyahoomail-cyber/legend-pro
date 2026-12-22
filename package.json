@@ -1,5 +1,5 @@
 {
-  "name": "ashraf-ai-trading-pro",
+  "name": "legend-pro",
   "version": "5.0.0",
   "private": true,
   "type": "module",
@@ -17,5 +17,5 @@
     "esbuild": "*",
     "ws": "*"
   },
-  "description": "Ashraf AI Trading Pro - chat UI, deterministic backtester, Angel One SmartAPI backend"
+  "description": "Legend Pro - chat UI, deterministic backtester, Angel One SmartAPI backend"
 }
