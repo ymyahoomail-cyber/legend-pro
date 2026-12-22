@@ -5,123 +5,257 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Legend Pro — Backtest Viewer</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: #240B13; color: #F4EAED; padding: 12px; }
-    h1 { font-size: 18px; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #F4EAED; }
+    :root {
+      --bg: #16070c;
+      --bg-glow:
+        radial-gradient(circle at 12% 8%, rgba(232, 69, 107, 0.24), transparent 38%),
+        radial-gradient(circle at 88% 18%, rgba(168, 36, 78, 0.22), transparent 42%),
+        radial-gradient(circle at 50% 92%, rgba(120, 22, 52, 0.28), transparent 48%),
+        linear-gradient(155deg, #18070d 0%, #240a14 52%, #14050a 100%);
+      --card: rgba(56, 19, 31, 0.52);
+      --card-solid: #2b0e18;
+      --soft: rgba(78, 28, 44, 0.48);
+      --line: rgba(255, 190, 210, 0.14);
+      --line-strong: rgba(255, 190, 210, 0.26);
+      --text: #f7eef1;
+      --muted: #c49ca9;
+      --acc: #e8456b;
+      --acc-2: #ff6b8d;
+      --up: #34d399;
+      --down: #fb7185;
+      --warn: #fbbf24;
+      --blur: blur(16px);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", system-ui, -apple-system, Roboto, sans-serif; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      background-image: var(--bg-glow);
+      background-attachment: fixed;
+      color: var(--text);
+      padding: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1 {
+      font-size: 19px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
     .st-badge {
-      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
-      background: #3B1520; color: #F4EAED; border: 1px solid #D63A5D;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(232, 69, 107, 0.28), rgba(232, 69, 107, 0.12));
+      color: #ffb3c6;
+      border: 1px solid rgba(232, 69, 107, 0.45);
+      box-shadow: 0 0 12px rgba(232, 69, 107, 0.2);
     }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
     .tf-btn {
-      padding: 7px 13px; border: 1px solid #592030; border-radius: 6px;
-      background: #3B1520; color: #F4EAED; cursor: pointer; font-weight: 600; font-size: 13px;
+      padding: 7px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      transition: all 0.18s ease;
     }
-    .tf-btn.active { background: #D63A5D; border-color: #D63A5D; color: #F4EAED; }
+    .tf-btn:hover { border-color: var(--line-strong); background: rgba(78, 28, 44, 0.65); }
+    .tf-btn.active {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(232, 69, 107, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
     .st-bar {
-      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px;
-      padding: 7px 10px; background: #3B1520; border: 1px solid #592030; border-radius: 6px; font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 9px 12px;
+      background: var(--card);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      font-size: 12px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
-    .st-bar label { display: inline-flex; align-items: center; gap: 4px; color: #F4EAED; }
+    .st-bar label { display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-weight: 500; }
     .st-bar input[type="number"] {
-      width: 54px; min-width: 0; flex: none; padding: 4px 6px; font-size: 12px; text-align: center;
+      width: 56px; min-width: 0; flex: none; padding: 5px 6px; font-size: 12px; text-align: center;
     }
-    .st-bar select { padding: 4px 6px; font-size: 12px; }
-    .st-hint { color: #CFAAB4; font-size: 11px; }
+    .st-bar select { padding: 5px 8px; font-size: 12px; }
+    .st-hint { color: var(--muted); font-size: 11.5px; }
     input, select {
-      padding: 8px 10px; border-radius: 6px; border: 1px solid #592030;
-      background: #2E0F19; color: #F4EAED; font-size: 14px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
     }
-    input::placeholder { color: #B88E99; }
-    input { flex: 1; min-width: 140px; }
-    .info { font-size: 12px; color: #CFAAB4; margin-bottom: 6px; }
-    .tap-hint { font-size: 11.5px; color: #FF8AA5; margin-bottom: 8px; }
-    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #592030; border-radius: 8px; background: #2E0F19; }
+    input:focus, select:focus {
+      border-color: rgba(232, 69, 107, 0.7);
+      box-shadow: 0 0 0 3px rgba(232, 69, 107, 0.18);
+    }
+    input::placeholder { color: #b58c99; }
+    input { flex: 1; min-width: 150px; }
+    select option { background: #2b0e18; color: var(--text); }
+    .info { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .tap-hint { font-size: 12px; color: #ff9fb5; margin-bottom: 10px; }
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--card);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
     table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-    th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid #4A1B29; white-space: nowrap; }
+    th, td { padding: 10px 11px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
     th:first-child, td:first-child { text-align: left; font-weight: 600; position: sticky; left: 0; z-index: 1; }
-    td:first-child { background: #2E0F19; }
-    th { background: #3B1520; color: #FF8AA5; cursor: pointer; user-select: none; }
-    th:first-child { background: #3B1520; z-index: 2; }
-    tbody tr[data-sym] { cursor: pointer; }
-    tbody tr[data-sym] td:first-child { color: #FF8AA5; }
-    tr:hover td { background: #3B1520; }
-    .pos { color: #3fb950; font-weight: 600; }
-    .neg { color: #FF6B85; font-weight: 600; }
-    .ctc { color: #e3b341; font-weight: 600; }
-    .muted { color: #CFAAB4; }
+    td:first-child { background: rgba(42, 14, 24, 0.92); backdrop-filter: blur(8px); }
+    th {
+      background: rgba(58, 19, 32, 0.88);
+      color: #ffb3c6;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      letter-spacing: 0.01em;
+    }
+    th:first-child { background: rgba(58, 19, 32, 0.96); z-index: 2; }
+    tbody tr[data-sym] { cursor: pointer; transition: background-color 0.15s ease; }
+    tbody tr[data-sym] td:first-child { color: #ff9fb5; }
+    tbody tr:hover td { background: rgba(232, 69, 107, 0.14); }
+    .pos { color: var(--up); font-weight: 600; }
+    .neg { color: var(--down); font-weight: 600; }
+    .ctc { color: var(--warn); font-weight: 600; }
+    .muted { color: var(--muted); }
     .open-tag {
-      display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px;
-      background: #1f3d2b; color: #3fb950; border: 1px solid #2ea043; font-weight: 700;
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px;
+      background: rgba(52, 211, 153, 0.16); color: var(--up); border: 1px solid rgba(52, 211, 153, 0.42); font-weight: 700;
     }
     .ctc-tag {
-      display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px;
-      background: #3d2f14; color: #e3b341; border: 1px solid #9e6a03; font-weight: 700;
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px;
+      background: rgba(251, 191, 36, 0.16); color: var(--warn); border: 1px solid rgba(251, 191, 36, 0.42); font-weight: 700;
     }
     .no-tag {
-      display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px;
-      background: #3B1520; color: #CFAAB4; border: 1px solid #592030; font-weight: 700;
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px;
+      background: rgba(255, 255, 255, 0.06); color: var(--muted); border: 1px solid var(--line); font-weight: 700;
     }
-    .msg { padding: 20px; text-align: center; color: #CFAAB4; }
+    .msg { padding: 24px; text-align: center; color: var(--muted); }
 
-    /* Modal Popup */
+    /* Glassy Modal Popup */
     .modal-bg {
-      display: none; position: fixed; inset: 0; background: rgba(18, 5, 9, 0.85);
+      display: none; position: fixed; inset: 0;
+      background: rgba(12, 3, 6, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       z-index: 100; padding: 12px; align-items: flex-start; justify-content: center; overflow-y: auto;
     }
     .modal-bg.open { display: flex; }
     .modal {
-      width: 100%; max-width: 1200px; background: #240B13; border: 1px solid #592030;
-      border-radius: 10px; overflow: hidden; margin: auto; box-shadow: 0 12px 36px rgba(0,0,0,0.65);
+      width: 100%; max-width: 1220px;
+      background: rgba(34, 11, 19, 0.88);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--line-strong);
+      border-radius: 20px;
+      overflow: hidden;
+      margin: auto;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
     .modal-head {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 12px 14px; background: #3B1520; border-bottom: 1px solid #592030;
+      padding: 13px 16px;
+      background: rgba(66, 22, 36, 0.65);
+      border-bottom: 1px solid var(--line);
     }
-    .modal-head h2 { font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #F4EAED; }
+    .modal-head h2 { font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); }
     .close-btn {
-      padding: 5px 11px; border: 1px solid #592030; border-radius: 6px;
-      background: #2E0F19; color: #F4EAED; cursor: pointer; font-size: 14px; font-weight: 700;
+      width: 34px; height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      cursor: pointer; font-size: 14px; font-weight: 700;
+      transition: background 0.15s;
     }
-    .modal-body { padding: 12px 14px; }
+    .close-btn:hover { background: rgba(232, 69, 107, 0.28); border-color: rgba(232, 69, 107, 0.5); }
+    .modal-body { padding: 14px 16px; }
     .sum-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-      gap: 6px; margin-bottom: 10px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+      gap: 7px; margin-bottom: 12px;
     }
     .sum-box {
-      background: #3B1520; border: 1px solid #592030; border-radius: 6px; padding: 7px 9px;
+      background: rgba(78, 28, 44, 0.42);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px 10px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    .sum-box small { display: block; font-size: 10.5px; color: #CFAAB4; }
-    .sum-box b { font-size: 13px; font-variant-numeric: tabular-nums; color: #F4EAED; }
+    .sum-box small { display: block; font-size: 10.5px; color: var(--muted); }
+    .sum-box b { font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--text); }
     .m-btn {
-      padding: 5px 10px; border: 1px solid #592030; border-radius: 6px;
-      background: #2E0F19; color: #F4EAED; cursor: pointer; font-size: 12px; font-weight: 600;
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(78, 28, 44, 0.55);
+      color: var(--text);
+      cursor: pointer; font-size: 12px; font-weight: 600;
       text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+      transition: all 0.16s ease;
     }
-    .m-btn.primary { background: #D63A5D; border-color: #D63A5D; color: #F4EAED; }
+    .m-btn:hover { border-color: var(--line-strong); background: rgba(110, 38, 60, 0.65); }
+    .m-btn.primary {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(232, 69, 107, 0.35);
+    }
     .modal-note {
-      font-size: 11.5px; color: #CFAAB4; margin-bottom: 8px; line-height: 1.45;
-      background: #3B1520; border: 1px solid #592030; border-radius: 6px; padding: 7px 9px;
+      font-size: 11.5px; color: var(--muted); margin-bottom: 10px; line-height: 1.5;
+      background: rgba(78, 28, 44, 0.38); border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px;
     }
     .warn-box {
-      font-size: 12px; color: #f2cc60; background: #3d2f14; border: 1px solid #9e6a03;
-      border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; line-height: 1.45;
+      font-size: 12px; color: #fde68a; background: rgba(120, 76, 12, 0.38); border: 1px solid rgba(251, 191, 36, 0.38);
+      border-radius: 12px; padding: 9px 11px; margin-bottom: 10px; line-height: 1.45;
     }
     .err-box {
-      font-size: 12.5px; color: #FFB3C1; background: #3B1520; border: 1px solid #D63A5D;
-      border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; line-height: 1.5;
+      font-size: 12.5px; color: #fecdd3; background: rgba(136, 24, 48, 0.42); border: 1px solid rgba(251, 113, 133, 0.42);
+      border-radius: 12px; padding: 11px 13px; margin-bottom: 10px; line-height: 1.5;
     }
     .modal table td:first-child, .modal table th:first-child { position: static; }
-    .sub { display: block; font-size: 10.5px; color: #CFAAB4; font-weight: 400; }
+    .sub { display: block; font-size: 10.5px; color: var(--muted); font-weight: 400; }
 
     @media (max-width: 600px) {
       body { padding: 10px 8px; }
       h1 { font-size: 16px; }
       table { font-size: 11.5px; }
-      th, td { padding: 7px 6px; }
+      th, td { padding: 8px 6px; }
       .controls { gap: 6px; }
       .tf-btn { padding: 6px 10px; font-size: 12px; }
-      input, select { font-size: 13px; padding: 7px 8px; }
+      input, select { font-size: 13px; padding: 7px 9px; }
       .modal-bg { padding: 6px; }
       .modal-body { padding: 10px; }
     }
@@ -240,10 +374,10 @@
     let lastMode = ""; // "ohlc" | "trades"
     let lastOhlcMeta = null;
     let lastTradesMeta = null;
-    let uploadedCandles = null; // { sym, candles }
-    let uploadedTradesMap = null; // Map(sym -> rows)
-    const tradesCsvCache = {}; // tf -> { found, bySym, source }
-    const candleCache = {}; // "SYM|TF" -> { candles, source }
+    let uploadedCandles = null;
+    let uploadedTradesMap = null;
+    const tradesCsvCache = {};
+    const candleCache = {};
 
     const TF_RANGE = {
       "5m": "60d",
@@ -631,7 +765,6 @@
       throw new Error(`Live candle fetch fail (${errs.join(" | ")}). Retry dabao ya CSV load karo.`);
     }
 
-    /** Supertrend calculation supporting SMA (matching supertrend_fetcher.py) and RMA (TradingView). */
     function calcSupertrendRows(candles, period, mult, atrMode) {
       const p = Math.max(1, Math.round(Number(period) || 6));
       const m = Math.max(0.1, Number(mult) || 1.5);
@@ -894,7 +1027,7 @@
                   ? `₹${fmtNum(ev.maxHigh)}<span class="sub">+${fmtNum(ev.maxPoints)} pts · ${fmtNum(ev.maxCtcMult)}x</span>`
                   : "—";
                 const exitSub = ev.ctcSlHit
-                  ? `<span class="sub" style="color:#e3b341;">CTC SL: ${esc(ev.ctcSlDate)}</span>`
+                  ? `<span class="sub" style="color:#fbbf24;">CTC SL: ${esc(ev.ctcSlDate)}</span>`
                   : "";
                 const exitCell = ev.status === "CLOSED"
                   ? `${esc(ev.exitDate)}<span class="sub">@ ₹${fmtNum(ev.exitPrice)}</span>${exitSub}`
@@ -1057,7 +1190,6 @@
 
       renderSummaryStrip(activeRow);
 
-      // 0) Direct Saved Trades CSV button (ignores current P/M/ATR selection)
       if (forceSaved) {
         document.getElementById("modalMeta").textContent = `${activeSym} (${currentTF}) ka saved trades CSV la raha hoon…`;
         document.getElementById("modalContent").innerHTML = `<div class="msg">Loading ${esc(currentTF)}_trades.csv for ${esc(activeSym)}…</div>`;
@@ -1081,7 +1213,6 @@
         return;
       }
 
-      // 1) Uploaded candles for this stock
       if (!forceLive && uploadedCandles && uploadedCandles.sym === activeSym) {
         const stRows = calcSupertrendRows(uploadedCandles.candles, p, m, atrMode);
         const events = extractGreenEvents(stRows);
@@ -1090,13 +1221,11 @@
         return;
       }
 
-      // 2) Uploaded trades CSV containing this stock
       if (!forceLive && uploadedTradesMap && uploadedTradesMap.has(activeSym)) {
         renderTradesRows(uploadedTradesMap.get(activeSym), "Uploaded trades CSV");
         return;
       }
 
-      // 3) Check pre-saved ./<tf>_trades.csv (with raw.githubusercontent.com fallback)
       let tradesErr = "";
       if (!forceLive && isDefaultST) {
         document.getElementById("modalMeta").textContent = `${activeSym} (${currentTF}) ka saved trades CSV la raha hoon…`;
@@ -1111,7 +1240,6 @@
         tradesErr = tc.found ? `${activeSym} is not listed in ${tc.source}.` : tc.err;
       }
 
-      // 4) Live fetch via Render backend API first, then fallback chain
       document.getElementById("modalMeta").textContent = `${activeSym} (${currentTF}) ka candle data la raha hoon…`;
       document.getElementById("modalContent").innerHTML = `<div class="msg">Loading ${esc(activeSym)} ${esc(currentTF)} candles…</div>`;
 
@@ -1133,7 +1261,6 @@
       } catch (err) {
         if (reqId !== modalReqId) return;
 
-        // Automatic fallback: if live fetch fails, show saved ST (6, 1.5) SMA trades CSV when available.
         if (!tradesErr) {
           document.getElementById("modalMeta").textContent = `Live fetch fail hua — saved ${currentTF}_trades.csv check kar raha hoon…`;
           const tc = await tryTradesCSV(currentTF);
@@ -1148,7 +1275,7 @@
         }
 
         document.getElementById("modalMeta").textContent = "Live data nahi mil paya.";
-        const csvNote = tradesErr ? `<br><span style="color:#d29922;"><b>Saved CSV note:</b> ${esc(tradesErr)}</span>` : "";
+        const csvNote = tradesErr ? `<br><span style="color:#fbbf24;"><b>Saved CSV note:</b> ${esc(tradesErr)}</span>` : "";
         document.getElementById("modalContent").innerHTML = `
           <div class="err-box">
             <b>${esc(err.message)}</b>${csvNote}<br>
