@@ -9,8 +9,8 @@ import { uid } from './brain';
 const page = (name: 'ChatHistory'|'Saved'|'Angel'|'MarketData'|'Settings') => lazy(() => import('./pages').then(m => ({ default: m[name] as React.ComponentType<any> })));
 const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('Angel'), MarketData = page('MarketData'), SettingsPage = page('Settings');
 const NAV: [Page|'new'|'backtest'|'futures', string, string][] = [['new', '＋', 'New Chat'], ['backtest', '📈', 'Supertrend Backtest'], ['futures', '⚡', 'Supertrend Futures Backtest'], ['history', '💬', 'Chat History'], ['saved', '★', 'Saved Analyses'], ['angel', '🔗', 'Data Source'], ['data', '📊', 'Market Data'], ['settings', '⚙', 'Settings']];
-const BACKTEST_URL = 'https://ymyahoomail-cyber.github.io/ashraf-ai-trading-pro/backtest/';
-const FUTURES_BACKTEST_URL = 'https://ymyahoomail-cyber.github.io/ashraf-ai-trading-pro/futures-backtest/';
+const BACKTEST_URL = './backtest/';
+const FUTURES_BACKTEST_URL = './futures-backtest/';
 
 const newChat = (s: AppSettings, from?: Query): ChatT => ({ id: uid(), title: 'New chat', updatedAt: Date.now(), hasRun: false, messages: [], context: from ?? { ...defaultQuery(), settings: { horizon: s.horizon, sidewaysPct: s.sidewaysPct, overlap: s.overlap } } });
 
@@ -24,7 +24,7 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, { error: Er
   render() {
     if (this.state.error) {
       return (
-        <div style={{ padding: 16, color: '#f8fafc', background: '#131314', minHeight: '100vh', fontFamily: 'sans-serif' }}>
+        <div style={{ padding: 16, color: '#f8fafc', background: '#0d1117', minHeight: '100vh', fontFamily: 'sans-serif' }}>
           <h3 style={{ marginTop: 0 }}>UI Error</h3>
           <pre style={{ whiteSpace: 'pre-wrap', color: '#fca5a5' }}>
             {this.state.error.message || String(this.state.error)}
@@ -86,15 +86,15 @@ export default function App() {
       const t = settings.theme === 'system' ? (media.matches ? 'light' : 'dark') : settings.theme;
       document.documentElement.dataset.theme = t; setTheme(t);
       document.documentElement.classList.toggle('still', !settings.animations);
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#ffffff' : '#131314');
-      try { localStorage.setItem('theme', settings.theme); } catch { /* optional */ }
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#ffffff' : '#0d1117');
+      try { localStorage.setItem('legend_pro_theme', settings.theme); } catch { /* optional */ }
     };
     apply(); media.addEventListener('change', apply); return () => media.removeEventListener('change', apply);
   }, [settings.theme, settings.animations]);
 
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
-    navigator.serviceWorker.register('sw.js').then(reg => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       const watch = (w: ServiceWorker|null) => w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) setUpdate(w); });
       if (reg.waiting && navigator.serviceWorker.controller) setUpdate(reg.waiting);
       reg.addEventListener('updatefound', () => watch(reg.installing));
@@ -128,7 +128,7 @@ export default function App() {
         <div className={'shell' + (menu ? ' menu-open' : '')}>
           <div className="scrim" onClick={() => setMenu(false)} />
           <aside aria-label="Menu">
-            <div className="brand">Ashraf <span>Trading</span></div>
+            <div className="brand">Legend <span>Pro</span></div>
             {NAV.map(([k, icon, label]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}><i aria-hidden="true">{icon}</i>{label}</button>)}
             {!!chats.length && <div className="recent"><small>Recent</small>{chats.slice(0, 8).map(c => <button key={c.id} className={c.id === chat.id && view === 'chat' ? 'on' : ''} onClick={() => open(c.id)}>{c.title}</button>)}</div>}
           </aside>
@@ -137,8 +137,8 @@ export default function App() {
               <button className="icon" id="menu" aria-label="Open menu" onClick={() => setMenu(true)}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 9h16M4 15h11" /></svg>
               </button>
-              <button className="brand-btn" onClick={() => go('angel')} aria-label="Ashraf Trading data source">
-                <span>Ashraf Trading</span>
+              <button className="brand-btn" onClick={() => go('angel')} aria-label="Legend Pro data source">
+                <span>Legend Pro</span>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
                 {status.connected && <i className="dot on" title="Angel One connected" />}
                 {!status.connected && status.expired && <i className="dot warn" title="Angel One expired" />}
