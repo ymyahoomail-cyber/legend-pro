@@ -4,11 +4,11 @@ import type { Dataset } from '../types';
 export async function exportBackup(): Promise<string> {
   const datasets: Dataset[] = [];
   for (const m of await db.metas()) { const d = await db.dataset(m.id); if (d) datasets.push(d); }
-  return JSON.stringify({ app: 'ashraf-ai-trading-pro', version: 2, datasets, chats: await db.chats(), history: await db.history(), settings: await db.settings() });
+  return JSON.stringify({ app: 'legend-pro', version: 2, datasets, chats: await db.chats(), history: await db.history(), settings: await db.settings() });
 }
 export async function importBackup(text: string): Promise<string> {
   const j = JSON.parse(text);
-  if (j?.app !== 'ashraf-ai-trading-pro' || !Array.isArray(j.datasets)) throw new Error('This is not an Ashraf AI Trading Pro backup file.');
+  if ((j?.app !== 'legend-pro' && j?.app !== 'ashraf-ai-trading-pro') || !Array.isArray(j.datasets)) throw new Error('This is not a Legend Pro backup file.');
   const have = new Set((await db.metas()).map(m => m.id));
   let added = 0, kept = 0;
   for (const d of j.datasets as Dataset[]) {
