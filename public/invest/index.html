@@ -34,9 +34,17 @@
       color: var(--text);
       padding: 14px;
     }
+    .top-pill-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      background: transparent;
+    }
     h1 {
       font-size: 16.5px;
-      margin-bottom: 12px;
+      margin: 0;
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -185,7 +193,9 @@
   </style>
 </head>
 <body>
-  <h1>Invest — Live Stock Tracker <span class="badge">CASH / STOCKS</span></h1>
+  <div class="top-pill-row">
+    <h1>Invest — Live Stock Tracker <span class="badge">CASH / STOCKS</span></h1>
+  </div>
 
   <div class="card">
     <div id="liveBanner" class="live-banner">
