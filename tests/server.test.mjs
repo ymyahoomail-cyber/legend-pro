@@ -35,13 +35,13 @@ before(async () => {
   const port = await listen(mock);
   wss = new WebSocketServer({ port: 0 });
   wss.on('connection', (ws, req) => { sockets.push(ws); seen.wsHeaders = req.headers; ws.on('message', m => { if (String(m) === 'ping') return ws.send('pong'); const j = JSON.parse(m); seen.subs.push(j); if (j.action === 1) ws.send(packet(j.params.tokenList[0].tokens[0], 10234)); }); });
-  await rm('/tmp/ashraf-test.enc', { force: true });
+  await rm('/tmp/legend-pro-test.enc', { force: true });
   app = createApp({ APP_PASSWORD: 'correct-horse-battery', ANGEL_API_KEY: 'key1', ANGEL_CLIENT_CODE: 'a123', ANGEL_BASE: `http://127.0.0.1:${port}`, ANGEL_MASTER: `http://127.0.0.1:${port}/master`,
-    ANGEL_LOGIN: 'https://login.example/publisher-login', ANGEL_WS: `ws://127.0.0.1:${wss.address().port}`, SESSION_FILE: '/tmp/ashraf-test.enc', REQUEST_GAP_MS: '5', APP_DIR: 'public' });
+    ANGEL_LOGIN: 'https://login.example/publisher-login', ANGEL_WS: `ws://127.0.0.1:${wss.address().port}`, SESSION_FILE: '/tmp/legend-pro-test.enc', REQUEST_GAP_MS: '5', APP_DIR: 'public' });
   base = `http://127.0.0.1:${await listen(app.server)}`;
 });
-after(async () => { app.server.closeAllConnections(); app.server.close(); mock.closeAllConnections(); mock.close(); for (const s of wss.clients) s.terminate(); wss.close(); await rm('/tmp/ashraf-test.enc', { force: true }); });
-const call = (path, o = {}) => fetch(base + path, { redirect: 'manual', ...o, headers: { cookie, ...(o.method === 'POST' ? { 'x-ashraf': '1' } : {}), ...o.headers } });
+after(async () => { app.server.closeAllConnections(); app.server.close(); mock.closeAllConnections(); mock.close(); for (const s of wss.clients) s.terminate(); wss.close(); await rm('/tmp/legend-pro-test.enc', { force: true }); });
+const call = (path, o = {}) => fetch(base + path, { redirect: 'manual', ...o, headers: { cookie, ...(o.method === 'POST' ? { 'x-legend-pro': '1' } : {}), ...o.headers } });
 const connect = async (jwt = 'jwt-mine') => { await call('/api/angel/login'); return call(`/api/angel/callback?auth_token=${jwt}&feed_token=feed1&refresh_token=r`); };
 
 test('locked until the app password is entered; wrong password rejected', async () => {
