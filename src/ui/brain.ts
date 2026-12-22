@@ -1386,7 +1386,7 @@ export function filterScreenItems(
 
 export async function fetchScreenData(refresh = false): Promise<ScreenPayload> {
   const res = await fetch(`/api/screen${refresh ? '?refresh=1' : ''}`, {
-    headers: { 'x-ashraf': '1' },
+    headers: { 'x-legend-pro': '1' },
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(`Screener request failed (${res.status})`);
@@ -1488,7 +1488,7 @@ async function streamAiText(
       signal: opts.signal,
       headers: {
         'Content-Type': 'application/json',
-        'x-ashraf': '1',
+        'x-legend-pro': '1',
       },
       body: JSON.stringify({
         system: systemPrompt,
@@ -1550,7 +1550,7 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
       return res.localText + res.chips;
     }
     const csvSystem =
-      'You are Ashraf AI Trading Pro CSV analyst. Reply concisely in simple Hindi/English hybrid plain text without markdown symbols (no ** or `). Use only the exact CSV numbers provided; do not invent rows or values.';
+      'You are Legend Pro CSV analyst. Reply concisely in simple Hindi/English hybrid plain text without markdown symbols (no ** or `). Use only the exact CSV numbers provided; do not invent rows or values.';
     const aiText = await streamAiText(csvSystem, res.aiPrompt, opts, full => {
       opts.onChunk?.(`${res.localText}\n\nAI Insight:\n${full}${res.chips}`);
     });
@@ -1581,7 +1581,7 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
 
   const systemPrompt =
     opts.system ||
-    'You are Ashraf AI Trading Pro assistant. Reply in simple Hindi/English hybrid plain text without markdown symbols. Always state count and exact stock names when filtered screener data is given; never dump all stocks when a specific stock is missing from the screener cache.';
+    'You are Legend Pro assistant. Reply in simple Hindi/English hybrid plain text without markdown symbols. Always state count and exact stock names when filtered screener data is given; never dump all stocks when a specific stock is missing from the screener cache.';
 
   try {
     const res = await fetch('/api/ai', {
@@ -1589,7 +1589,7 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
       signal: opts.signal,
       headers: {
         'Content-Type': 'application/json',
-        'x-ashraf': '1',
+        'x-legend-pro': '1',
       },
       body: JSON.stringify({
         system: systemPrompt,
