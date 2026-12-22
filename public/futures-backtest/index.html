@@ -6,15 +6,15 @@
   <title>Legend Pro — Supertrend Futures Backtest</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: #0d1117; color: #e6edf3; padding: 12px; }
-    h1 { font-size: 18px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    body { background: #240B13; color: #F4EAED; padding: 12px; }
+    h1 { font-size: 18px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #F4EAED; }
     .st-badge {
       font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
-      background: #1f3d2b; color: #3fb950; border: 1px solid #2ea043;
+      background: #3B1520; color: #F4EAED; border: 1px solid #D63A5D;
     }
     .fut-badge {
       font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
-      background: #1c2d4a; color: #58a6ff; border: 1px solid #388bfd;
+      background: #3B1520; color: #FF8AA5; border: 1px solid #D63A5D;
     }
     .fut-badge.starter {
       background: #3d2f14; color: #f2cc60; border-color: #9e6a03;
@@ -27,104 +27,105 @@
       font-weight: 700; white-space: nowrap;
     }
     .tf-btn {
-      padding: 7px 14px; border: 1px solid #30363d; border-radius: 6px;
-      background: #161b22; color: #c9d1d9; cursor: pointer; font-weight: 600; font-size: 13px;
+      padding: 7px 14px; border: 1px solid #592030; border-radius: 6px;
+      background: #3B1520; color: #F4EAED; cursor: pointer; font-weight: 600; font-size: 13px;
     }
-    .tf-btn.active { background: #238636; border-color: #2ea043; color: #fff; }
+    .tf-btn.active { background: #D63A5D; border-color: #D63A5D; color: #F4EAED; }
     .btn {
-      padding: 7px 11px; border: 1px solid #30363d; border-radius: 6px;
-      background: #21262d; color: #e6edf3; cursor: pointer; font-size: 12px; font-weight: 600;
+      padding: 7px 11px; border: 1px solid #592030; border-radius: 6px;
+      background: #2E0F19; color: #F4EAED; cursor: pointer; font-size: 12px; font-weight: 600;
       display: inline-flex; align-items: center; gap: 4px; text-decoration: none;
     }
-    .btn.primary { background: #238636; border-color: #2ea043; color: #fff; }
+    .btn.primary { background: #D63A5D; border-color: #D63A5D; color: #F4EAED; }
     .btn.warn { background: #3d2f14; border-color: #9e6a03; color: #f2cc60; }
-    .btn.info-btn { background: #1c2d4a; border-color: #388bfd; color: #79c0ff; }
-    .btn.live-on { background: #123322; border-color: #2ea043; color: #3fb950; }
-    .btn.live-off { background: #21262d; border-color: #30363d; color: #8b949e; }
+    .btn.info-btn { background: #3B1520; border-color: #D63A5D; color: #FF8AA5; }
+    .btn.live-on { background: #1f3d2b; border-color: #2ea043; color: #3fb950; }
+    .btn.live-off { background: #2E0F19; border-color: #592030; color: #CFAAB4; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .st-bar {
       display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-bottom: 10px;
-      padding: 8px 10px; background: #161b22; border: 1px solid #30363d; border-radius: 6px; font-size: 12px;
+      padding: 8px 10px; background: #3B1520; border: 1px solid #592030; border-radius: 6px; font-size: 12px;
     }
-    .st-bar label { display: inline-flex; align-items: center; gap: 4px; color: #c9d1d9; }
+    .st-bar label { display: inline-flex; align-items: center; gap: 4px; color: #F4EAED; }
     .st-bar input[type="number"] {
       width: 54px; min-width: 0; flex: none; padding: 4px 6px; font-size: 12px; text-align: center;
     }
     .st-bar select { padding: 4px 6px; font-size: 12px; }
     .rule-note {
-      font-size: 11.5px; color: #8b949e; margin-bottom: 10px; line-height: 1.5;
-      background: #161b22; border: 1px solid #21262d; border-radius: 6px; padding: 8px 10px;
+      font-size: 11.5px; color: #CFAAB4; margin-bottom: 10px; line-height: 1.5;
+      background: #3B1520; border: 1px solid #592030; border-radius: 6px; padding: 8px 10px;
     }
-    .rule-note b { color: #e6edf3; }
+    .rule-note b { color: #F4EAED; }
     input, select, textarea {
-      padding: 8px 10px; border-radius: 6px; border: 1px solid #30363d;
-      background: #161b22; color: #e6edf3; font-size: 14px;
+      padding: 8px 10px; border-radius: 6px; border: 1px solid #592030;
+      background: #2E0F19; color: #F4EAED; font-size: 14px;
     }
+    input::placeholder, textarea::placeholder { color: #B88E99; }
     input[type="text"] { flex: 1; min-width: 140px; }
-    .info { font-size: 12px; color: #8b949e; margin-bottom: 6px; line-height: 1.4; }
+    .info { font-size: 12px; color: #CFAAB4; margin-bottom: 6px; line-height: 1.4; }
     .progress-box {
-      display: none; margin-bottom: 10px; padding: 8px 10px; background: #161b22;
-      border: 1px solid #30363d; border-radius: 6px; font-size: 12px;
+      display: none; margin-bottom: 10px; padding: 8px 10px; background: #3B1520;
+      border: 1px solid #592030; border-radius: 6px; font-size: 12px; color: #F4EAED;
     }
-    .progress-bar { height: 6px; background: #21262d; border-radius: 999px; overflow: hidden; margin-top: 6px; }
-    .progress-fill { height: 100%; background: #2ea043; width: 0%; transition: width 0.2s; }
-    .tap-hint { font-size: 11.5px; color: #58a6ff; margin-bottom: 8px; }
-    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #30363d; border-radius: 8px; }
+    .progress-bar { height: 6px; background: #2E0F19; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; background: #D63A5D; width: 0%; transition: width 0.2s; }
+    .tap-hint { font-size: 11.5px; color: #FF8AA5; margin-bottom: 8px; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #592030; border-radius: 8px; background: #2E0F19; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-    th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid #21262d; white-space: nowrap; }
+    th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid #4A1B29; white-space: nowrap; }
     th:first-child, td:first-child { text-align: left; font-weight: 600; position: sticky; left: 0; z-index: 1; }
-    td:first-child { background: #0d1117; }
-    th { background: #161b22; color: #58a6ff; user-select: none; }
-    th:first-child { background: #161b22; z-index: 2; }
+    td:first-child { background: #2E0F19; }
+    th { background: #3B1520; color: #FF8AA5; user-select: none; }
+    th:first-child { background: #3B1520; z-index: 2; }
     tbody tr[data-sym] { cursor: pointer; }
-    tbody tr[data-sym] td:first-child { color: #58a6ff; }
-    tr:hover td { background: #161b22; }
+    tbody tr[data-sym] td:first-child { color: #FF8AA5; }
+    tr:hover td { background: #3B1520; }
     .pos { color: #3fb950; font-weight: 600; }
-    .neg { color: #f85149; font-weight: 600; }
+    .neg { color: #FF6B85; font-weight: 600; }
     .ctc { color: #e3b341; font-weight: 600; }
-    .muted { color: #8b949e; }
+    .muted { color: #CFAAB4; }
     .tag {
       display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700;
-      border: 1px solid #30363d; background: #21262d; color: #8b949e;
+      border: 1px solid #592030; background: #3B1520; color: #CFAAB4;
     }
     .tag.win { background: #1f3d2b; color: #3fb950; border-color: #2ea043; }
     .tag.ctc { background: #3d2f14; color: #e3b341; border-color: #9e6a03; }
-    .tag.loss { background: #2d1418; color: #ffa198; border-color: #6e232a; }
-    .tag.open { background: #1c2d4a; color: #58a6ff; border-color: #388bfd; }
-    .msg { padding: 18px; text-align: center; color: #8b949e; line-height: 1.5; }
+    .tag.loss { background: #3B1520; color: #FF8AA5; border-color: #D63A5D; }
+    .tag.open { background: #3B1520; color: #F4EAED; border-color: #D63A5D; }
+    .msg { padding: 18px; text-align: center; color: #CFAAB4; line-height: 1.5; }
     .err-box {
-      font-size: 12.5px; color: #ffa198; background: #2d1418; border: 1px solid #6e232a;
+      font-size: 12.5px; color: #FFB3C1; background: #3B1520; border: 1px solid #D63A5D;
       border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; line-height: 1.5;
     }
     .modal-bg {
-      display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8);
+      display: none; position: fixed; inset: 0; background: rgba(18, 5, 9, 0.85);
       z-index: 100; padding: 12px; align-items: flex-start; justify-content: center; overflow-y: auto;
     }
     .modal-bg.open { display: flex; }
     .modal {
-      width: 100%; max-width: 1220px; background: #0d1117; border: 1px solid #30363d;
-      border-radius: 10px; overflow: hidden; margin: auto; box-shadow: 0 12px 36px rgba(0,0,0,0.6);
+      width: 100%; max-width: 1220px; background: #240B13; border: 1px solid #592030;
+      border-radius: 10px; overflow: hidden; margin: auto; box-shadow: 0 12px 36px rgba(0,0,0,0.65);
     }
     .modal.narrow { max-width: 560px; }
     .modal-head {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 12px 14px; background: #161b22; border-bottom: 1px solid #30363d;
+      padding: 12px 14px; background: #3B1520; border-bottom: 1px solid #592030;
     }
-    .modal-head h2 { font-size: 15.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .modal-head h2 { font-size: 15.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #F4EAED; }
     .close-btn {
-      padding: 5px 11px; border: 1px solid #30363d; border-radius: 6px;
-      background: #21262d; color: #e6edf3; cursor: pointer; font-size: 14px; font-weight: 700;
+      padding: 5px 11px; border: 1px solid #592030; border-radius: 6px;
+      background: #2E0F19; color: #F4EAED; cursor: pointer; font-size: 14px; font-weight: 700;
     }
     .modal-body { padding: 12px 14px; }
     .sum-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
       gap: 6px; margin-bottom: 10px;
     }
-    .sum-box { background: #161b22; border: 1px solid #21262d; border-radius: 6px; padding: 7px 9px; }
-    .sum-box small { display: block; font-size: 10.5px; color: #8b949e; }
-    .sum-box b { font-size: 13px; font-variant-numeric: tabular-nums; }
+    .sum-box { background: #3B1520; border: 1px solid #592030; border-radius: 6px; padding: 7px 9px; }
+    .sum-box small { display: block; font-size: 10.5px; color: #CFAAB4; }
+    .sum-box b { font-size: 13px; font-variant-numeric: tabular-nums; color: #F4EAED; }
     .modal table td:first-child, .modal table th:first-child { position: static; }
-    .sub { display: block; font-size: 10.5px; color: #8b949e; font-weight: 400; }
+    .sub { display: block; font-size: 10.5px; color: #CFAAB4; font-weight: 400; }
     @media (max-width: 600px) {
       body { padding: 10px 8px; }
       h1 { font-size: 16px; }
@@ -207,7 +208,7 @@
   </div>
 
   <div class="info" id="info">Loading...</div>
-  <div class="tap-hint">Repo wali <b>fo_mktlots.csv</b> apne-aap load hoti hai aur <b>● Auto Live</b> se market data update hota rehta hai. Kisi bhi stock ke liye seedha side wala green <b>Apply</b> dabao ya row par tap karo.</div>
+  <div class="tap-hint">Repo wali <b>fo_mktlots.csv</b> apne-aap load hoti hai aur <b>● Auto Live</b> se market data update hota rehta hai. Kisi bhi stock ke liye seedha side wala <b>Apply</b> dabao ya row par tap karo.</div>
 
   <div class="table-wrap">
     <table>
@@ -953,7 +954,7 @@
       const tbody = document.getElementById("tbody");
       if (!filtered.length) {
         if (q) {
-          tbody.innerHTML = `<tr><td colspan="12" class="msg"><b>${esc(q)}</b> abhi list mein nahi hai — side wala green <b>Apply</b> button dabao, seedha live result khul jayega.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="12" class="msg"><b>${esc(q)}</b> abhi list mein nahi hai — side wala <b>Apply</b> button dabao, seedha live result khul jayega.</td></tr>`;
         } else {
           tbody.innerHTML = '<tr><td colspan="12" class="msg">Stocks load ho rahe hain...</td></tr>';
         }
