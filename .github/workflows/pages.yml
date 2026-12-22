@@ -1,4 +1,4 @@
-name: Build and Deploy Ashraf AI Trading Pro
+name: Build and Deploy Legend Pro
 
 on:
   push:
