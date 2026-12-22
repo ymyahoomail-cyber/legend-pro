@@ -5,7 +5,7 @@ export const metaOf = ({ candles, ...d }: Dataset): DatasetMeta => ({ ...d, coun
 /** Version 2 adds 'meta' (so start-up never loads all candles) and 'chats'. Existing stores are kept as they are. */
 function open(): Promise<IDBDatabase> {
   return dbp ??= new Promise((res, rej) => {
-    const r = indexedDB.open('ashraf-ai-trading-pro', 2);
+    const r = indexedDB.open('legend-pro', 2);
     r.onupgradeneeded = e => {
       const db = r.result, tx = r.transaction!;
       if (e.oldVersion < 1) { db.createObjectStore('datasets', { keyPath: 'id' }); db.createObjectStore('history', { keyPath: 'id' }); db.createObjectStore('kv'); }
