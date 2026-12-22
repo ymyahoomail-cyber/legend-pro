@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Legend Pro — Invest (Live Stock Tracker)</title>
+  <style>
+    :root {
+      --bg: #16070c;
+      --bg-glow:
+        radial-gradient(circle at 12% 8%, rgba(232, 69, 107, 0.24), transparent 38%),
+        radial-gradient(circle at 88% 18%, rgba(168, 36, 78, 0.22), transparent 42%),
+        linear-gradient(155deg, #18070d 0%, #240a14 52%, #14050a 100%);
+      --card: rgba(56, 19, 31, 0.52);
+      --soft: rgba(78, 28, 44, 0.48);
+      --line: rgba(255, 190, 210, 0.14);
+      --line-strong: rgba(255, 190, 210, 0.26);
+      --text: #f7eef1;
+      --muted: #c49ca9;
+      --acc: #e8456b;
+      --acc-2: #ff6b8d;
+      --up: #34d399;
+      --down: #fb7185;
+      --warn: #fbbf24;
+      --blur: blur(16px);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", system-ui, -apple-system, Roboto, sans-serif; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      background-image: var(--bg-glow);
+      background-attachment: fixed;
+      color: var(--text);
+      padding: 14px;
+    }
+    h1 { font-size: 19px; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+      background: rgba(232, 69, 107, 0.22); color: #ffb3c6; border: 1px solid rgba(232, 69, 107, 0.45);
+    }
+    .card {
+      background: var(--card);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 13px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+    input, select {
+      padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
+      background: rgba(34, 11, 19, 0.72); color: var(--text); font-size: 13.5px; outline: none;
+    }
+    input:focus { border-color: var(--acc); }
+    .btn {
+      padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line);
+      background: var(--soft); color: var(--text); cursor: pointer; font-weight: 600; font-size: 13px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn.primary {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255, 255, 255, 0.22); color: #fff;
+      box-shadow: 0 4px 16px rgba(232, 69, 107, 0.36);
+    }
+    .btn.sm { padding: 5px 10px; font-size: 11.5px; border-radius: 8px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    .trade-card {
+      background: rgba(34, 11, 19, 0.62); border: 1px solid var(--line-strong);
+      border-radius: 14px; padding: 12px; margin-bottom: 10px;
+    }
+    .trade-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .sym { font-size: 16px; font-weight: 700; color: #ff9fb5; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; margin-bottom: 8px; }
+    .sbox { background: rgba(78, 28, 44, 0.42); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; }
+    .sbox small { display: block; font-size: 10.5px; color: var(--muted); }
+    .sbox b { font-size: 13px; font-variant-numeric: tabular-nums; }
+    .ai-box {
+      background: rgba(16, 102, 72, 0.16); border: 1px solid rgba(52, 211, 153, 0.32);
+      border-radius: 12px; padding: 9px 11px; font-size: 12px; line-height: 1.5; margin-top: 8px;
+    }
+    .tag {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--muted);
+    }
+    .tag.hit { background: rgba(52, 211, 153, 0.18); color: var(--up); border-color: rgba(52, 211, 153, 0.45); }
+    .tag.ctc { background: rgba(251, 191, 36, 0.18); color: var(--warn); border-color: rgba(251, 191, 36, 0.45); }
+    .tag.loss { background: rgba(251, 113, 133, 0.18); color: var(--down); border-color: rgba(251, 113, 133, 0.45); }
+    .pos { color: var(--up); } .neg { color: var(--down); } .ctc { color: var(--warn); }
+    .muted { color: var(--muted); font-size: 12px; }
+    .empty { text-align: center; padding: 24px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Invest — Live Stock Tracker <span class="badge">CASH / STOCKS</span></h1>
+
+  <div class="card">
+    <div class="grid">
+      <label>Stock Symbol
+        <input id="fSym" placeholder="e.g. GAIL, TCS" autocomplete="off" />
+      </label>
+      <label>Entry Price (₹)
+        <input id="fEntry" type="number" step="0.05" placeholder="e.g. 190" />
+      </label>
+      <label>Candle Size (Pts)
+        <input id="fSize" type="number" step="0.05" placeholder="e.g. 8" />
+      </label>
+      <label>Qty (Optional)
+        <input id="fQty" type="number" step="1" value="1" />
+      </label>
+      <label>Custom SL (Optional)
+        <input id="fSl" type="number" step="0.05" placeholder="Auto: Entry − Size" />
+      </label>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btnAdd">＋ Add Live Trade</button>
+      <button class="btn" id="btnRefresh">↻ Refresh All Live</button>
+      <span class="muted" id="statusTxt">Ready</span>
+    </div>
+  </div>
+
+  <div id="list"></div>
+
+  <script>
+    const KEY = "legend_pro_invest_stocks_v1";
+    const API_BASE = location.hostname === "legend-pro.onrender.com" ? "" : "https://legend-pro.onrender.com";
+
+    let trades = loadTrades();
+    let liveMap = {}; // sym -> { ltp, ai }
+
+    function loadTrades() {
+      try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; }
+    }
+    function saveTrades() {
+      try { localStorage.setItem(KEY, JSON.stringify(trades)); } catch {}
+    }
+    const fmt = n => (n === null || n === undefined || Number.isNaN(Number(n))) ? "—" : Number(n).toFixed(2);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+    function calcSupertrendSMA(candles, period = 6, mult = 1) {
+      const n = candles.length;
+      if (n < period + 5) return [];
+      const tr = new Array(n);
+      tr[0] = candles[0].h - candles[0].l;
+      for (let i = 1; i < n; i++) {
+        const pc = candles[i - 1].c;
+        tr[i] = Math.max(candles[i].h - candles[i].l, Math.abs(candles[i].h - pc), Math.abs(candles[i].l - pc));
+      }
+      const atr = new Array(n).fill(null);
+      let roll = 0;
+      for (let i = 0; i < n; i++) {
+        roll += tr[i];
+        if (i >= period) roll -= tr[i - period];
+        if (i >= period - 1) atr[i] = roll / period;
+      }
+      const fU = new Array(n).fill(0), fL = new Array(n).fill(0), trend = new Array(n).fill(1);
+      const u = new Array(n).fill(0), l = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        if (atr[i] !== null) {
+          const hl2 = (candles[i].h + candles[i].l) / 2;
+          u[i] = hl2 + mult * atr[i]; l[i] = hl2 - mult * atr[i];
+          fU[i] = u[i]; fL[i] = l[i];
+        }
+      }
+      for (let i = 1; i < n; i++) {
+        if (atr[i] === null || atr[i - 1] === null) continue;
+        fU[i] = u[i] < fU[i - 1] || candles[i - 1].c > fU[i - 1] ? u[i] : fU[i - 1];
+        fL[i] = l[i] > fL[i - 1] || candles[i - 1].c < fL[i - 1] ? l[i] : fL[i - 1];
+        if (trend[i - 1] === 1 && candles[i].c < fL[i]) trend[i] = -1;
+        else if (trend[i - 1] === -1 && candles[i].c > fU[i]) trend[i] = 1;
+        else trend[i] = trend[i - 1];
+      }
+      return candles.map((c, i) => ({ ...c, dir: trend[i], ok: atr[i] !== null })).filter(r => r.ok);
+    }
+
+    function calcAIStats(candles) {
+      const st = calcSupertrendSMA(candles, 6, 1);
+      const mults = [];
+      let total = 0, ctcHits = 0, t11Hits = 0;
+      let act = null;
+      for (let i = 1; i < st.length; i++) {
+        const p = st[i - 1], r = st[i];
+        if (act) {
+          if (r.h > act.maxH) act.maxH = r.h;
+          if (r.h >= act.ctc) act.ctcHit = true;
+          const hit11 = r.h >= act.t11;
+          const hitSl = act.ctcHit && r.l <= act.entry;
+          if (hit11 || hitSl || r.dir === -1) {
+            total++;
+            if (act.ctcHit) ctcHits++;
+            if (hit11) t11Hits++;
+            mults.push(Math.min(Math.max(0, act.maxH - act.entry) / (act.size || 1), 4));
+            act = null;
+          }
+          continue;
+        }
+        if (p.dir === -1 && r.dir === 1 && i + 1 < st.length) {
+          const sz = Math.max(0, r.h - r.l);
+          const c2 = st[i + 1];
+          if (c2.h > r.h && sz > 0) {
+            const entry = Math.max(c2.o, r.h);
+            act = { entry, size: sz, maxH: c2.h, ctc: entry + sz * 0.5, t11: entry + sz, ctcHit: c2.h >= entry + sz * 0.5 };
+            i++;
+          }
+        }
+      }
+      if (total < 1) return null;
+      const avgMult = mults.reduce((a, b) => a + b, 0) / mults.length;
+      return {
+        total,
+        ctcPct: (ctcHits / total) * 100,
+        t11Pct: (t11Hits / total) * 100,
+        avgMult: Math.max(0.35, Math.min(avgMult, 1.5))
+      };
+    }
+
+    async function fetchStockLive(sym) {
+      const r = await fetch(`${API_BASE}/api/backtest-candles?symbol=${encodeURIComponent(sym)}&tf=1d`);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const data = await r.json();
+      const candles = Array.isArray(data?.candles) ? data.candles : [];
+      if (!candles.length) throw new Error("No data");
+      const last = candles[candles.length - 1];
+      liveMap[sym] = { ltp: Number(last.c), ai: calcAIStats(candles), date: last.t };
+    }
+
+    async function refreshAll() {
+      if (!trades.length) return;
+      const st = document.getElementById("statusTxt");
+      st.textContent = "Live data update ho raha hai...";
+      const syms = [...new Set(trades.map(t => t.sym))];
+      for (const s of syms) {
+        try { await fetchStockLive(s); } catch {}
+      }
+      st.textContent = "Updated: " + new Date().toLocaleTimeString();
+      render();
+    }
+
+    function render() {
+      const box = document.getElementById("list");
+      if (!trades.length) {
+        box.innerHTML = `<div class="card empty">Abhi koi active stock trade nahi hai. Upar apni real entry add karo.</div>`;
+        return;
+      }
+      box.innerHTML = trades.map(t => {
+        const entry = Number(t.entry), size = Number(t.size), qty = Number(t.qty || 1);
+        const ctc = entry + size * 0.5;
+        const t11 = entry + size;
+        const sl = t.sl ? Number(t.sl) : (entry - size);
+        const info = liveMap[t.sym] || {};
+        const ltp = info.ltp;
+        const ai = info.ai;
+        const pnlPts = ltp ? (ltp - entry) : null;
+        const pnlRs = pnlPts !== null ? pnlPts * qty : null;
+        const pnlPct = ltp ? ((ltp - entry) / entry) * 100 : null;
+
+        const ctcHit = ltp !== undefined && ltp >= ctc;
+        const t11Hit = ltp !== undefined && ltp >= t11;
+        const slHit = ltp !== undefined && ltp <= sl;
+
+        const badgeHtml = t11Hit
+          ? `<span class="tag hit">1:1 TARGET HIT</span>`
+          : ctcHit
+          ? `<span class="tag ctc">0.5x CTC HIT</span>`
+          : slHit
+          ? `<span class="tag loss">SL HIT</span>`
+          : `<span class="tag">LIVE RUNNING</span>`;
+
+        const aiHtml = ai
+          ? `<div class="ai-box">
+              <b>AI Advance (5Y Daily History · ${ai.total} trades)</b><br>
+              CTC (0.5x) Chance: <b class="ctc">${ai.ctcPct.toFixed(1)}%</b> ·
+              1:1 Target Chance: <b class="pos">${ai.t11Pct.toFixed(1)}%</b> ·
+              AI Avg Target: <b>₹${fmt(entry + size * ai.avgMult)}</b> (${ai.avgMult.toFixed(2)}x)
+             </div>`
+          : `<div class="ai-box muted">AI Advance: Live history load ho rahi hai...</div>`;
+
+        return `
+          <div class="trade-card">
+            <div class="trade-head">
+              <div><span class="sym">${esc(t.sym)}</span> ${badgeHtml}</div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="muted">Qty: ${qty}</span>
+                <button class="btn sm" onclick="removeTrade('${t.id}')">✕ Exit / Del</button>
+              </div>
+            </div>
+            <div class="stats">
+              <div class="sbox"><small>Entry</small><b>₹${fmt(entry)}</b></div>
+              <div class="sbox"><small>Live LTP</small><b>${ltp ? "₹" + fmt(ltp) : "—"}</b></div>
+              <div class="sbox"><small>CTC (0.5x)</small><b class="ctc">₹${fmt(ctc)}</b></div>
+              <div class="sbox"><small>Target (1:1)</small><b class="pos">₹${fmt(t11)}</b></div>
+              <div class="sbox"><small>SL</small><b class="neg">₹${fmt(sl)}</b></div>
+              <div class="sbox"><small>Live P&L</small><b class="${pnlPts >= 0 ? "pos" : "neg"}">${pnlPts !== null ? (pnlPts >= 0 ? "+" : "") + "₹" + fmt(pnlRs) + " (" + fmt(pnlPct) + "%)" : "—"}</b></div>
+            </div>
+            ${aiHtml}
+          </div>`;
+      }).join("");
+    }
+
+    window.removeTrade = id => {
+      trades = trades.filter(t => t.id !== id);
+      saveTrades();
+      render();
+    };
+
+    document.getElementById("btnAdd").addEventListener("click", async () => {
+      const sym = document.getElementById("fSym").value.trim().toUpperCase().replace(/\.NS$/i, "");
+      const entry = parseFloat(document.getElementById("fEntry").value);
+      const size = parseFloat(document.getElementById("fSize").value);
+      const qty = parseInt(document.getElementById("fQty").value || "1", 10);
+      const slRaw = document.getElementById("fSl").value.trim();
+      if (!sym || !entry || !size) { alert("Stock, Entry Price aur Candle Size zaroori hai."); return; }
+      trades.unshift({ id: Date.now().toString(36), sym, entry, size, qty: Math.max(1, qty), sl: slRaw ? parseFloat(slRaw) : null, addedAt: Date.now() });
+      saveTrades();
+      document.getElementById("fSym").value = "";
+      document.getElementById("fEntry").value = "";
+      document.getElementById("fSize").value = "";
+      document.getElementById("fSl").value = "";
+      render();
+      try { await fetchStockLive(sym); render(); } catch {}
+    });
+
+    document.getElementById("btnRefresh").addEventListener("click", refreshAll);
+
+    render();
+    if (trades.length) refreshAll();
+  </script>
+</body>
+</html>
