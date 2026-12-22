@@ -114,7 +114,7 @@ export function Settings() {
     <section><h2>Backup</h2>
       <p className="muted">Price data, chats, saved analyses and settings. No passwords or tokens are included.</p>
       <div className="row">
-        <button id="backup" onClick={async () => saveFile('ashraf-backup.json', new Blob([await exportBackup()], { type: 'application/json' }))}>⭳ Export backup</button>
+        <button id="backup" onClick={async () => saveFile('legend-pro-backup.json', new Blob([await exportBackup()], { type: 'application/json' }))}>⭳ Export backup</button>
         <label className="btn">Restore backup<input id="restore" type="file" accept=".json" hidden onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; try { setMsg(await importBackup(await f.text())); await refreshData(); setTimeout(() => location.reload(), 1200); } catch (x) { setMsg((x as Error).message); } }} /></label>
       </div>
       {msg && <div className="note">{msg}</div>}
