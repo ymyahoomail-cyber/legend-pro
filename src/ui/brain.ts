@@ -563,7 +563,6 @@ function defaultMetricCol(ds: ChatCsvDataset): number {
 function resolveCol(ds: ChatCsvDataset, q: string, preferNumeric = false): number {
   const nq = normColName(q);
 
-  // 1) Longest exact header match inside query
   const order = ds.normHeaders.map((h, i) => ({ h, i })).filter(x => x.h.length >= 2).sort((a, b) => b.h.length - a.h.length);
   for (const { h, i } of order) {
     if (preferNumeric && ds.types[i] !== 'number') continue;
@@ -571,7 +570,6 @@ function resolveCol(ds: ChatCsvDataset, q: string, preferNumeric = false): numbe
     if (re.test(nq)) return i;
   }
 
-  // 2) Synonym table
   for (const syn of COL_SYNONYMS) {
     if (!syn.words.test(q)) continue;
     for (const p of syn.prefers) {
@@ -580,7 +578,6 @@ function resolveCol(ds: ChatCsvDataset, q: string, preferNumeric = false): numbe
     }
   }
 
-  // 3) Token overlap
   const qTokens = new Set(nq.split(' ').filter(t => t.length >= 3));
   let bestIdx = -1, bestScore = 0;
   for (let i = 0; i < ds.normHeaders.length; i++) {
@@ -688,7 +685,6 @@ function extractCsvFilters(ds: ChatCsvDataset, rawQuery: string): { filters: Csv
     filters.push({ desc, test });
   };
 
-  // 1) Range filters: "between 10 and 50" / "10 se 50 ke beech"
   const betweenRe = /(?:([a-zA-Z_% ]{2,28})\s+)?(?:between|from)\s+(-?\d+(?:\.\d+)?)\s*%?\s*(?:and|to|aur|-)\s*(-?\d+(?:\.\d+)?)\s*%?/i;
   const bm = betweenRe.exec(q);
   if (bm) {
@@ -716,7 +712,6 @@ function extractCsvFilters(ds: ChatCsvDataset, rawQuery: string): { filters: Csv
     }
   }
 
-  // 2) Symbol operator filters: "return > 100", "win rate >= 50%", "pnl < 0"
   const opRe = /([A-Za-z][A-Za-z0-9_% ]{1,26}?)\s*(>=|<=|!=|==|>|<|=)\s*(-?\d+(?:\.\d+)?)\s*%?/g;
   let om: RegExpExecArray | null;
   while ((om = opRe.exec(q)) !== null) {
@@ -728,7 +723,6 @@ function extractCsvFilters(ds: ChatCsvDataset, rawQuery: string): { filters: Csv
     }
   }
 
-  // 3) Hindi/English word comparisons: "return 100 se zyada", "win 40 se kam", "above 50%"
   const hiOpRe = /([A-Za-z][A-Za-z0-9_% ]{1,26}?)\s+(-?\d+(?:\.\d+)?)\s*%?\s+se\s+(zyada|jyada|bada|upar|adhik|kam|chota|chhota|niche|neeche)/gi;
   let hm: RegExpExecArray | null;
   while ((hm = hiOpRe.exec(q)) !== null) {
@@ -763,7 +757,6 @@ function extractCsvFilters(ds: ChatCsvDataset, rawQuery: string): { filters: Csv
     }
   }
 
-  // 4) Categorical filters for common trading columns
   if (ds.resultCol !== -1) {
     const rc = ds.resultCol;
     const askingWinMetric = /\bwin\s*(?:rate|%|pct|count)\b/i.test(q);
@@ -797,7 +790,6 @@ function extractCsvFilters(ds: ChatCsvDataset, rawQuery: string): { filters: Csv
     }
   }
 
-  // 5) Explicit text equality: "col = text"
   const txtEqRe = /([A-Za-z][A-Za-z0-9_ ]{1,24}?)\s*=\s*([A-Za-z][A-Za-z0-9_-]{1,24})/g;
   let tm: RegExpExecArray | null;
   while ((tm = txtEqRe.exec(q)) !== null) {
@@ -808,7 +800,6 @@ function extractCsvFilters(ds: ChatCsvDataset, rawQuery: string): { filters: Csv
     }
   }
 
-  // 6) Date filters
   if (ds.dateCol !== -1) {
     const dc = ds.dateCol;
     const dm = /\b(\d{4}-\d{2}-\d{2})\b/.exec(q);
@@ -917,7 +908,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
   const matchedSyms = extractCsvSymbols(ds, q);
   const { filters } = extractCsvFilters(ds, q);
 
-  // Extract limit like "top 15", "bottom 5", "first 20"
   const limMatch = /\b(?:top|bottom|best|worst|highest|lowest|first|last|latest|oldest|show|list)\s+(\d{1,2})\b/i.exec(q)
     || /\b(\d{1,2})\s+(?:stocks?|rows?|trades?|results?)\b/i.exec(q);
   const limit = Math.max(1, Math.min(50, limMatch ? Number(limMatch[1]) : 10));
@@ -937,7 +927,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     return out.length ? '\n' + out.join(' ') : '';
   };
 
-  // A) Columns / Schema
   if (wantsColumns) {
     const colLines = ds.headers.map((h, i) => {
       const st = ds.stats[i];
@@ -950,7 +939,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     return { localText, aiPrompt: '', needsAI: false, chips: '', matchedSymbols: [] };
   }
 
-  // B) Missing / Blank values
   if (wantsMissing) {
     const lines: string[] = [];
     for (let ci = 0; ci < ds.headers.length; ci++) {
@@ -964,7 +952,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     return { localText, aiPrompt: '', needsAI: false, chips: '', matchedSymbols: [] };
   }
 
-  // C) Duplicate check
   if (wantsDupes) {
     const seenRows = new Set<string>();
     let dupRows = 0;
@@ -989,7 +976,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     return { localText: `🔎 ${ds.name} — Duplicate Check:\n${lines.join('\n')}`, aiPrompt: '', needsAI: false, chips: '', matchedSymbols: [] };
   }
 
-  // D) Overview / Summary
   if (wantsOverview && !matchedSyms.length && !filters.length) {
     const lines: string[] = [
       `📋 ${ds.name} — Full Summary`,
@@ -1024,7 +1010,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     return { localText, aiPrompt, needsAI: wantsAIReason, chips: makeChartChips(sampleSyms), matchedSymbols: sampleSyms };
   }
 
-  // E) Compare 2+ symbols
   if (wantsCompare && matchedSyms.length >= 2 && ds.symCol !== -1) {
     const blocks: string[] = [`⚖ Compare (${ds.name}): ${matchedSyms.slice(0, 5).join(' vs ')}`];
     for (const sym of matchedSyms.slice(0, 5)) {
@@ -1043,7 +1028,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     return { localText, aiPrompt, needsAI: true, chips: makeChartChips(matchedSyms, true), matchedSymbols: matchedSyms };
   }
 
-  // F) Apply symbol + conditional + date filters over ALL rows
   const symSet = matchedSyms.length ? new Set(matchedSyms) : null;
   let indices: number[] = [];
   for (let i = 0; i < ds.rows.length; i++) {
@@ -1056,7 +1040,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     if (ok) indices.push(i);
   }
 
-  // No matches?
   if (!indices.length) {
     const fDesc = [
       ...(matchedSyms.length ? [`Symbol: ${matchedSyms.join(', ')}`] : []),
@@ -1066,7 +1049,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     return { localText, aiPrompt: '', needsAI: false, chips: makeChartChips(matchedSyms, true), matchedSymbols: [] };
   }
 
-  // G) Exact single-symbol card (1 row found -> show EVERY column!)
   if (matchedSyms.length >= 1 && indices.length === 1 && !wantsGroup) {
     const sym = ds.symCol !== -1 ? cleanCsvSym(ds.rows[indices[0]][ds.symCol]) : matchedSyms[0];
     const header = `🔎 ${sym} (${ds.name}):`;
@@ -1075,7 +1057,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     return { localText, aiPrompt, needsAI: wantsAIReason, chips: makeChartChips([sym], true), matchedSymbols: [sym] };
   }
 
-  // H) Group by / value breakdown
   if (wantsGroup) {
     const colCandidates = [
       resolveCol(ds, q, false),
@@ -1107,7 +1088,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     }
   }
 
-  // I) Sort / Top N / Bottom N / Aggregation
   const wantsBottom = /\b(bottom|worst|lowest|min|minimum|smallest|sabse\s+kam|sabse\s+chota|sabse\s+chhota|kam\s+wala)\b/i.test(q);
   const wantsTop = /\b(top|best|highest|max|maximum|largest|sabse\s+zyada|sabse\s+jyada|sabse\s+bada|zyada\s+wala)\b/i.test(q);
   const wantsOldest = /\b(oldest|first|purana|purane|start|shuru)\b/i.test(q);
@@ -1148,12 +1128,10 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     `📊 ${ds.name} — ${indices.length.toLocaleString('en-IN')} / ${ds.rowCount.toLocaleString('en-IN')} rows matched${headBits.length ? ` (${headBits.join(' | ')})` : ''}`,
   ];
 
-  // Auto trading summary for multi-row symbol or trades CSV
   if (ds.looksLikeTrades || matchedSyms.length > 0 || filters.length > 0) {
     outLines.push(...summarizeTradeSubset(ds, indices));
   }
 
-  // Exact math if numeric column exists and user asked sum/avg/min/max/count
   if (metricCol !== -1 && (wantsSum || wantsAvg || wantsTop || wantsBottom || wantsCount || matchedSyms.length > 0 || filters.length > 0)) {
     const vals: number[] = [];
     let sum = 0, min = Infinity, max = -Infinity;
@@ -1193,7 +1171,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
   const localText = outLines.join('\n');
   const needsAI = wantsAIReason || (!wantsTop && !wantsBottom && !wantsSum && !wantsAvg && !wantsCount && !matchedSyms.length && !filters.length && q.split(/\s+/).length >= 4);
 
-  // Build compact AI prompt well under server/server.mjs 12,000 char limit
   const compactSample = indices.slice(0, 20).map(ri => {
     const obj: Record<string, string> = {};
     for (let ci = 0; ci < Math.min(ds.headers.length, 10); ci++) {
@@ -1319,7 +1296,6 @@ export function filterScreenItems(
   if (wantsStar) patterns.push('shootingStar');
   if (wantsMarubozu) patterns.push('marubozu');
 
-  // If the user named a single specific stock present in the screener cache, return just that stock.
   const isMultiScreenAsk = /\b(kitne|kaun|konsa|kaunsa|top|gainers?|losers?|list|all\s+stocks|sab\s+stocks|sabhi|saare)\b|sector/i.test(q);
   if (!isMultiScreenAsk && !patterns.length) {
     const directMatches = items.filter(x => new RegExp(`\\b${escapeRe(x.symbol)}\\b`, 'i').test(query));
@@ -1541,7 +1517,6 @@ async function streamAiText(
 export async function askAIScreener(query: string, opts: RespondOptions = {}): Promise<string> {
   const cleanQuery = String(query || '').trim();
 
-  // C: Active CSV mode — exact local browser engine + optional AI explanation
   const activeCsv = opts.chatId ? getActiveChatCsv(opts.chatId) : null;
   if (activeCsv && !isExplicitLiveQuery(cleanQuery)) {
     const res = runCsvQuery(activeCsv, cleanQuery);
@@ -1581,7 +1556,7 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
 
   const systemPrompt =
     opts.system ||
-    'You are Legend Pro assistant. Reply in simple Hindi/English hybrid plain text without markdown symbols. Always state count and exact stock names when filtered screener data is given; never dump all stocks when a specific stock is missing from the screener cache.';
+    'You are Legend Pro assistant. Always start screener/stock-list replies with: "Hello, main Legend Pro assistant hoon." followed by the data date and exact count. Format matched stocks as a clean numbered list (1. SYMBOL (change: X percent)). End with: "Total count N stocks ka hai. Agar aapko kisi aur stock ke baare mein janna hai jo is list mein nahi hai, toh aap pooch sakte hain." Reply in simple Hindi/English hybrid plain text without markdown symbols (no ** or `). Never dump all stocks when a specific stock is missing from the screener cache.';
 
   try {
     const res = await fetch('/api/ai', {
@@ -1666,7 +1641,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
 
   if (HELP.test(t)) return make(context, { kind: 'help' });
 
-  // Active CSV routing: keeps explicit chart/live/pattern commands working while sending CSV queries straight to CSV engine.
   const activeCsv = chatId ? getActiveChatCsv(chatId) : null;
   if (activeCsv) {
     const wantsExplicitChart =
@@ -1688,7 +1662,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
     ? make(context, { kind: 'result', query: context })
     : make(context, { kind: 'text', text: has ? 'Kis stock par scan karun? Stock ka naam likhiye.' : 'Pehle pattern batayiye, jaise "3 red candles ke baad green candle".' });
 
-  // Unlisted famous brand check (e.g. Parle-G biscuits)
   if (/\b(parle[\s-]*g|parle\s+products?)\b/i.test(t)) {
     return make(context, {
       kind: 'text',
@@ -1696,7 +1669,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
     });
   }
 
-  // Renamed brand alias check (e.g. Zomato/Blinkit -> ETERNAL)
   for (const [re, sym, note] of ALIASES) {
     if (re.test(t) && !wantsPattern) {
       const q = { ...onStock(context, sym, 'NSE', metas, explicitTf), years: explicitYears ?? context.years, pattern: undefined };
@@ -1712,7 +1684,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
     return true;
   });
 
-  // Market-wide screener query (e.g. "Thursday ko konsa stock 2% up huwa tha") -> route to AI Screener
   if (MARKET_WIDE_RE.test(t) && uniqueHits.length === 0) {
     return make(context, { kind: 'text', text: '', askAI: t });
   }
@@ -1721,7 +1692,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
     .replace(/\b(nse|bse|stock|stocks|share|shares|chart|price|ohlc|ohlcv|history|data|weekly|daily|monthly|yearly|last|pichhle|pichle|year|years|yr|yrs|saal|ka|ki|ke|dikhao|batao|chahiye|de|do|show|all|sab|sara|sare|saare|limited|ltd|\d+)\b/g, '')
     .replace(/\s+/g, ' ').trim();
 
-  // Multiple shares matched (e.g. "Adani" or "Tata ka share nikal do")
   if (
     uniqueHits.length > 1 &&
     !wantsPattern &&
@@ -1762,7 +1732,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
     return make(q, { kind: 'stock', query: q });
   }
 
-  // Direct stock + chart request (e.g. "INFY weekly chart last 5 years") — always opens fresh chart
   if (sym && !wantsPattern && (SHOW.test(t) || explicitTf || explicitYears)) {
     const q = {
       ...onStock(context, sym.symbol, sym.exchange ?? context.exchange, metas, explicitTf),
@@ -1785,7 +1754,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
   const changed = JSON.stringify(q.pattern) !== JSON.stringify(context.pattern);
   const understood = p.changes.length > 0;
 
-  // Fallback: if parser found a stock symbol (or user repeated the active symbol) in a normal sentence, open it directly.
   const mentionedCtxSym = Boolean(
     context.symbol &&
     new RegExp(`\\b${escapeRe(context.symbol)}\\b`, 'i').test(t)
@@ -1810,7 +1778,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
     return make(context, { kind: 'text', text: p.changes.join(' · ') + '. Ab stock ka naam ya pattern batayiye.', warnings: warnings.length ? warnings : undefined });
   }
 
-  // A brand-new pattern is shown for confirmation first. Follow-ups on an already-run analysis run straight away.
   const modified = p.changes.some(c => c.startsWith('Changed'));
   if (!hasRun || (changed && !modified) || !q.symbol) return make(q, { kind: 'rules', query: q, notes, warnings, text: q.symbol ? undefined : 'Stock ka naam bhi batayiye.' });
   return make(q, { kind: 'result', query: q, notes, warnings });
