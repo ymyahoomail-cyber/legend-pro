@@ -1,4 +1,4 @@
-// Ashraf AI Trading Pro — backend for Angel One SmartAPI. Node 22+, no npm packages.
+// Legend Pro — backend for Angel One SmartAPI. Node 22+, no npm packages.
 // Secrets come from environment variables only. Broker tokens stay on this server.
 import http from 'node:http';
 import { createHmac, createHash, randomBytes, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
@@ -33,11 +33,12 @@ export function createApp(env = process.env) {
     llmUrl: (env.LLM_BASE_URL || '').trim().replace(/\/chat\/completions\/?$/, '').replace(/\/$/, ''),
     llmKey: (env.LLM_API_KEY || '').trim(),
     llmModel: (env.LLM_MODEL || '').trim(),
+    renderOrigin: (env.RENDER_ORIGIN || '').trim().replace(/\/$/, ''),
     appDir: env.APP_DIR || join(HERE, '..', 'dist'), sessionFile: env.SESSION_FILE || join(HERE, '.session.enc'), secure: env.INSECURE_COOKIE !== '1',
     gap: Number(env.REQUEST_GAP_MS ?? 400),
   };
   if (cfg.password.length < 12) throw new Error('APP_PASSWORD must be set and at least 12 characters.');
-  const key = createHash('sha256').update('ashraf|' + cfg.password + '|' + cfg.apiKey).digest();
+  const key = createHash('sha256').update('legend-pro|' + cfg.password + '|' + cfg.apiKey).digest();
   const configured = () => !!(cfg.apiKey && cfg.clientCode);
   // Free, unofficial Yahoo Finance chart/search endpoints. No broker login or API key.
   const publicData = true;
@@ -45,9 +46,9 @@ export function createApp(env = process.env) {
   // ---- app login (HttpOnly cookie) ----
   const sign = s => createHmac('sha256', key).update(s).digest('base64url');
   const same = (a, b) => { const x = createHash('sha256').update(a).digest(), y = createHash('sha256').update(b).digest(); return timingSafeEqual(x, y); };
-  const cookie = req => /(?:^|; )ashraf=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '';
+  const cookie = req => /(?:^|; )legend_pro=([^;]+)/.exec(req.headers.cookie || '')?.[1] || '';
   const unlocked = req => { const [exp, mac] = cookie(req).split('.'); return !!mac && Number(exp) > Date.now() && same(mac, sign(exp)); };
-  const setCookie = (res, value, age) => res.setHeader('Set-Cookie', `ashraf=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${cfg.secure ? '; Secure' : ''}`);
+  const setCookie = (res, value, age) => res.setHeader('Set-Cookie', `legend_pro=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${cfg.secure ? '; Secure' : ''}`);
   let fails = [];
 
   // ---- broker session (encrypted at rest) ----
@@ -118,7 +119,7 @@ export function createApp(env = process.env) {
     const term = String(q || '').trim();
     if (term.length < 2) return [];
     const url = 'https://query1.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(term) + '&quotesCount=30&newsCount=0';
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 AshrafAITradingPro/5.1' }, signal: AbortSignal.timeout(12000) });
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 LegendPro/1.0' }, signal: AbortSignal.timeout(12000) });
     if (!res.ok) throw fail(res.status === 429 ? 429 : 502, `Public market search unavailable (${res.status}). Try again later or import a CSV.`);
     const data = await res.json();
     const quotes = (data.quotes || []).filter(x => x.quoteType === 'EQUITY' && /\.(NS|BO)$/.test(x.symbol || ''));
@@ -147,7 +148,7 @@ export function createApp(env = process.env) {
     const url = interval === '1d' && (now - start > 5 * 365 * DAY / 1000)
       ? `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(token)}?range=max&interval=1d&events=div%2Csplits`
       : `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(token)}?period1=${effectiveStart}&period2=${end}&interval=${interval}&events=div%2Csplits`;
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 AshrafAITradingPro/5.1' }, signal: AbortSignal.any([AbortSignal.timeout(20000), ...(signal ? [signal] : [])]) });
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 LegendPro/1.0' }, signal: AbortSignal.any([AbortSignal.timeout(20000), ...(signal ? [signal] : [])]) });
     if (!res.ok) throw fail(res.status === 429 ? 429 : 502, `Yahoo Finance history unavailable (${res.status}). Try later or import a CSV.`);
     const payload = await res.json();
     const result = payload.chart?.result?.[0];
@@ -165,13 +166,18 @@ export function createApp(env = process.env) {
 
   // ---- backtest viewer candles (same-origin / GitHub Pages CORS, read-only Yahoo proxy) ----
   const BT_RANGE = { '5m': '60d', '15m': '60d', '1d': '5y', '1wk': '10y', '1mo': 'max' };
-  const BT_ORIGINS = new Set(['https://ymyahoomail-cyber.github.io', 'https://ashraf-ai-trading-pro.onrender.com']);
+  const BT_ORIGINS = new Set([
+    'https://ymyahoomail-cyber.github.io',
+    'https://legend-pro.onrender.com',
+    ...(cfg.renderOrigin ? [cfg.renderOrigin] : []),
+  ]);
   const btCache = new Map();
   const btRate = new Map();
   const btCorsHeaders = req => {
     const origin = String(req.headers.origin || '');
     const local = origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:');
-    const allow = (BT_ORIGINS.has(origin) || local) ? origin : 'https://ymyahoomail-cyber.github.io';
+    const sameHost = !!req.headers.host && (origin === 'https://' + req.headers.host || origin === 'http://' + req.headers.host);
+    const allow = (BT_ORIGINS.has(origin) || local || sameHost) ? origin : (cfg.renderOrigin || 'https://legend-pro.onrender.com');
     return {
       'Access-Control-Allow-Origin': allow,
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -287,7 +293,7 @@ export function createApp(env = process.env) {
     ws: null, clients: new Set(), ping: null, retry: null, delay: 1000, lastPong: 0, state: 'idle',
     send(c, event, data) { c.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); },
     status(state) { this.state = state; for (const c of this.clients) this.send(c, 'status', { state }); },
-    subscribe(action, c) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ correlationID: 'ashraf', action, params: { mode: 2, tokenList: [{ exchangeType: c.exchange === 'BSE' ? 3 : 1, tokens: [c.token] }] } })); },
+    subscribe(action, c) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({ correlationID: 'legend_pro', action, params: { mode: 2, tokenList: [{ exchangeType: c.exchange === 'BSE' ? 3 : 1, tokens: [c.token] }] } })); },
     add(c) { if (this.clients.size >= 10) return false; this.clients.add(c); if (this.ws?.readyState === 1) { this.subscribe(1, c); this.send(c, 'status', { state: 'connected' }); } else { this.send(c, 'status', { state: 'connecting' }); this.open(); } return true; },
     remove(c) { this.clients.delete(c); if (![...this.clients].some(x => x.token === c.token && x.exchange === c.exchange)) this.subscribe(0, c); if (!this.clients.size) this.close(); },
     open() {
@@ -325,13 +331,37 @@ export function createApp(env = process.env) {
   const json = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
   const redirect = (res, to) => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); res.end(); };
   const body = req => new Promise((ok, no) => { let s = ''; req.on('data', d => { s += d; if (s.length > 200000) { req.destroy(); no(fail(413, 'Too large')); } }); req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { no(fail(400, 'Bad JSON')); } }); });
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.csv': 'text/csv; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.csv': 'text/csv; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
   async function serveStatic(res, path) {
-    const file = normalize(path === '/' ? '/index.html' : path);
+    let rel = path === '/' ? '/index.html' : path;
+    if (rel.endsWith('/')) rel += 'index.html';
+    const file = normalize(rel);
     try {
-      const full = join(cfg.appDir, file);
-      if (!full.startsWith(join(cfg.appDir, '/')) || !(await stat(full)).isFile()) throw 0;
-      res.writeHead(200, { 'Content-Type': TYPES[extname(full)] || 'application/octet-stream', 'Cache-Control': /-[A-Z0-9]{8}\.js$/.test(full) ? 'public, max-age=31536000, immutable' : 'no-cache', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
+      let full = join(cfg.appDir, file);
+      const root = join(cfg.appDir, '/');
+      if (!full.startsWith(root)) throw 0;
+      let st = await stat(full);
+      if (st.isDirectory()) {
+        if (!path.endsWith('/')) {
+          if (path.startsWith('//')) throw 0;
+          return redirect(res, path + '/');
+        }
+        full = join(full, 'index.html');
+        st = await stat(full);
+      }
+      if (!st.isFile()) throw 0;
+      const ext = extname(full).toLowerCase();
+      const isHashed = /-[A-Z0-9]{8}\.js$/.test(full);
+      const isFresh = ext === '.html' || ext === '.csv' || ext === '.webmanifest' || /[\\/]sw\.js$/.test(full);
+      const hdrs = {
+        'Content-Type': TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': isHashed ? 'public, max-age=31536000, immutable' : (isFresh ? 'no-cache, must-revalidate' : 'no-cache'),
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'SAMEORIGIN',
+        'Referrer-Policy': 'no-referrer',
+      };
+      if (isFresh) hdrs['Pragma'] = 'no-cache';
+      res.writeHead(200, hdrs);
       res.end(await readFile(full));
     } catch { res.writeHead(404); res.end('Not found'); }
   }
@@ -368,7 +398,7 @@ export function createApp(env = process.env) {
         return res.end(JSON.stringify({ error: e.status ? e.message : 'Backtest candle fetch error.' }));
       }
     }
-    if (req.method === 'POST' && req.headers['x-ashraf'] !== '1') throw fail(403, 'Blocked');
+    if (req.method === 'POST' && req.headers['x-legend-pro'] !== '1' && req.headers['x-ashraf'] !== '1') throw fail(403, 'Blocked');
 
     if (path === '/api/status') {
       const u = unlocked(req), a = active();
@@ -500,7 +530,7 @@ export function createApp(env = process.env) {
         const ySym = encodeURIComponent(sym + '.NS');
         const u = `https://query1.finance.yahoo.com/v8/finance/chart/${ySym}?range=3mo&interval=1d`;
         try {
-          const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 AshrafAITradingPro/5.1' }, signal: AbortSignal.timeout(8000) });
+          const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 LegendPro/1.0' }, signal: AbortSignal.timeout(8000) });
           if (!r.ok) return null;
           const j = await r.json();
           const res0 = j.chart?.result?.[0];
@@ -562,5 +592,5 @@ export function createApp(env = process.env) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { server } = createApp();
   const port = Number(process.env.PORT || 8080), host = process.env.HOST || '127.0.0.1';
-  server.listen(port, host, () => console.log(`Ashraf server on http://${host}:${port}`)); // request URLs are never logged
+  server.listen(port, host, () => console.log(`Legend Pro server on http://${host}:${port}`)); // request URLs are never logged
 }
