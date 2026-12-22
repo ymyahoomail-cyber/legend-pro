@@ -17,7 +17,8 @@
       --soft: rgba(78, 28, 44, 0.48);
       --line: rgba(255, 190, 210, 0.14);
       --line-strong: rgba(255, 190, 210, 0.26);
-      --text: #f7eef1;
+      --text: #f3ecee;
+      --sym-text: #f3ecee;
       --muted: #c49ca9;
       --acc: #e8456b;
       --acc-2: #ff6b8d;
@@ -52,7 +53,7 @@
       border-radius: 999px;
       background: linear-gradient(135deg, rgba(232, 69, 107, 0.36), rgba(56, 19, 31, 0.72));
       border: 1px solid rgba(255, 190, 210, 0.45);
-      color: var(--text);
+      color: var(--sym-text);
       text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
@@ -83,7 +84,7 @@
       padding: 3px 10px;
       border-radius: 999px;
       background: linear-gradient(135deg, rgba(232, 69, 107, 0.28), rgba(232, 69, 107, 0.12));
-      color: #ffb3c6;
+      color: var(--sym-text);
       border: 1px solid rgba(232, 69, 107, 0.45);
       box-shadow: 0 0 12px rgba(232, 69, 107, 0.2);
     }
@@ -155,7 +156,7 @@
     .btn.info-btn {
       background: rgba(232, 69, 107, 0.18);
       border-color: rgba(232, 69, 107, 0.42);
-      color: #ffb3c6;
+      color: var(--sym-text);
     }
     .btn.live-on {
       background: rgba(16, 102, 72, 0.38);
@@ -236,7 +237,7 @@
     }
     .progress-bar { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; margin-top: 6px; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, var(--acc), var(--acc-2)); width: 0%; transition: width 0.2s; }
-    .tap-hint { font-size: 12px; color: #ff9fb5; margin-bottom: 10px; }
+    .tap-hint { font-size: 12px; color: var(--sym-text); margin-bottom: 10px; }
     .table-wrap {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
@@ -253,13 +254,13 @@
     td:first-child { background: rgba(42, 14, 24, 0.92); backdrop-filter: blur(8px); }
     th {
       background: rgba(58, 19, 32, 0.88);
-      color: #ffb3c6;
+      color: var(--sym-text);
       font-weight: 600;
       user-select: none;
     }
     th:first-child { background: rgba(58, 19, 32, 0.96); z-index: 2; }
     tbody tr[data-sym] { cursor: pointer; transition: background-color 0.15s ease; }
-    tbody tr[data-sym] td:first-child { color: #ff9fb5; }
+    tbody tr[data-sym] td:first-child { color: var(--sym-text); }
     tbody tr:hover td { background: rgba(232, 69, 107, 0.14); }
     .pos { color: var(--up); font-weight: 600; }
     .neg { color: var(--down); font-weight: 600; }
@@ -272,7 +273,7 @@
     .tag.win { background: rgba(52, 211, 153, 0.16); color: var(--up); border-color: rgba(52, 211, 153, 0.42); }
     .tag.ctc { background: rgba(251, 191, 36, 0.16); color: var(--warn); border-color: rgba(251, 191, 36, 0.42); }
     .tag.loss { background: rgba(251, 113, 133, 0.16); color: var(--down); border-color: rgba(251, 113, 133, 0.42); }
-    .tag.open { background: rgba(232, 69, 107, 0.2); color: #ffb3c6; border-color: rgba(232, 69, 107, 0.45); }
+    .tag.open { background: rgba(232, 69, 107, 0.2); color: var(--sym-text); border-color: rgba(232, 69, 107, 0.45); }
     .msg { padding: 22px; text-align: center; color: var(--muted); line-height: 1.5; }
     .err-box {
       font-size: 12.5px; color: #fecdd3; background: rgba(136, 24, 48, 0.42);
@@ -305,7 +306,7 @@
       background: rgba(66, 22, 36, 0.65);
       border-bottom: 1px solid var(--line);
     }
-    .modal-head h2 { font-size: 15.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); }
+    .modal-head h2 { font-size: 15.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--sym-text); }
     .close-btn {
       width: 34px; height: 34px;
       border: 1px solid var(--line);
