@@ -164,31 +164,36 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
     });
   };
 
+  const secStyle: React.CSSProperties = { padding: '8px 10px', margin: '6px auto', borderRadius: 14 };
+  const ctrlStyle: React.CSSProperties = { minHeight: 32, padding: '4px 7px', fontSize: 12.5, borderRadius: 8, width: '100%' };
+  const lblStyle: React.CSSProperties = { fontSize: 10.5, gap: 2 };
+  const btnSm: React.CSSProperties = { minHeight: 30, padding: '3px 8px', fontSize: 12, borderRadius: 8 };
+
   return (
-    <main className="page" key="signal">
-      <section>
-        <div className="stockhead">
-          <h2>🚦 Signal Builder (Editable)</h2>
-          <button onClick={onBack}>← Chat</button>
+    <main className="page" key="signal" style={{ paddingTop: 58, paddingBottom: 140 }}>
+      <section style={secStyle}>
+        <div className="stockhead" style={{ marginBottom: 6 }}>
+          <h2 style={{ fontSize: 14, margin: 0 }}>🚦 Signal Builder</h2>
+          <button style={btnSm} onClick={onBack}>← Chat</button>
         </div>
-        <div className="row">
-          <label className="mini grow">App Name
-            <input value={appName} onChange={e => setAppName(e.target.value)} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px', gap: 6 }}>
+          <label className="mini" style={lblStyle}>App Name
+            <input style={ctrlStyle} value={appName} onChange={e => setAppName(e.target.value)} />
           </label>
-          <label className="mini">App Value
-            <input value={appValue} onChange={e => setAppValue(e.target.value)} />
+          <label className="mini" style={lblStyle}>App Value
+            <input style={ctrlStyle} value={appValue} onChange={e => setAppValue(e.target.value)} />
           </label>
         </div>
       </section>
 
-      <section>
-        <h3>Stock Columns (Normal &amp; Futures)</h3>
-        <div className="grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-          <div style={{ borderColor: activeMarket === 'normal' ? 'var(--acc)' : 'var(--line)' }}>
-            <label className="mini">Normal Stock Search (Dropdown)
+      <section style={secStyle}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+          <div style={{ border: `1px solid ${activeMarket === 'normal' ? 'var(--acc)' : 'var(--line)'}`, borderRadius: 10, padding: 6, background: 'var(--soft)' }}>
+            <label className="mini" style={lblStyle}>Normal Search ({normalList.length})
               <input
+                style={ctrlStyle}
                 list="lp-normal-stocks"
-                placeholder="Search &amp; select..."
+                placeholder="Search..."
                 value={normalSearch}
                 onChange={e => {
                   const v = e.target.value;
@@ -200,19 +205,18 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
                 {allNormal.map(s => <option key={s} value={s} />)}
               </datalist>
             </label>
-            <label className="mini" style={{ marginTop: 6 }}>Normal Stock Dropdown ({normalList.length})
-              <select value={normalStock} onChange={e => { setNormalStock(e.target.value); setActiveMarket('normal'); }}>
-                {normalList.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </label>
-            <button className={activeMarket === 'normal' ? 'primary wide' : 'wide'} onClick={() => setActiveMarket('normal')}>Use Normal</button>
+            <select style={{ ...ctrlStyle, marginTop: 4 }} value={normalStock} onChange={e => { setNormalStock(e.target.value); setActiveMarket('normal'); }}>
+              {normalList.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <button className={activeMarket === 'normal' ? 'primary' : ''} style={{ ...btnSm, width: '100%', marginTop: 4 }} onClick={() => setActiveMarket('normal')}>Use Normal</button>
           </div>
 
-          <div style={{ borderColor: activeMarket === 'future' ? 'var(--acc)' : 'var(--line)' }}>
-            <label className="mini">Futures Search (Dropdown)
+          <div style={{ border: `1px solid ${activeMarket === 'future' ? 'var(--acc)' : 'var(--line)'}`, borderRadius: 10, padding: 6, background: 'var(--soft)' }}>
+            <label className="mini" style={lblStyle}>Futures Search ({futureList.length})
               <input
+                style={ctrlStyle}
                 list="lp-future-stocks"
-                placeholder="Search &amp; select..."
+                placeholder="Search..."
                 value={futureSearch}
                 onChange={e => {
                   const v = e.target.value;
@@ -224,91 +228,89 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
                 {allFuture.map(s => <option key={s} value={s} />)}
               </datalist>
             </label>
-            <label className="mini" style={{ marginTop: 6 }}>Futures Dropdown ({futureList.length})
-              <select value={futureStock} onChange={e => { setFutureStock(e.target.value); setActiveMarket('future'); }}>
-                {futureList.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </label>
-            <button className={activeMarket === 'future' ? 'primary wide' : 'wide'} onClick={() => setActiveMarket('future')}>Use Futures</button>
+            <select style={{ ...ctrlStyle, marginTop: 4 }} value={futureStock} onChange={e => { setFutureStock(e.target.value); setActiveMarket('future'); }}>
+              {futureList.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <button className={activeMarket === 'future' ? 'primary' : ''} style={{ ...btnSm, width: '100%', marginTop: 4 }} onClick={() => setActiveMarket('future')}>Use Futures</button>
           </div>
         </div>
       </section>
 
-      <section>
-        <h3>Indicator Dropdown ({INDICATORS.length} All Indicators) &amp; Editable Values</h3>
-        <div className="row">
-          <label className="mini grow">Indicator Dropdown
-            <select value={indicator} onChange={e => setIndicator(e.target.value)}>
-              {INDICATORS.map(i => <option key={i} value={i}>{i}</option>)}
-            </select>
+      <section style={secStyle}>
+        <label className="mini" style={lblStyle}>Indicator ({INDICATORS.length} All)
+          <select style={ctrlStyle} value={indicator} onChange={e => setIndicator(e.target.value)}>
+            {INDICATORS.map(i => <option key={i} value={i}>{i}</option>)}
+          </select>
+        </label>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 5 }}>
+          <label className="mini" style={lblStyle}>Val 1 (Period)
+            <input style={ctrlStyle} type="text" value={indParam1} onChange={e => setIndParam1(e.target.value)} />
           </label>
-          <label className="mini">Value 1 (Period)
-            <input type="text" value={indParam1} onChange={e => setIndParam1(e.target.value)} />
+          <label className="mini" style={lblStyle}>Val 2 (Mult)
+            <input style={ctrlStyle} type="text" value={indParam2} onChange={e => setIndParam2(e.target.value)} />
           </label>
-          <label className="mini">Value 2 (Mult)
-            <input type="text" value={indParam2} onChange={e => setIndParam2(e.target.value)} />
-          </label>
-          <label className="mini">Value 3 (Extra)
-            <input type="text" value={indParam3} onChange={e => setIndParam3(e.target.value)} />
+          <label className="mini" style={lblStyle}>Val 3 (Extra)
+            <input style={ctrlStyle} type="text" value={indParam3} onChange={e => setIndParam3(e.target.value)} />
           </label>
         </div>
       </section>
 
-      <section>
-        <h3>Call / Put (+ / -) &amp; Entry / Target / CTC</h3>
-        <div className="row">
-          <label className="mini">Signal Side
-            <select value={side} onChange={e => setSide(e.target.value as 'call'|'put')}>
+      <section style={secStyle}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+          <label className="mini" style={lblStyle}>Signal Side
+            <select style={ctrlStyle} value={side} onChange={e => setSide(e.target.value as 'call'|'put')}>
               <option value="call">Call (+)</option>
               <option value="put">Put (-)</option>
             </select>
           </label>
-          <label className="mini">Candle Sign
-            <select value={candleType} onChange={e => setCandleType(e.target.value as '+'|'-')}>
-              <option value="+">+ (Bullish / Call Candle)</option>
-              <option value="-">- (Bearish / Put Candle)</option>
+          <label className="mini" style={lblStyle}>Candle Sign
+            <select style={ctrlStyle} value={candleType} onChange={e => setCandleType(e.target.value as '+'|'-')}>
+              <option value="+">+ (Bullish / Call)</option>
+              <option value="-">- (Bearish / Put)</option>
             </select>
           </label>
-          <label className="mini grow">Entry Point
-            <select value={entryPoint} onChange={e => setEntryPoint(e.target.value)}>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 5 }}>
+          <label className="mini" style={lblStyle}>Entry
+            <select style={ctrlStyle} value={entryPoint} onChange={e => setEntryPoint(e.target.value)}>
               {PRICE_POINTS.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
           </label>
-          <label className="mini grow">Target Point
-            <select value={targetPoint} onChange={e => setTargetPoint(e.target.value)}>
+          <label className="mini" style={lblStyle}>Target
+            <select style={ctrlStyle} value={targetPoint} onChange={e => setTargetPoint(e.target.value)}>
               {PRICE_POINTS.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
           </label>
-          <label className="mini grow">Stop Loss Point
-            <select value={slPoint} onChange={e => setSlPoint(e.target.value)}>
+          <label className="mini" style={lblStyle}>Stop Loss
+            <select style={ctrlStyle} value={slPoint} onChange={e => setSlPoint(e.target.value)}>
               {PRICE_POINTS.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
           </label>
         </div>
-        <div className="row">
-          <label className="mini">Target %
-            <input type="text" value={targetPct} onChange={e => setTargetPct(e.target.value)} />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 5 }}>
+          <label className="mini" style={lblStyle}>Target %
+            <input style={ctrlStyle} type="text" value={targetPct} onChange={e => setTargetPct(e.target.value)} />
           </label>
-          <label className="mini">SL %
-            <input type="text" value={slPct} onChange={e => setSlPct(e.target.value)} />
+          <label className="mini" style={lblStyle}>SL %
+            <input style={ctrlStyle} type="text" value={slPct} onChange={e => setSlPct(e.target.value)} />
           </label>
-          <label className="mini">CTC Rule
-            <input type="text" value={ctcRule} onChange={e => setCtcRule(e.target.value)} />
+          <label className="mini" style={lblStyle}>CTC Rule
+            <input style={ctrlStyle} type="text" value={ctcRule} onChange={e => setCtcRule(e.target.value)} />
           </label>
         </div>
-        <button className="primary wide" onClick={runSignal}>Calculate Signal Result</button>
+        <button className="primary" style={{ ...btnSm, width: '100%', minHeight: 36, marginTop: 8, fontSize: 13 }} onClick={runSignal}>Calculate Signal Result</button>
       </section>
 
       {result && (
-        <section>
-          <h3>Result — {result.symbol}</h3>
-          <div className="grid">
-            <div><dt>Total Trades</dt><dd>{result.total}</dd></div>
-            <div><dt>Win</dt><dd className="up">{result.win} ({((result.win / result.total) * 100).toFixed(1)}%)</dd></div>
-            <div><dt>Loss</dt><dd className="down">{result.loss} ({((result.loss / result.total) * 100).toFixed(1)}%)</dd></div>
-            <div><dt>CTC</dt><dd>{result.ctc} ({((result.ctc / result.total) * 100).toFixed(1)}%)</dd></div>
+        <section style={secStyle}>
+          <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>Result — {result.symbol}</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
+            <div style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 8, padding: '5px 6px' }}><dt style={{ fontSize: 10 }}>Total</dt><dd style={{ fontSize: 12.5 }}>{result.total}</dd></div>
+            <div style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 8, padding: '5px 6px' }}><dt style={{ fontSize: 10 }}>Win</dt><dd className="up" style={{ fontSize: 12 }}>{result.win} ({((result.win / result.total) * 100).toFixed(1)}%)</dd></div>
+            <div style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 8, padding: '5px 6px' }}><dt style={{ fontSize: 10 }}>Loss</dt><dd className="down" style={{ fontSize: 12 }}>{result.loss} ({((result.loss / result.total) * 100).toFixed(1)}%)</dd></div>
+            <div style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 8, padding: '5px 6px' }}><dt style={{ fontSize: 10 }}>CTC</dt><dd style={{ fontSize: 12 }}>{result.ctc} ({((result.ctc / result.total) * 100).toFixed(1)}%)</dd></div>
           </div>
-          <div className="note muted">{result.note}</div>
+          <div className="note muted" style={{ fontSize: 11.5, padding: '6px 8px', margin: '6px 0 0' }}>{result.note}</div>
         </section>
       )}
     </main>
