@@ -78,10 +78,6 @@
       0%, 55% { transform: translateX(-120%); }
       100% { transform: translateX(130%); }
     }
-    @keyframes glossSweep {
-      0%, 60% { background-position: -180% 0; }
-      100% { background-position: 220% 0; }
-    }
     .st-badge {
       font-size: 11px;
       font-weight: 700;
@@ -181,69 +177,47 @@
     tbody tr[data-sym] { cursor: pointer; transition: background-color 0.15s ease; }
     tbody tr:hover td { background: rgba(232, 69, 107, 0.14); }
 
-    /* Off-White Glossy Symbol Text (No Circle/Pill) */
+    /* Fixed Single-Color Glossy Symbols & Numbers (No Moving Sweep, No Circle/Pill) */
     .sym-pill {
       display: inline;
       padding: 0;
       border: none;
       border-radius: 0;
-      background: linear-gradient(110deg, #dcd2d6 0%, #ffffff 36%, #f6f0f2 52%, #cfc3c8 100%);
-      background-size: 240% 100%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
+      background: none;
+      color: #f6f0f2;
       font-weight: 700;
       font-size: 13px;
       letter-spacing: 0.025em;
-      filter: drop-shadow(0 1px 6px rgba(255, 255, 255, 0.22));
-      animation: glossSweep 4.4s ease-in-out infinite;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 10px rgba(246, 240, 242, 0.28);
+      animation: none;
     }
-
-    /* Glossy Number Text (No Circle/Pill) */
     .num-pill {
       display: inline;
       padding: 0;
       border: none;
       border-radius: 0;
+      background: none;
       font-size: 12.5px;
       font-weight: 600;
-      background: linear-gradient(110deg, #d7ccd0 0%, #ffffff 40%, #f3ecee 55%, #c9bcc1 100%);
-      background-size: 240% 100%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      filter: drop-shadow(0 1px 5px rgba(255, 255, 255, 0.16));
-      animation: glossSweep 5s ease-in-out infinite;
+      color: #f6f0f2;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 8px rgba(246, 240, 242, 0.2);
+      animation: none;
     }
     .num-pill.pos {
-      background: linear-gradient(110deg, #10b981 0%, #a7f3d0 42%, #6ee7b7 56%, #059669 100%);
-      background-size: 240% 100%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.35));
+      color: #6ee7b7;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px rgba(52, 211, 153, 0.38);
     }
     .num-pill.neg {
-      background: linear-gradient(110deg, #f43f5e 0%, #fecdd3 42%, #fda4af 56%, #e11d48 100%);
-      background-size: 240% 100%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      filter: drop-shadow(0 0 8px rgba(251, 113, 133, 0.35));
+      color: #fda4af;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 10px rgba(251, 113, 133, 0.38);
     }
     .num-pill.ctc {
-      background: linear-gradient(110deg, #f59e0b 0%, #fef3c7 42%, #fde68a 56%, #d97706 100%);
-      background-size: 240% 100%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.35));
+      color: #fde68a;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px rgba(251, 191, 36, 0.38);
     }
     .num-pill.muted {
-      background: none;
       color: var(--muted);
-      filter: none;
-      animation: none;
+      text-shadow: none;
     }
 
     .pos { color: var(--up); font-weight: 600; }
