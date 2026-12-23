@@ -29,10 +29,92 @@ const INVEST_FUTURE_URL = './invest-future/';
 
 const newChat = (s: AppSettings, from?: Query): ChatT => ({ id: uid(), title: 'New chat', updatedAt: Date.now(), hasRun: false, messages: [], context: from ?? { ...defaultQuery(), settings: { horizon: s.horizon, sidewaysPct: s.sidewaysPct, overlap: s.overlap } } });
 
-const INDICATORS = ['Supertrend', 'EMA', 'SMA', 'RSI', 'MACD', 'Bollinger Bands', 'VWAP', 'ADX', 'Stochastic'] as const;
+const INDICATORS = [
+  'Supertrend',
+  'Future Supertrend',
+  'SMA (Simple Moving Average)',
+  'EMA (Exponential Moving Average)',
+  'WMA (Weighted Moving Average)',
+  'DEMA (Double EMA)',
+  'TEMA (Triple EMA)',
+  'HMA (Hull Moving Average)',
+  'VWMA (Volume Weighted MA)',
+  'SMMA / RMA (Smoothed MA)',
+  'KAMA (Kaufman Adaptive MA)',
+  'ALMA (Arnaud Legoux MA)',
+  'McGinley Dynamic',
+  'Ichimoku Cloud',
+  'Parabolic SAR',
+  'Alligator (Bill Williams)',
+  'Aroon',
+  'Aroon Oscillator',
+  'ADX (Average Directional Index)',
+  'DMI (+DI / -DI)',
+  'Vortex Indicator',
+  'Zig Zag',
+  'Linear Regression',
+  'RSI (Relative Strength Index)',
+  'Stochastic Oscillator',
+  'Stochastic RSI',
+  'MACD',
+  'CCI (Commodity Channel Index)',
+  'Williams %R',
+  'ROC (Rate of Change)',
+  'Momentum',
+  'Awesome Oscillator',
+  'Accelerator Oscillator',
+  'Ultimate Oscillator',
+  'TRIX',
+  'TSI (True Strength Index)',
+  'Fisher Transform',
+  'Connors RSI',
+  'Chande Momentum Oscillator (CMO)',
+  'Bollinger Bands',
+  'Bollinger Band Width',
+  'Keltner Channels',
+  'Donchian Channels',
+  'ATR (Average True Range)',
+  'Standard Deviation',
+  'Chandelier Exit',
+  'VWAP',
+  'Anchored VWAP',
+  'OBV (On-Balance Volume)',
+  'MFI (Money Flow Index)',
+  'Chaikin Money Flow (CMF)',
+  'Chaikin Oscillator',
+  'Accumulation/Distribution (A/D)',
+  'Force Index',
+  'Ease of Movement (EOM)',
+  'Volume Profile',
+  'Pivot Points (Standard)',
+  'Pivot Points (Camarilla)',
+  'Fibonacci Retracement',
+  'Heikin Ashi',
+  'Renko',
+  'Super Smoother',
+  'Coppock Curve',
+  'Elders Force Index',
+  'Price Channel',
+  'Envelopes',
+  'Fractal (Bill Williams)',
+  'Gator Oscillator',
+] as const;
+
 const PRICE_POINTS = ['Open', 'High (Wick)', 'Low (Wick)', 'Close'] as const;
-const DEFAULT_NORMAL_STOCKS = ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'SBIN', 'TATAMOTORS', 'TATASTEEL', 'ADANIGREEN', 'ITC'];
-const DEFAULT_FUTURE_STOCKS = ['RELIANCE FUT', 'TCS FUT', 'INFY FUT', 'HDFCBANK FUT', 'ICICIBANK FUT', 'SBIN FUT', 'TATAMOTORS FUT', 'TATASTEEL FUT', 'NIFTY FUT', 'BANKNIFTY FUT'];
+
+const DEFAULT_NORMAL_STOCKS = [
+  'RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'SBIN', 'BHARTIARTL', 'ITC', 'KOTAKBANK', 'LT',
+  'HINDUNILVR', 'AXISBANK', 'ASIANPAINT', 'MARUTI', 'TITAN', 'SUNPHARMA', 'ULTRACEMCO', 'BAJFINANCE', 'BAJAJFINSV', 'WIPRO',
+  'HCLTECH', 'TECHM', 'NTPC', 'POWERGRID', 'ONGC', 'COALINDIA', 'TATAMOTORS', 'TATASTEEL', 'TATAPOWER', 'TATACONSUM',
+  'ADANIENT', 'ADANIPORTS', 'ADANIGREEN', 'ADANIPOWER', 'JSWSTEEL', 'HINDALCO', 'GRASIM', 'CIPLA', 'DRREDDY', 'DIVISLAB',
+  'EICHERMOT', 'HEROMOTOCO', 'M&M', 'APOLLOHOSP', 'BPCL', 'IOC', 'INDUSINDBK', 'SHREECEM', 'BRITANNIA', 'NESTLEIND',
+  'ZOMATO', 'TRENT', 'HAL', 'BEL', 'IRCTC', 'RVNL', 'MAZDOCK', 'BHEL', 'VEDL', 'PNB', 'BANKBARODA', 'CANBK',
+];
+
+const DEFAULT_FUTURE_STOCKS = [
+  'NIFTY FUT', 'BANKNIFTY FUT', 'FINNIFTY FUT', 'MIDCPNIFTY FUT',
+  ...DEFAULT_NORMAL_STOCKS.map(s => `${s} FUT`),
+];
 
 function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => void }) {
   const [appName, setAppName] = useState('Legend Pro');
@@ -57,10 +139,10 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
   const [result, setResult] = useState<{ total: number; win: number; loss: number; ctc: number; symbol: string; note: string } | null>(null);
 
   const metaSymbols = Array.from(new Set(metas.map(m => m.symbol).filter(Boolean)));
-  const normalList = Array.from(new Set([...metaSymbols, ...DEFAULT_NORMAL_STOCKS]))
-    .filter(s => s.toLowerCase().includes(normalSearch.toLowerCase()));
-  const futureList = Array.from(new Set([...metaSymbols.map(s => `${s} FUT`), ...DEFAULT_FUTURE_STOCKS]))
-    .filter(s => s.toLowerCase().includes(futureSearch.toLowerCase()));
+  const allNormal = Array.from(new Set([...metaSymbols, ...DEFAULT_NORMAL_STOCKS]));
+  const allFuture = Array.from(new Set([...metaSymbols.map(s => `${s} FUT`), ...DEFAULT_FUTURE_STOCKS]));
+  const normalList = allNormal.filter(s => s.toLowerCase().includes(normalSearch.toLowerCase()));
+  const futureList = allFuture.filter(s => s.toLowerCase().includes(futureSearch.toLowerCase()));
 
   const runSignal = () => {
     const sym = activeMarket === 'future' ? futureStock : normalStock;
@@ -103,10 +185,22 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
         <h3>Stock Columns (Normal &amp; Futures)</h3>
         <div className="grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
           <div style={{ borderColor: activeMarket === 'normal' ? 'var(--acc)' : 'var(--line)' }}>
-            <label className="mini">Normal Stock Search
-              <input placeholder="Search stock..." value={normalSearch} onChange={e => setNormalSearch(e.target.value)} />
+            <label className="mini">Normal Stock Search (Dropdown)
+              <input
+                list="lp-normal-stocks"
+                placeholder="Search &amp; select..."
+                value={normalSearch}
+                onChange={e => {
+                  const v = e.target.value;
+                  setNormalSearch(v);
+                  if (allNormal.includes(v)) { setNormalStock(v); setActiveMarket('normal'); }
+                }}
+              />
+              <datalist id="lp-normal-stocks">
+                {allNormal.map(s => <option key={s} value={s} />)}
+              </datalist>
             </label>
-            <label className="mini" style={{ marginTop: 6 }}>Normal Stock Dropdown
+            <label className="mini" style={{ marginTop: 6 }}>Normal Stock Dropdown ({normalList.length})
               <select value={normalStock} onChange={e => { setNormalStock(e.target.value); setActiveMarket('normal'); }}>
                 {normalList.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -115,10 +209,22 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
           </div>
 
           <div style={{ borderColor: activeMarket === 'future' ? 'var(--acc)' : 'var(--line)' }}>
-            <label className="mini">Futures Search
-              <input placeholder="Search futures..." value={futureSearch} onChange={e => setFutureSearch(e.target.value)} />
+            <label className="mini">Futures Search (Dropdown)
+              <input
+                list="lp-future-stocks"
+                placeholder="Search &amp; select..."
+                value={futureSearch}
+                onChange={e => {
+                  const v = e.target.value;
+                  setFutureSearch(v);
+                  if (allFuture.includes(v)) { setFutureStock(v); setActiveMarket('future'); }
+                }}
+              />
+              <datalist id="lp-future-stocks">
+                {allFuture.map(s => <option key={s} value={s} />)}
+              </datalist>
             </label>
-            <label className="mini" style={{ marginTop: 6 }}>Futures Dropdown
+            <label className="mini" style={{ marginTop: 6 }}>Futures Dropdown ({futureList.length})
               <select value={futureStock} onChange={e => { setFutureStock(e.target.value); setActiveMarket('future'); }}>
                 {futureList.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -129,7 +235,7 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
       </section>
 
       <section>
-        <h3>Indicator &amp; Editable Values</h3>
+        <h3>Indicator Dropdown ({INDICATORS.length} All Indicators) &amp; Editable Values</h3>
         <div className="row">
           <label className="mini grow">Indicator Dropdown
             <select value={indicator} onChange={e => setIndicator(e.target.value)}>
