@@ -3,12 +3,10 @@
    ============================================================ */
 
 :root {
-  /* Default maroonish dark theme (runtime-overridable) */
   --bg: #16070c;
   --acc: #e8456b;
   --acc-2: #ff6b8d;
 
-  /* Derived tokens (JS recomputes on color change; safe fallbacks) */
   --bg-glow: color-mix(in srgb, var(--acc) 26%, transparent);
   --card: color-mix(in srgb, var(--bg) 80%, var(--acc) 20%);
   --card-solid: color-mix(in srgb, var(--bg) 88%, #000 12%);
@@ -32,7 +30,6 @@
   color-scheme: dark;
 }
 
-/* Optional light theme hook (does not break dark default) */
 :root[data-theme="light"] {
   --bg: #f6f2f4;
   --acc: #c72d55;
@@ -138,7 +135,7 @@ aside,
   padding: 14px 12px 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 
   background:
     radial-gradient(120% 90% at 0% 0%,
@@ -171,33 +168,46 @@ aside,
   transform: translateX(0);
 }
 
-/* ---------- Sidebar brand ---------- */
+/* ---------- Compact Brand Capsule ---------- */
+aside .brand,
+aside .brand-btn,
 .brand,
 .brand-btn {
-  display: flex;
+  width: fit-content;
+  border-radius: 999px;
+  padding: 6px 14px;
+  margin: 2px 4px 6px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 14px;
+  gap: 2px;
+  color: var(--text);
   background:
     radial-gradient(120% 120% at 0% 0%,
-      color-mix(in srgb, var(--acc) 40%, transparent), transparent 60%),
+      color-mix(in srgb, var(--acc) 38%, transparent), transparent 62%),
     linear-gradient(135deg,
-      color-mix(in srgb, var(--acc) 20%, var(--bg)),
+      color-mix(in srgb, var(--acc) 18%, var(--bg)),
       color-mix(in srgb, var(--bg) 86%, #000 14%));
   border: 1px solid var(--line-strong);
-  color: var(--text);
-  font-weight: 700;
-  letter-spacing: 0.4px;
   cursor: pointer;
-  box-shadow: var(--shadow-glow);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--acc) 40%, transparent);
   transition: transform 0.15s ease, box-shadow 0.2s ease;
 }
 
-.brand:hover,
-.brand-btn:hover {
+aside .brand:hover,
+aside .brand-btn:hover {
   transform: translateY(-1px);
   box-shadow: 0 0 24px color-mix(in srgb, var(--acc) 55%, transparent);
+}
+
+aside .brand span,
+.brand span,
+.brand-btn span,
+header h1 span,
+header .title span {
+  color: var(--acc);
 }
 
 /* ---------- Sidebar buttons (pill / glossy) ---------- */
@@ -244,22 +254,35 @@ aside button.active,
     0 0 18px color-mix(in srgb, var(--acc) 55%, transparent);
 }
 
-/* ---------- Icons ---------- */
-.icon {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--acc) 22%, transparent);
-  color: var(--acc);
-  font-size: 12px;
-}
-
 aside button.on .icon,
-aside button.active .icon {
+aside button.active .icon,
+.lp-sidebar button.on .icon,
+.lp-sidebar button.active .icon {
   background: rgba(255, 255, 255, 0.25);
   color: #fff;
+}
+
+/* ---------- Header Icons ---------- */
+.icon {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--acc) 18%, transparent);
+  color: var(--text);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.2s ease;
+}
+
+.icon:hover {
+  background: color-mix(in srgb, var(--acc) 28%, transparent);
+  border-color: var(--line-strong);
 }
 
 /* ---------- Header ---------- */
@@ -272,6 +295,7 @@ header,
   height: var(--header-h);
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 10px;
   padding: 0 14px;
 
@@ -285,28 +309,32 @@ header,
   border-bottom: 1px solid var(--line);
 }
 
+.spacer {
+  flex: 1;
+}
+
 header h1,
 header .title {
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.3px;
   margin: 0;
-  background: linear-gradient(90deg, var(--acc), var(--acc-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  white-space: nowrap;
+  color: var(--text);
   text-shadow: 0 0 12px color-mix(in srgb, var(--acc) 45%, transparent);
 }
 
 #menu {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
   border: 1px solid var(--line-strong);
   background: color-mix(in srgb, var(--acc) 16%, transparent);
   color: var(--text);
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   font-size: 16px;
   z-index: 50;
@@ -326,13 +354,16 @@ header .title {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  min-height: 0;
 }
 
-/* ---------- Pages & sections (cards, no extra darkening) ---------- */
+/* ---------- Pages & sections ---------- */
 .page {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  flex: 1;
+  min-height: 0;
 }
 
 section {
@@ -364,7 +395,9 @@ section h4 {
   font-size: 12px;
 }
 
-.grid > div {
+.grid > div,
+.grid dt,
+.grid dd {
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
@@ -380,10 +413,8 @@ section h4 {
 }
 
 .grid dd {
-  margin: 2px 0 0 0;
   font-weight: 600;
   font-size: 13px;
-  color: var(--text);
 }
 
 /* ---------- Supertrend row ---------- */
@@ -453,7 +484,6 @@ button:active,
   border-color: var(--line-strong);
 }
 
-/* Chart button group */
 .chartbtns {
   display: flex;
   flex-wrap: wrap;
@@ -466,7 +496,7 @@ button:active,
   font-size: 11px;
 }
 
-/* Chips */
+/* ---------- Chips ---------- */
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -515,25 +545,46 @@ input[type="color"] {
   cursor: pointer;
 }
 
-/* ---------- Composer / AI input ---------- */
+/* ---------- AI Chat Layout ---------- */
+.chat {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 10px 110px;
+}
+
 .composer,
 .inputbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
+  width: 100%;
+  margin-top: auto;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
   border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .composer:focus-within,
 .inputbar:focus-within {
   border-color: var(--acc);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent),
+              0 -6px 24px rgba(0, 0, 0, 0.35);
 }
 
 .composer input,
@@ -596,7 +647,7 @@ input[type="color"] {
   background: color-mix(in srgb, var(--bg) 74%, transparent);
 }
 
-/* ---------- Glowing text pills (no circle, no animation) ---------- */
+/* ---------- Glowing text pills ---------- */
 .sym-pill,
 .num-pill {
   display: inline;
@@ -670,24 +721,34 @@ iframe {
   background: var(--bg);
 }
 
-/* ---------- Toast ---------- */
+/* ---------- Toast (interactive Update button) ---------- */
 .toast {
   position: fixed;
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 88%, #000 12%);
+  background: color-mix(in srgb, var(--bg) 90%, #000 10%);
   border: 1px solid var(--line-strong);
   color: var(--text);
   font-size: 12px;
   box-shadow: var(--shadow-glow);
   z-index: 80;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
-/* ---------- Dots (loading indicator) ---------- */
+.toast button {
+  pointer-events: auto;
+  padding: 4px 12px;
+  font-size: 11px;
+  border-radius: 999px;
+}
+
+/* ---------- Dots ---------- */
 .dots {
   display: inline-flex;
   gap: 4px;
@@ -716,7 +777,7 @@ iframe {
   to { transform: rotate(360deg); }
 }
 
-/* ---------- Bar (progress) ---------- */
+/* ---------- Bar ---------- */
 .bar {
   width: 100%;
   height: 8px;
@@ -819,7 +880,6 @@ iframe {
    Responsive Layout
    ============================================================ */
 
-/* Below 1100px: sidebar auto-closed; overlay when opened */
 @media (max-width: 1099px) {
   .shell,
   .shell.menu-open {
@@ -835,7 +895,6 @@ iframe {
   }
 }
 
-/* True desktop: sidebar pinned open */
 @media (min-width: 1100px) {
   .shell,
   .shell.menu-open {
@@ -863,22 +922,23 @@ iframe {
   header .title { font-size: 13px; }
 
   .main { padding: 8px; gap: 8px; }
-
   section { padding: 8px; border-radius: 10px; }
 
   .grid {
     grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
     gap: 6px;
   }
-  .grid > div { padding: 6px 8px; }
+  .grid > div,
+  .grid dt,
+  .grid dd { padding: 6px 8px; }
   .grid dd { font-size: 12px; }
 
   .composer,
   .inputbar { padding: 6px 8px; gap: 6px; }
-
   .composer input,
   .inputbar input { padding: 4px 4px; }
 
+  .messages { padding: 8px 8px 96px; }
   .msg .bubble { padding: 8px 10px; font-size: 12px; }
 
   .canvaswrap { height: 300px; }
@@ -886,7 +946,6 @@ iframe {
 
   aside,
   .lp-sidebar { padding: 10px 8px 14px; gap: 6px; }
-
   aside button,
   .lp-sidebar button { padding: 8px 12px; font-size: 12px; }
 }
