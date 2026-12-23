@@ -13,87 +13,20 @@ button.on,.primary{background:linear-gradient(135deg,var(--acc),var(--acc-2));bo
 textarea{width:100%}input[type=number]{width:96px}input.sym{width:140px}
 :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .shell{display:flex;height:100%;height:100dvh;overflow:hidden}
-
-/* Maroonish Apple-style frosted glass sidebar (full top-to-bottom) */
-aside,.shell aside,[class*="drawer"]{
-  position:fixed;inset:0 auto 0 0;width:min(82vw,290px);
-  background:
-    linear-gradient(180deg,rgba(255,215,228,.16) 0%,rgba(255,255,255,.03) 26%,rgba(130,24,52,.42) 68%,rgba(68,12,28,.62) 100%),
-    radial-gradient(circle at 20% 6%,rgba(244,92,132,.42),transparent 52%),
-    rgba(74,16,33,.54)!important;
-  backdrop-filter:blur(34px) saturate(185%) contrast(1.06)!important;
-  -webkit-backdrop-filter:blur(34px) saturate(185%) contrast(1.06)!important;
-  border-right:1px solid rgba(255,215,228,.34)!important;
-  padding:14px 12px!important;
-  display:flex;flex-direction:column;gap:8px!important;
-  overflow-y:auto;z-index:40;
-  transform:translateX(-101%);
-  transition:transform .24s cubic-bezier(.22,1,.36,1);
-  visibility:hidden;
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.34),
-    inset 1px 0 0 rgba(255,255,255,.12),
-    14px 0 44px rgba(0,0,0,.55)!important;
-}
-:root[data-theme=light] aside,:root[data-theme=light] .shell aside{background:linear-gradient(168deg,rgba(255,255,255,.90),rgba(244,246,251,.84))!important;border-right-color:rgba(15,23,42,.14)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.92),8px 0 32px rgba(15,23,42,.10)!important}
+aside{position:fixed;inset:0 auto 0 0;width:min(82vw,290px);background:rgba(34,11,19,.86);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border-right:1px solid var(--line);padding:14px 12px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;z-index:40;transform:translateX(-101%);transition:transform .24s cubic-bezier(.22,1,.36,1);visibility:hidden;box-shadow:8px 0 32px rgba(0,0,0,.45)}
+:root[data-theme=light] aside{background:rgba(255,255,255,.88);box-shadow:8px 0 32px rgba(15,23,42,.08)}
 .menu-open aside{transform:none;visibility:visible}
-.scrim{position:fixed;inset:0;background:rgba(18,4,10,.36);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:39;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim{position:fixed;inset:0;background:rgba(12,3,6,.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:39;opacity:0;pointer-events:none;transition:opacity .2s}
 .menu-open .scrim{opacity:1;pointer-events:auto}
 
 /* Side menu: Pill-shaped glassy buttons */
-aside button{
-  justify-content:flex-start!important;
-  text-align:left!important;
-  flex-shrink:0;
-  width:100%!important;
-  min-height:44px!important;
-  padding:10px 16px!important;
-  border-radius:999px!important;
-  background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(232,69,107,.16))!important;
-  border:1px solid rgba(255,204,222,.30)!important;
-  backdrop-filter:blur(16px)!important;
-  -webkit-backdrop-filter:blur(16px)!important;
-  box-shadow:0 4px 14px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.24)!important;
-  transition:transform .14s ease,background .2s ease,border-color .2s ease,box-shadow .2s ease!important;
-}
-:root[data-theme=light] aside button{
-  background:rgba(255,255,255,.78)!important;
-  border-color:rgba(15,23,42,.14)!important;
-  box-shadow:0 3px 10px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.9)!important;
-}
-aside button:hover{
-  background:linear-gradient(135deg,rgba(232,69,107,.28),rgba(255,255,255,.12))!important;
-  border-color:rgba(255,190,210,.42)!important;
-  box-shadow:0 6px 18px rgba(232,69,107,.24),inset 0 1px 0 rgba(255,255,255,.24)!important;
-}
-aside button:active{transform:scale(.96)!important}
+aside button{justify-content:flex-start;text-align:left;flex-shrink:0;width:100%;min-height:44px;padding:10px 16px;border-radius:999px;background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(232,69,107,.10));border:1px solid rgba(255,190,210,.24);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 4px 14px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.16);transition:transform .14s ease,background .2s ease,border-color .2s ease,box-shadow .2s ease}
+:root[data-theme=light] aside button{background:rgba(255,255,255,.76);border-color:rgba(15,23,42,.14);box-shadow:0 3px 10px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.9)}
+aside button:hover{background:linear-gradient(135deg,rgba(232,69,107,.28),rgba(255,255,255,.12));border-color:rgba(255,190,210,.42);box-shadow:0 6px 18px rgba(232,69,107,.24),inset 0 1px 0 rgba(255,255,255,.24)}
+aside button:active{transform:scale(.96)}
 aside button i{width:22px;font-style:normal;text-align:center}
-aside button.on{
-  background:linear-gradient(135deg,rgba(232,69,107,.46),rgba(255,107,141,.24))!important;
-  border-color:rgba(255,190,210,.55)!important;
-  color:#fff!important;
-  box-shadow:0 6px 20px rgba(232,69,107,.36),inset 0 1px 0 rgba(255,255,255,.3)!important;
-}
+aside button.on{background:linear-gradient(135deg,rgba(232,69,107,.46),rgba(255,107,141,.24));border-color:rgba(255,190,210,.55);color:#fff;box-shadow:0 6px 20px rgba(232,69,107,.36),inset 0 1px 0 rgba(255,255,255,.3)}
 .brand{font-weight:700;padding:4px 12px 10px;letter-spacing:.2px}.brand span,header h1 span{color:var(--acc)}
-
-/* Sidebar Legend Pro matched to outer glossy pill */
-aside .brand,aside .brand-btn,aside [class*="brand"]{
-  position:relative!important;overflow:hidden!important;
-  display:inline-flex!important;align-items:center!important;width:fit-content!important;
-  background:linear-gradient(135deg,rgba(232,69,107,.36),rgba(56,19,31,.72))!important;
-  border:1px solid rgba(255,190,210,.45)!important;
-  border-radius:999px!important;padding:6px 14px!important;min-height:40px!important;
-  color:var(--text)!important;text-shadow:0 2px 10px rgba(0,0,0,.45)!important;
-  box-shadow:0 6px 22px rgba(232,69,107,.32),inset 0 1px 0 rgba(255,255,255,.3)!important;
-  backdrop-filter:blur(16px)!important;-webkit-backdrop-filter:blur(16px)!important;
-  animation:brandGlow 3s ease-in-out infinite!important;
-}
-aside .brand::after,aside .brand-btn::after{
-  content:""!important;position:absolute!important;inset:0!important;
-  background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.26) 50%,transparent 75%)!important;
-  transform:translateX(-120%)!important;animation:brandShine 3.8s ease-in-out infinite!important;
-  pointer-events:none!important;
-}
 .recent{display:flex;flex-direction:column;gap:6px;margin-top:8px;border-top:1px solid var(--line);padding-top:10px}
 .recent small{color:var(--muted);padding:0 12px}
 .recent button{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
@@ -101,62 +34,17 @@ aside .brand::after,aside .brand-btn::after{
 .main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden}
 
 /* Open/transparent header — chart visible all the way to the top */
-header,.gem-header{
-  position:absolute!important;
-  top:0;left:0;right:0;z-index:20;
-  display:flex;align-items:center;gap:6px;
-  padding:10px 10px 10px!important;
-  border:0!important;
-  background:transparent!important;
-  backdrop-filter:none!important;
-  -webkit-backdrop-filter:none!important;
-  pointer-events:none;
-}
+header,.gem-header{position:absolute;top:0;left:0;right:0;z-index:20;display:flex;align-items:center;gap:6px;padding:10px 10px 10px;border:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
 header>*,.gem-header>*{pointer-events:auto}
 header h1{font-size:16px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Animated glassy pill behind Legend Pro ONLY */
-.brand-btn{
-  position:relative!important;
-  overflow:hidden!important;
-  background:linear-gradient(135deg,rgba(232,69,107,.36),rgba(56,19,31,.72))!important;
-  border:1px solid rgba(255,190,210,.45)!important;
-  padding:6px 14px!important;
-  min-height:40px!important;
-  border-radius:999px!important;
-  font-size:16.5px!important;
-  font-weight:700!important;
-  color:var(--text)!important;
-  gap:6px;
-  text-shadow:0 2px 10px rgba(0,0,0,.45);
-  backdrop-filter:blur(16px)!important;
-  -webkit-backdrop-filter:blur(16px)!important;
-  box-shadow:0 6px 22px rgba(232,69,107,.32),inset 0 1px 0 rgba(255,255,255,.3)!important;
-  animation:brandGlow 3s ease-in-out infinite!important;
-}
-:root[data-theme=light] .brand-btn{
-  background:rgba(255,255,255,.86)!important;
-  border-color:rgba(37,99,235,.35)!important;
-  box-shadow:0 6px 20px rgba(37,99,235,.18),inset 0 1px 0 rgba(255,255,255,.9)!important;
-}
-.brand-btn::after{
-  content:"";
-  position:absolute;
-  inset:0;
-  background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.26) 50%,transparent 75%);
-  transform:translateX(-120%);
-  animation:brandShine 3.8s ease-in-out infinite;
-  pointer-events:none;
-}
+.brand-btn{position:relative;overflow:hidden;background:linear-gradient(135deg,rgba(232,69,107,.36),rgba(56,19,31,.72));border:1px solid rgba(255,190,210,.45);padding:6px 14px;min-height:40px;border-radius:999px;font-size:16.5px;font-weight:700;color:var(--text);gap:6px;text-shadow:0 2px 10px rgba(0,0,0,.45);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 6px 22px rgba(232,69,107,.32),inset 0 1px 0 rgba(255,255,255,.3);animation:brandGlow 3s ease-in-out infinite}
+:root[data-theme=light] .brand-btn{background:rgba(255,255,255,.86);border-color:rgba(37,99,235,.35);box-shadow:0 6px 20px rgba(37,99,235,.18),inset 0 1px 0 rgba(255,255,255,.9)}
+.brand-btn::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.26) 50%,transparent 75%);transform:translateX(-120%);animation:brandShine 3.8s ease-in-out infinite;pointer-events:none}
 .spacer{flex:1}
-.icon{
-  min-width:40px;width:40px;height:40px;padding:0;border-radius:50%;
-  background:rgba(48,16,27,.45)!important;
-  border:1px solid rgba(255,190,210,.20)!important;
-  font-size:19px;flex-shrink:0;color:var(--text);
-  backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;
-}
-.icon:hover{background:rgba(232,69,107,.28)!important;border-color:rgba(255,190,210,.4)!important}
+.icon{min-width:40px;width:40px;height:40px;padding:0;border-radius:50%;background:rgba(48,16,27,.45);border:1px solid rgba(255,190,210,.20);font-size:19px;flex-shrink:0;color:var(--text);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.icon:hover{background:rgba(232,69,107,.28);border-color:rgba(255,190,210,.4)}
 .conn{font-size:12px;min-height:32px;padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .dot.on{background:var(--up);box-shadow:0 0 8px var(--up)}
@@ -252,4 +140,65 @@ tr.sel{background:rgba(232,69,107,.16)}tbody tr{cursor:pointer}tbody tr:hover{ba
 @keyframes pulseBlue{0%,100%{box-shadow:0 0 0 0 rgba(232,69,107,.58)}50%{box-shadow:0 0 0 9px transparent}}
 .still *{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style><style id="lp-theme-overrides">
+  /* Maroonish frosted glass sidebar */
+  html body .shell aside {
+    background:
+      linear-gradient(180deg, rgba(118, 22, 48, 0.72) 0%, rgba(56, 10, 22, 0.84) 100%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+    backdrop-filter: blur(22px) saturate(160%) !important;
+    border-right: 1px solid rgba(255, 200, 216, 0.24) !important;
+    border-radius: 0 22px 22px 0 !important;
+    box-shadow:
+      0 10px 36px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  }
+  :root[data-theme=light] html body .shell aside {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.90) 0%, rgba(240, 244, 252, 0.86) 100%) !important;
+    border-right-color: rgba(15, 23, 42, 0.14) !important;
+  }
+
+  /* Outer pill around Legend Pro brand */
+  html body .shell aside .brand,
+  html body .shell aside .brand-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: fit-content !important;
+    margin: 4px 6px 10px !important;
+    padding: 8px 16px !important;
+    min-height: 40px !important;
+    border-radius: 999px !important;
+    background:
+      linear-gradient(135deg, rgba(232, 69, 107, 0.36), rgba(56, 19, 31, 0.74)) !important;
+    border: 1px solid rgba(255, 195, 214, 0.44) !important;
+    box-shadow:
+      0 6px 20px rgba(232, 69, 107, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+    backdrop-filter: blur(14px) !important;
+  }
+  html body .shell aside .brand > img,
+  html body .shell aside .brand > svg,
+  html body .shell aside .brand-btn > img,
+  html body .shell aside .brand-btn > svg {
+    width: 24px !important;
+    height: 24px !important;
+    border-radius: 50% !important;
+    object-fit: cover !important;
+    flex: 0 0 auto !important;
+  }
+  html body .shell aside .brand span,
+  html body .shell aside .brand-btn span {
+    color: var(--text) !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.2px !important;
+    white-space: nowrap !important;
+  }
+
+  /* Subtle glass hover on sidebar buttons/links */
+  html body .shell aside a:hover,
+  html body .shell aside button:hover {
+    background: linear-gradient(135deg, rgba(232, 69, 107, 0.30), rgba(255, 255, 255, 0.12)) !important;
+  }
 </style><link rel="modulepreload" href="chunk-LHD6GYMH.js"><link rel="modulepreload" href="chunk-UQ5ZBUY2.js"><link rel="modulepreload" href="chunk-2F4IFKB7.js"><link rel="modulepreload" href="chunk-ZKO2O6JM.js"><link rel="modulepreload" href="chunk-3RNHDNP5.js"></head><body><div id="root"></div><script type="module" src="main-UF65ECCE.js"></script></body></html>
