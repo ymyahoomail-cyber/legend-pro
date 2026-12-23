@@ -71,7 +71,7 @@ export function Angel({ result }: { result: string }) {
 }
 
 export function MarketData({ openStock }: { openStock: (d: DatasetMeta) => void }) {
-  const { metas, refreshData, status, go } = useApp();
+  const { metas, refreshData, status } = useApp();
   const [limit, setLimit] = useState(50), [q, setQ] = useState('');
   const list = metas.filter(d => d.symbol.includes(q.toUpperCase())).sort((a, b) => a.symbol.localeCompare(b.symbol));
   return <>
@@ -98,30 +98,64 @@ export function MarketData({ openStock }: { openStock: (d: DatasetMeta) => void 
 }
 
 const THEME_PRESETS = [
-  { name: 'Maroon', hex: '#e8456b', bg: '#16070c' },
   { name: 'Black', hex: '#9ca3af', bg: '#050507' },
-  { name: 'Red', hex: '#ef4444', bg: '#140506' },
+  { name: 'Maroon', hex: '#e8456b', bg: '#16070c' },
+  { name: 'Red', hex: '#ef4444', bg: '#1a0608' },
+  { name: 'Yellow', hex: '#eab308', bg: '#1a1604' },
   { name: 'Blue', hex: '#3b82f6', bg: '#050b18' },
   { name: 'Emerald', hex: '#10b981', bg: '#04140e' },
   { name: 'Purple', hex: '#a855f7', bg: '#0e0619' },
 ];
 
-function applyCustomTheme(hex: string, bg?: string) {
+function hexToRgb(hex: string) {
+  const h = (hex || '#000000').replace('#', '');
+  const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+  return {
+    r: parseInt(full.slice(0, 2), 16) || 0,
+    g: parseInt(full.slice(2, 4), 16) || 0,
+    b: parseInt(full.slice(4, 6), 16) || 0,
+  };
+}
+
+function applyCustomTheme(accentHex: string, bgHex: string) {
   const root = document.documentElement;
-  const h = hex.replace('#', '');
-  const r = parseInt(h.slice(0, 2), 16) || 232;
-  const g = parseInt(h.slice(2, 4), 16) || 69;
-  const b = parseInt(h.slice(4, 6), 16) || 107;
-  const baseBg = bg || `rgb(${Math.round(r * 0.09)}, ${Math.round(g * 0.05)}, ${Math.round(b * 0.08)})`;
-  root.style.setProperty('--acc', hex);
-  root.style.setProperty('--bg', baseBg);
-  root.style.setProperty('--card', `rgba(${Math.round(r * 0.22)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.56)`);
-  root.style.setProperty('--soft', `rgba(${Math.round(r * 0.3)}, ${Math.round(g * 0.18)}, ${Math.round(b * 0.22)}, 0.48)`);
-  root.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.22)`);
-  document.body.style.backgroundColor = baseBg;
+  const a = hexToRgb(accentHex);
+  const bg = hexToRgb(bgHex);
+  const isPureBlack = bgHex.toLowerCase() === '#050507' || (bg.r < 12 && bg.g < 12 && bg.b < 14);
+  const glow = isPureBlack
+    ? `linear-gradient(160deg, ${bgHex} 0%, #09090d 55%, #020203 100%)`
+    : `radial-gradient(circle at 15% 10%, rgba(${a.r}, ${a.g}, ${a.b}, 0.22), transparent 40%), radial-gradient(circle at 85% 90%, rgba(${a.r}, ${a.g}, ${a.b}, 0.16), transparent 45%), linear-gradient(155deg, ${bgHex} 0%, rgb(${Math.min(255, bg.r + 14)}, ${Math.min(255, bg.g + 14)}, ${Math.min(255, bg.b + 14)}) 55%, ${bgHex} 100%)`;
+  const card = isPureBlack
+    ? 'rgba(18, 18, 22, 0.88)'
+    : `rgba(${Math.min(255, bg.r + 18)}, ${Math.min(255, bg.g + 18)}, ${Math.min(255, bg.b + 18)}, 0.72)`;
+  const soft = isPureBlack
+    ? 'rgba(28, 28, 34, 0.86)'
+    : `rgba(${Math.min(255, bg.r + 28)}, ${Math.min(255, bg.g + 28)}, ${Math.min(255, bg.b + 28)}, 0.68)`;
+
+  root.style.setProperty('--acc', accentHex);
+  root.style.setProperty('--acc-2', accentHex);
+  root.style.setProperty('--bg', bgHex);
+  root.style.setProperty('--bg-glow', glow);
+  root.style.setProperty('--card', card);
+  root.style.setProperty('--card-solid', bgHex);
+  root.style.setProperty('--soft', soft);
+  root.style.setProperty('--line', `rgba(${a.r}, ${a.g}, ${a.b}, 0.28)`);
+  root.style.setProperty('--line-strong', `rgba(${a.r}, ${a.g}, ${a.b}, 0.48)`);
+
+  root.style.setProperty('background-color', bgHex, 'important');
+  root.style.setProperty('background-image', glow, 'important');
+  document.body.style.setProperty('background-color', bgHex, 'important');
+  document.body.style.setProperty('background-image', glow, 'important');
+
+  const rootEl = document.getElementById('root');
+  if (rootEl) {
+    rootEl.style.setProperty('background-color', bgHex, 'important');
+    rootEl.style.setProperty('background-image', glow, 'important');
+  }
+
   try {
-    localStorage.setItem('legend_pro_accent', hex);
-    localStorage.setItem('legend_pro_bg', baseBg);
+    localStorage.setItem('legend_pro_accent', accentHex);
+    localStorage.setItem('legend_pro_bg', bgHex);
   } catch { /* optional */ }
 }
 
@@ -131,37 +165,48 @@ export function Settings() {
   const [accent, setAccent] = useState(() => {
     try { return localStorage.getItem('legend_pro_accent') || '#e8456b'; } catch { return '#e8456b'; }
   });
+  const [bgColor, setBgColor] = useState(() => {
+    try { return localStorage.getItem('legend_pro_bg') || '#16070c'; } catch { return '#16070c'; }
+  });
   useEffect(() => {
-    try {
-      const savedHex = localStorage.getItem('legend_pro_accent');
-      const savedBg = localStorage.getItem('legend_pro_bg') || undefined;
-      if (savedHex) applyCustomTheme(savedHex, savedBg);
-    } catch { /* optional */ }
-  }, []);
+    applyCustomTheme(accent, bgColor);
+  }, [accent, bgColor]);
   const set = (p: Partial<AppSettings>) => setSettings({ ...settings, ...p });
   return <>
     <section><h2>Appearance</h2>
       <label className="mini">Theme<select id="theme" value={settings.theme} onChange={e => set({ theme: e.target.value as AppSettings['theme'] })}><option value="dark">Dark</option><option value="light">Light</option><option value="system">Same as phone</option></select></label>
-      <div style={{ marginTop: 10 }}>
-        <label className="mini">Custom Color (koi bhi color choose karo)
-          <div className="row" style={{ alignItems: 'center', marginTop: 4 }}>
-            <input
-              type="color"
-              value={accent}
-              onChange={e => { const v = e.target.value; setAccent(v); applyCustomTheme(v); }}
-              style={{ width: 48, height: 36, padding: 2, borderRadius: 8, cursor: 'pointer' }}
-            />
-            <span className="muted" style={{ fontSize: 12.5 }}>{accent.toUpperCase()}</span>
-            <button type="button" onClick={() => { setAccent('#e8456b'); applyCustomTheme('#e8456b', '#16070c'); }}>Reset Maroon</button>
-          </div>
-        </label>
-        <div className="chips" style={{ marginTop: 8 }}>
+      <div style={{ marginTop: 12 }}>
+        <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+          <label className="mini" style={{ flex: 1 }}>Background Color (पूरी ऐप का बैकग्राउंड)
+            <div className="row" style={{ alignItems: 'center', marginTop: 4 }}>
+              <input
+                type="color"
+                value={bgColor}
+                onChange={e => { const v = e.target.value; setBgColor(v); applyCustomTheme(accent, v); }}
+                style={{ width: 52, height: 38, padding: 2, borderRadius: 8, cursor: 'pointer' }}
+              />
+              <span className="muted" style={{ fontSize: 12.5 }}>{bgColor.toUpperCase()}</span>
+            </div>
+          </label>
+          <label className="mini" style={{ flex: 1 }}>Accent Color (बटन, बॉर्डर और ग्लो)
+            <div className="row" style={{ alignItems: 'center', marginTop: 4 }}>
+              <input
+                type="color"
+                value={accent}
+                onChange={e => { const v = e.target.value; setAccent(v); applyCustomTheme(v, bgColor); }}
+                style={{ width: 52, height: 38, padding: 2, borderRadius: 8, cursor: 'pointer' }}
+              />
+              <span className="muted" style={{ fontSize: 12.5 }}>{accent.toUpperCase()}</span>
+            </div>
+          </label>
+        </div>
+        <div className="chips" style={{ marginTop: 10 }}>
           {THEME_PRESETS.map(p => (
             <button
               key={p.name}
               type="button"
-              className={accent.toLowerCase() === p.hex.toLowerCase() ? 'on' : ''}
-              onClick={() => { setAccent(p.hex); applyCustomTheme(p.hex, p.bg); }}
+              className={bgColor.toLowerCase() === p.bg.toLowerCase() ? 'on' : ''}
+              onClick={() => { setAccent(p.hex); setBgColor(p.bg); applyCustomTheme(p.hex, p.bg); }}
             >
               {p.name}
             </button>
