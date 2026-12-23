@@ -1,42 +1,1731 @@
-    /* Fixed Single-Color Glossy Symbols & Numbers (No Moving Sweep, Header/Buttons Untouched) */
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Legend Pro — Supertrend Futures Backtest</title>
+  <style>
+    :root {
+      --bg: #16070c;
+      --bg-glow:
+        radial-gradient(circle at 12% 8%, rgba(232, 69, 107, 0.2), transparent 38%),
+        radial-gradient(circle at 88% 18%, rgba(168, 36, 78, 0.18), transparent 42%),
+        linear-gradient(155deg, #18070d 0%, #240a14 52%, #14050a 100%);
+      --card: rgba(46, 15, 25, 0.92);
+      --card-solid: #2b0e18;
+      --soft: rgba(68, 24, 38, 0.88);
+      --line: rgba(255, 190, 210, 0.14);
+      --line-strong: rgba(255, 190, 210, 0.26);
+      --text: #f3ecee;
+      --sym-text: #f6f0f2;
+      --muted: #c49ca9;
+      --acc: #e8456b;
+      --acc-2: #ff6b8d;
+      --up: #34d399;
+      --down: #fb7185;
+      --warn: #fbbf24;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", system-ui, -apple-system, Roboto, sans-serif; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      background-image: var(--bg-glow);
+      color: var(--text);
+      padding: 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 7px 14px;
+      min-height: 40px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(232, 69, 107, 0.36), rgba(56, 19, 31, 0.88));
+      border: 1px solid rgba(255, 190, 210, 0.42);
+      color: var(--sym-text);
+      letter-spacing: -0.01em;
+    }
+    .st-badge, .fut-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(246, 240, 242, 0.14);
+      color: var(--sym-text);
+      border: 1px solid rgba(246, 240, 242, 0.3);
+    }
+    .fut-badge.starter {
+      background: rgba(120, 76, 12, 0.5);
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 8px; align-items: center; }
+    .search-row { display: flex; flex-wrap: nowrap; gap: 7px; margin-bottom: 8px; align-items: center; }
+    .search-row input[type="text"] { flex: 1; min-width: 0; }
+    .apply-side {
+      flex: none;
+      padding: 9px 16px !important;
+      font-size: 13px !important;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .tf-btn {
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+    .tf-btn.active {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #fff;
+    }
+    .btn {
+      padding: 6px 11px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--soft);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      text-decoration: none;
+    }
+    .btn.primary {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #fff;
+    }
+    .btn.warn {
+      background: rgba(120, 76, 12, 0.55);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+    }
+    .btn.info-btn {
+      background: rgba(232, 69, 107, 0.22);
+      border-color: rgba(232, 69, 107, 0.42);
+      color: var(--sym-text);
+    }
+    .btn.live-on {
+      background: rgba(16, 102, 72, 0.48);
+      border-color: rgba(52, 211, 153, 0.5);
+      color: var(--up);
+    }
+    .btn.live-off {
+      background: rgba(56, 19, 31, 0.72);
+      border-color: var(--line);
+      color: var(--muted);
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .st-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+      margin-bottom: 8px;
+      padding: 8px 10px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      font-size: 12px;
+    }
+    .st-bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 500; }
+    .st-bar input[type="number"] {
+      width: 54px; min-width: 0; flex: none; padding: 4px 6px; font-size: 12px; text-align: center;
+    }
+    .st-bar select { padding: 4px 7px; font-size: 12px; }
+    .rule-note {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      line-height: 1.45;
+      background: rgba(58, 20, 32, 0.78);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .rule-note b { color: var(--text); }
+    input, select, textarea {
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: rgba(232, 69, 107, 0.7);
+    }
+    input::placeholder, textarea::placeholder { color: #b58c99; }
+    input[type="text"] { flex: 1; min-width: 140px; }
+    select option { background: #2b0e18; color: var(--text); }
+    .info { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; line-height: 1.35; }
+    .progress-box {
+      display: none;
+      margin-bottom: 8px;
+      padding: 8px 10px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 11.5px;
+      color: var(--text);
+    }
+    .progress-bar { height: 5px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; margin-top: 5px; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--acc), var(--acc-2)); width: 0%; }
+    .tap-hint { font-size: 11.5px; color: var(--sym-text); margin-bottom: 8px; opacity: 0.9; }
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--card);
+      contain: layout style;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 8px 9px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; font-weight: 600; position: sticky; left: 0; z-index: 1; }
+    td:first-child { background: #280d16; }
+    th {
+      background: #36121e;
+      color: var(--sym-text);
+      font-weight: 600;
+      user-select: none;
+    }
+    th:first-child { background: #36121e; z-index: 2; }
+    tbody tr[data-sym] { cursor: pointer; }
+    tbody tr:active td { background: rgba(232, 69, 107, 0.2); }
+
+    /* Fast Single-Color Glossy Symbols & Numbers (Zero Lag) */
     .sym-pill {
       display: inline;
       padding: 0;
       border: none;
-      border-radius: 0;
       background: none;
       color: #f6f0f2;
       font-weight: 700;
-      font-size: 13px;
-      letter-spacing: 0.025em;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 10px rgba(246, 240, 242, 0.28);
-      animation: none;
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
     }
     .num-pill {
       display: inline;
       padding: 0;
       border: none;
-      border-radius: 0;
       background: none;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       color: #f6f0f2;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 8px rgba(246, 240, 242, 0.2);
-      animation: none;
     }
-    .num-pill.pos {
-      color: #6ee7b7;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px rgba(52, 211, 153, 0.38);
+    .num-pill.pos { color: #6ee7b7; }
+    .num-pill.neg { color: #fda4af; }
+    .num-pill.ctc { color: #fde68a; }
+    .num-pill.muted { color: var(--muted); }
+
+    .pos { color: var(--up); font-weight: 600; }
+    .neg { color: var(--down); font-weight: 600; }
+    .ctc { color: var(--warn); font-weight: 600; }
+    .muted { color: var(--muted); }
+    .tag {
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      border: 1px solid rgba(246, 240, 242, 0.2); background: rgba(246, 240, 242, 0.08); color: var(--muted);
     }
-    .num-pill.neg {
-      color: #fda4af;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 10px rgba(251, 113, 133, 0.38);
+    .tag.win { background: rgba(52, 211, 153, 0.2); color: #a7f3d0; border-color: rgba(52, 211, 153, 0.44); }
+    .tag.ctc { background: rgba(251, 191, 36, 0.2); color: #fde68a; border-color: rgba(251, 191, 36, 0.44); }
+    .tag.loss { background: rgba(251, 113, 133, 0.2); color: #fecdd3; border-color: rgba(251, 113, 133, 0.44); }
+    .tag.open { background: rgba(232, 69, 107, 0.24); color: var(--sym-text); border-color: rgba(232, 69, 107, 0.48); }
+    .msg { padding: 20px; text-align: center; color: var(--muted); line-height: 1.5; }
+    .err-box {
+      font-size: 12px; color: #fecdd3; background: rgba(136, 24, 48, 0.48);
+      border: 1px solid rgba(251, 113, 133, 0.42);
+      border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; line-height: 1.45;
     }
-    .num-pill.ctc {
-      color: #fde68a;
-      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px rgba(251, 191, 36, 0.38);
+    .modal-bg {
+      display: none; position: fixed; inset: 0;
+      background: rgba(12, 3, 6, 0.82);
+      z-index: 100; padding: 10px; align-items: flex-start; justify-content: center; overflow-y: auto;
     }
-    .num-pill.muted {
-      color: var(--muted);
-      text-shadow: none;
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 1220px;
+      background: #220b13;
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      overflow: hidden;
+      margin: auto;
     }
+    .modal.narrow { max-width: 560px; }
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 11px 14px;
+      background: #3a1420;
+      border-bottom: 1px solid var(--line);
+    }
+    .modal-head h2 { font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--sym-text); }
+    .close-btn {
+      width: 32px; height: 32px;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      cursor: pointer; font-size: 14px; font-weight: 700;
+    }
+    .modal-body { padding: 12px 14px; }
+    .sum-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+      gap: 6px; margin-bottom: 10px;
+    }
+    .sum-box {
+      background: #34111d;
+      border: 1px solid rgba(246, 240, 242, 0.2);
+      border-radius: 10px;
+      padding: 7px 9px;
+    }
+    .sum-box small { display: block; font-size: 10px; color: var(--muted); }
+    .sum-box b { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--sym-text); }
+    .modal table td:first-child, .modal table th:first-child { position: static; }
+    .sub { display: block; font-size: 10px; color: var(--muted); font-weight: 400; }
+    @media (max-width: 600px) {
+      body { padding: 8px 6px; }
+      h1 { font-size: 15px; }
+      table { font-size: 11.5px; }
+      th, td { padding: 7px 6px; }
+      .sym-pill { font-size: 12px; }
+      .num-pill { font-size: 11.5px; }
+      .modal-bg { padding: 5px; }
+      .modal-body { padding: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <h1>
+    Supertrend Futures Backtest
+    <span class="st-badge" id="stBadge">ST (6, 1)</span>
+    <span class="fut-badge" id="futBadge">FUT: 0</span>
+  </h1>
+
+  <div class="controls" id="tfButtons">
+    <button class="tf-btn active" data-tf="1d">Daily (1d)</button>
+    <button class="tf-btn" data-tf="1wk">Weekly (1wk)</button>
+    <button class="btn live-on" id="btnAutoLive" title="Page khulte hi live market data auto-refresh hoga">● Auto Live: ON</button>
+    <button class="btn primary" id="btnScan" title="Sabhi FUT stocks ka live Render API scan dubara chalao">⚡ Scan FUT Live</button>
+    <button class="btn warn" id="btnStop" style="display:none;">■ Stop</button>
+    <button class="btn" id="btnFutList">☰ FUT List</button>
+    <a class="btn info-btn" href="https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv" target="_blank" rel="noopener noreferrer" title="NSE ki official 218 F&O stocks CSV download karo">⬇ NSE 218 CSV</a>
+    <label class="btn" style="cursor:pointer;">
+      ⭳ Load CSV
+      <input type="file" id="topUpload" accept=".csv,.txt" hidden />
+    </label>
+    <button class="btn" id="btnExportAll" style="display:none;">⬇ Summary CSV</button>
+  </div>
+
+  <div class="st-bar">
+    <label>Period: <input type="number" id="stPeriod" min="1" max="100" step="1" value="6" autocomplete="off" /></label>
+    <label>Mult: <input type="number" id="stMult" min="0.1" max="20" step="0.1" value="1" autocomplete="off" /></label>
+    <label>ATR:
+      <select id="stAtr" autocomplete="off">
+        <option value="sma" selected>SMA (Backtest)</option>
+        <option value="rma">RMA (TradingView)</option>
+      </select>
+    </label>
+    <label>Initial SL:
+      <select id="stSlMode" autocomplete="off">
+        <option value="st_red" selected>ST Red Flip</option>
+        <option value="c1_low">C1 Low</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="rule-note">
+    <b>Exact Rule:</b> Candle 1 = ST Green Flip (Size = C1 High − C1 Low) ·
+    <b>Valid Entry</b> = sirf <b>Candle 2</b> par C1 High break (3rd/Nth candle break = <b>INVALID</b>) ·
+    <b>CTC Target</b> = Entry + 0.5 × Size (hit hone par SL = Entry) ·
+    <b>Main Target</b> = Entry + 1.0 × Size (<b>1:1</b>) ·
+    Entry candle ke baad SL/CTC SL check hota hai (ST Red flip ya C1 Low SL).
+  </div>
+
+  <div class="search-row">
+    <input type="text" id="search" placeholder="Stock likho (e.g. ABCAPITAL, TCS, RELIANCE)" enterkeyhint="go" autocomplete="off" />
+    <button type="button" class="btn primary apply-side" id="btnSearchApply">Apply</button>
+  </div>
+
+  <div class="controls" style="margin-bottom:8px;">
+    <select id="sortBy" style="flex:1;min-width:160px;">
+      <option value="Compounded_Return_Pct">Sort: Return %</option>
+      <option value="Target_1_1_Hits">Sort: 1:1 Target Hits</option>
+      <option value="Win_Rate_Pct">Sort: Win Rate %</option>
+      <option value="CTC_Hits">Sort: CTC (0.5x) Hits</option>
+      <option value="Total_Trades">Sort: Valid Trades</option>
+      <option value="Invalid_Flips">Sort: Invalid (No 2nd Break)</option>
+      <option value="Avg_Trade_Pct">Sort: Avg Trade %</option>
+      <option value="Overall_Max_High">Sort: Max High ₹</option>
+    </select>
+    <button type="button" class="btn" id="btnClearSearch" style="display:none;">✕ Clear</button>
+  </div>
+
+  <div class="progress-box" id="progBox">
+    <div id="progText">Live syncing...</div>
+    <div class="progress-bar"><div class="progress-fill" id="progFill"></div></div>
+  </div>
+
+  <div class="info" id="info">Loading...</div>
+  <div class="tap-hint">Repo wali <b>fo_mktlots.csv</b> apne-aap load hoti hai aur <b>● Auto Live</b> se market data update hota rehta hai. Kisi bhi stock ke liye seedha side wala <b>Apply</b> dabao ya row par tap karo.</div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Trades</th>
+          <th>Inv</th>
+          <th>W</th>
+          <th>CTC</th>
+          <th>L</th>
+          <th>Win %</th>
+          <th>1:1 Hits</th>
+          <th>0.5x CTC</th>
+          <th>Return %</th>
+          <th>Avg %</th>
+          <th>Max High</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="12" class="msg">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Stock Trades Popup -->
+  <div class="modal-bg" id="modalBg" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="modalTitle">FUT Stock</h2>
+        <button type="button" class="close-btn" id="modalClose">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="sum-grid" id="modalSummary"></div>
+        <div class="st-bar" style="margin-bottom:8px;">
+          <label>P: <input type="number" id="mPeriod" min="1" max="100" step="1" value="6" autocomplete="off" /></label>
+          <label>M: <input type="number" id="mMult" min="0.1" max="20" step="0.1" value="1" autocomplete="off" /></label>
+          <label>ATR:
+            <select id="mAtr" autocomplete="off">
+              <option value="sma" selected>SMA (Backtest)</option>
+              <option value="rma">RMA (TradingView)</option>
+            </select>
+          </label>
+          <label>SL:
+            <select id="mSlMode" autocomplete="off">
+              <option value="st_red" selected>ST Red Flip</option>
+              <option value="c1_low">C1 Low</option>
+            </select>
+          </label>
+          <button type="button" class="btn primary" id="mApply">Apply</button>
+          <button type="button" class="btn" id="mToggleInv">Show Invalid (0)</button>
+          <button type="button" class="btn" id="mOrder">Newest First ↓</button>
+          <button type="button" class="btn" id="mRetry">↻ Retry Live</button>
+          <button type="button" class="btn" id="mExport" style="display:none;">⬇ Export CSV</button>
+        </div>
+        <div class="rule-note" id="modalMeta">Loading...</div>
+        <div id="modalContent"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FUT Symbols Manager Popup -->
+  <div class="modal-bg" id="futBg" role="dialog" aria-modal="true">
+    <div class="modal narrow">
+      <div class="modal-head">
+        <h2>FUT Stock List (218 Stocks)</h2>
+        <button type="button" class="close-btn" id="futClose">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="rule-note">
+          <b>Permanent Repo List:</b> <b>./fo_mktlots.csv</b> GitHub mein save hai aur har phone, browser aur Incognito mein apne-aap load hoti hai — dobara upload karne ki zaroorat nahi.<br>
+          Agar kabhi custom list test karni ho to yahan paste karke <b>Save List</b> dabao (wapas repo list par aane ke liye <b>Use Repo List</b> dabao).
+        </div>
+        <textarea id="futTextarea" rows="12" style="width:100%;font-size:12.5px;margin-bottom:8px;" placeholder="RELIANCE&#10;TCS&#10;INFY&#10;ABCAPITAL&#10;..."></textarea>
+        <div class="controls" style="margin-bottom:0;">
+          <button type="button" class="btn primary" id="futSave">Save List</button>
+          <label class="btn" style="cursor:pointer;">
+            ⭳ Load Symbols CSV
+            <input type="file" id="futFile" accept=".csv,.txt" hidden />
+          </label>
+          <button type="button" class="btn" id="futReset">Use Repo List</button>
+        </div>
+        <div class="info" id="futMsg" style="margin-top:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const RENDER_ORIGIN = "https://legend-pro.onrender.com";
+    const API_BASE = location.hostname === "legend-pro.onrender.com" ? "" : RENDER_ORIGIN;
+    const FUT_CUSTOM_KEY = "legend_pro_fut_symbols_custom_v2";
+    const FUT_LEGACY_KEY = "legend_pro_fut_symbols_v1";
+    const AUTO_LIVE_KEY = "legend_pro_fut_autolive_v1";
+    const LIVE_CACHE_PREFIX = "legend_pro_fut_live_v2";
+    const SCAN_GAP_MS = 1150;
+
+    const DEFAULT_STARTER_SYMBOLS = [
+      "RELIANCE", "TCS", "INFY", "ABCAPITAL", "HDFCBANK", "ICICIBANK",
+      "SBIN", "AXISBANK", "KOTAKBANK", "ITC", "LT",
+      "BHARTIARTL", "HINDUNILVR", "BAJFINANCE", "MARUTI", "SUNPHARMA",
+      "TITAN", "NTPC", "ONGC", "COALINDIA", "TATASTEEL",
+      "HCLTECH", "WIPRO", "TECHM", "ASIANPAINT", "POWERGRID",
+      "ADANIENT", "ADANIPORTS", "ULTRACEMCO", "BAJAJFINSV", "INDUSINDBK"
+    ];
+
+    const INDEX_SYMBOLS = new Set([
+      "NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "NIFTYNXT50",
+      "NIFTYFPI150", "NIFTYIT", "INDIAVIX", "SENSEX", "BANKEX"
+    ]);
+    const BAD_SYMBOL_WORDS = new Set([
+      "SYMBOL", "TICKER", "STOCK", "SCRIP", "NAME", "NA", "NOTE", "TOTAL", "UNDERLYING", "DISCLAIMER"
+    ]);
+
+    let currentTF = "1d";
+    let futSymbols = [];
+    let futSource = "";
+    let isStarterList = false;
+    let allRows = [];
+    let savedTradesBySym = new Map();
+    let savedTradesSource = "";
+    let scanAbort = false;
+    let scanning = false;
+    let scanRunId = 0;
+    let modalPriority = false;
+    let modalReqId = 0;
+    let activeSym = "";
+    let newestFirst = true;
+    let showInvalid = false;
+    let lastModalData = null;
+    let renderTimer = 0;
+    let cacheTimer = 0;
+    let pendingCache = null;
+    let autoLiveEnabled = (() => {
+      try { return localStorage.getItem(AUTO_LIVE_KEY) !== "0"; }
+      catch { return true; }
+    })();
+    const candleCache = {};
+    const liveSummaryMap = new Map();
+    const TF_RANGE = { "1d": "5y", "1wk": "10y" };
+
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+    function normSym(s) {
+      return String(s || "").replace(/^\uFEFF/, "").trim().replace(/\.(NS|BO)$/i, "").replace(/-(EQ|BE|FUT)$/i, "").toUpperCase();
+    }
+    function hasVal(v) { return v !== null && v !== undefined && String(v).trim() !== ""; }
+    function fmtNum(v) {
+      if (!hasVal(v)) return "—";
+      const n = Number(v);
+      return Number.isNaN(n) ? "—" : n.toFixed(2);
+    }
+    function fmtPct(v) {
+      if (!hasVal(v)) return "—";
+      const n = Number(v);
+      if (Number.isNaN(n)) return "—";
+      return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
+    }
+    function fmtTimeIST(ts) {
+      if (!ts) return "";
+      try {
+        return new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true
+        }).format(new Date(ts));
+      } catch { return ""; }
+    }
+    function csvCell(v) {
+      const s = String(v ?? "");
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+    function makeBlankRow(sym) {
+      return {
+        Symbol: normSym(sym), Total_Trades: 0, Invalid_Flips: "—", Wins: 0, CTC_SL_Exits: 0,
+        Losses: 0, Win_Rate_Pct: 0, Target_1_1_Hits: "—", CTC_Hits: "—",
+        Compounded_Return_Pct: 0, Avg_Trade_Pct: 0, Overall_Max_High: "", _ts: 0
+      };
+    }
+
+    function updateAutoLiveBtn() {
+      const b = document.getElementById("btnAutoLive");
+      b.classList.toggle("live-on", autoLiveEnabled);
+      b.classList.toggle("live-off", !autoLiveEnabled);
+      b.textContent = autoLiveEnabled ? "● Auto Live: ON" : "○ Auto Live: OFF";
+    }
+
+    function setFutBadge(count, starter) {
+      const badge = document.getElementById("futBadge");
+      isStarterList = Boolean(starter);
+      badge.classList.toggle("starter", isStarterList);
+      badge.textContent = isStarterList ? `Starter: ${count}` : `FUT: ${count}`;
+    }
+
+    function getLiveCacheKey(tf, p, m, atr, slMode) {
+      return `${LIVE_CACHE_PREFIX}|${tf}|${p}|${m}|${atr}|${slMode}`;
+    }
+
+    function readLiveCache(tf, p, m, atr, slMode) {
+      try {
+        const raw = localStorage.getItem(getLiveCacheKey(tf, p, m, atr, slMode));
+        if (!raw) return { updatedAt: 0, rows: {} };
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed.rows === "object") ? parsed : { updatedAt: 0, rows: {} };
+      } catch {
+        return { updatedAt: 0, rows: {} };
+      }
+    }
+
+    function flushCacheWrite() {
+      clearTimeout(cacheTimer);
+      cacheTimer = 0;
+      if (!pendingCache) return;
+      try {
+        const { key, rows } = pendingCache;
+        const cur = (() => {
+          try {
+            const p = JSON.parse(localStorage.getItem(key) || "{}");
+            return (p && typeof p.rows === "object") ? p : { updatedAt: 0, rows: {} };
+          } catch { return { updatedAt: 0, rows: {} }; }
+        })();
+        Object.assign(cur.rows, rows);
+        cur.updatedAt = Date.now();
+        localStorage.setItem(key, JSON.stringify(cur));
+      } catch {}
+      pendingCache = null;
+    }
+
+    function queueLiveCacheRow(tf, p, m, atr, slMode, row) {
+      const key = getLiveCacheKey(tf, p, m, atr, slMode);
+      if (!pendingCache || pendingCache.key !== key) {
+        flushCacheWrite();
+        pendingCache = { key, rows: {} };
+      }
+      pendingCache.rows[normSym(row.Symbol)] = row;
+      if (!cacheTimer) cacheTimer = setTimeout(flushCacheWrite, 2500);
+    }
+
+    function scheduleRender() {
+      if (renderTimer) return;
+      renderTimer = setTimeout(() => {
+        renderTimer = 0;
+        renderTable();
+      }, 280);
+    }
+
+    function upsertSummaryRow(sym, tf, p, m, atr, slMode, summary, immediate = false) {
+      const clean = normSym(sym);
+      const ts = Date.now();
+      const row = { ...summary, Symbol: clean, _ts: ts };
+      liveSummaryMap.set(`${clean}|${tf}|${p}|${m}|${atr}|${slMode}`, row);
+      queueLiveCacheRow(tf, p, m, atr, slMode, row);
+      const top = getTopParams();
+      if (tf !== currentTF || p !== top.p || m !== top.m || atr !== top.atr || slMode !== top.slMode) return;
+      const idx = allRows.findIndex(r => normSym(r.Symbol) === clean);
+      if (idx >= 0) allRows[idx] = row;
+      else allRows = [row, ...allRows];
+      if (immediate) renderTable();
+      else scheduleRender();
+    }
+
+    function splitCsvFields(line) {
+      const raw = String(line || "");
+      const delim = raw.includes(",") ? "," : (raw.includes("\t") ? "\t" : (raw.includes(";") ? ";" : ","));
+      if (!raw.includes('"')) return raw.split(delim).map(v => v.trim());
+      const out = []; let cur = "", inQ = false;
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (ch === '"') {
+          if (inQ && raw[i + 1] === '"') { cur += '"'; i++; }
+          else inQ = !inQ;
+        } else if (ch === delim && !inQ) { out.push(cur.trim()); cur = ""; }
+        else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function parseSymbolList(raw) {
+      const out = [];
+      const seen = new Set();
+      const lines = String(raw || "").replace(/^\uFEFF/, "").split(/\r?\n/);
+
+      const dIdx = lines.findIndex(l => /derivatives\s+on\s+individual\s+securities/i.test(l));
+      if (dIdx !== -1) {
+        let hdrIdx = dIdx;
+        let hdrCols = splitCsvFields(lines[dIdx]);
+        let sIdx = hdrCols.findIndex(p => /^symbol$/i.test(p));
+        if (sIdx === -1 && dIdx + 1 < lines.length) {
+          const nextCols = splitCsvFields(lines[dIdx + 1]);
+          const ns = nextCols.findIndex(p => /^symbol$/i.test(p));
+          if (ns !== -1) { hdrIdx = dIdx + 1; sIdx = ns; }
+        }
+        if (sIdx === -1 && lines.length > 0) {
+          const topCols = splitCsvFields(lines[0]);
+          const ts = topCols.findIndex(p => /^symbol$/i.test(p));
+          if (ts !== -1) sIdx = ts;
+        }
+        if (sIdx === -1) sIdx = 1;
+        for (let j = hdrIdx + 1; j < lines.length; j++) {
+          const line = lines[j].trim();
+          if (!line) continue;
+          const cols = splitCsvFields(line);
+          if (cols.length <= sIdx) continue;
+          if (/^(note|disclaimer|copyright)/i.test(cols[0])) break;
+          if (/^derivatives\s+on\s+/i.test(cols[0])) continue;
+          if (cols.length > sIdx + 1 && !cols.slice(sIdx + 1).some(c => /\d/.test(c))) continue;
+          const sym = normSym(cols[sIdx]);
+          if (!sym || INDEX_SYMBOLS.has(sym) || BAD_SYMBOL_WORDS.has(sym)) continue;
+          if (/^[A-Z0-9._&-]{1,25}$/.test(sym) && !seen.has(sym)) {
+            seen.add(sym); out.push(sym);
+          }
+        }
+        if (out.length) return out;
+      }
+
+      for (let idx = 0; idx < lines.length; idx++) {
+        const line = lines[idx].trim();
+        if (!line) continue;
+        const parts = splitCsvFields(line).map(x => x.replace(/^"|"$/g, "").trim());
+        if (idx === 0 && parts.some(p => /^(symbol|ticker|stock|scrip|tradingsymbol)$/i.test(p))) {
+          const sIdx = parts.findIndex(p => /^(symbol|ticker|stock|scrip|tradingsymbol)$/i.test(p));
+          for (let j = 1; j < lines.length; j++) {
+            const cols = splitCsvFields(lines[j]);
+            const sym = normSym(cols[sIdx] || cols[0] || "");
+            if (!sym || INDEX_SYMBOLS.has(sym) || BAD_SYMBOL_WORDS.has(sym)) continue;
+            if (/^[A-Z0-9._&-]{1,25}$/.test(sym) && !seen.has(sym)) {
+              seen.add(sym); out.push(sym);
+            }
+          }
+          return out;
+        }
+        for (const p of parts) {
+          const sym = normSym(p);
+          if (!sym || INDEX_SYMBOLS.has(sym) || BAD_SYMBOL_WORDS.has(sym)) continue;
+          if (/^[A-Z0-9._&-]{1,25}$/.test(sym) && !seen.has(sym)) {
+            seen.add(sym); out.push(sym);
+          }
+        }
+      }
+      return out;
+    }
+
+    function parseCSV(text) {
+      const lines = text.trim().split(/\r?\n/);
+      if (lines.length < 2) return [];
+      const headers = splitCsvFields(lines[0]).map(h => h.replace(/^\uFEFF/, "").trim());
+      return lines.slice(1).filter(Boolean).map(line => {
+        const vals = splitCsvFields(line);
+        const obj = {};
+        headers.forEach((h, i) => obj[h] = (vals[i] || "").trim());
+        return obj;
+      });
+    }
+
+    async function fetchWithTimeout(url, ms) {
+      const ctrl = new AbortController();
+      const id = setTimeout(() => ctrl.abort(), ms);
+      try { return await fetch(url, { signal: ctrl.signal }); }
+      finally { clearTimeout(id); }
+    }
+
+    async function tryLoadRepoSymbolFile(path) {
+      try {
+        const r = await fetchWithTimeout(`${path}?t=${Date.now()}`, 8000);
+        if (!r.ok) return null;
+        const txt = await r.text();
+        if (/^\s*<!doctype|^\s*<html/i.test(txt)) return null;
+        const list = parseSymbolList(txt);
+        return list.length ? list : null;
+      } catch { return null; }
+    }
+
+    async function loadFutSymbols() {
+      try {
+        const custom = localStorage.getItem(FUT_CUSTOM_KEY);
+        if (custom) {
+          const list = parseSymbolList(custom);
+          if (list.length) {
+            futSymbols = list;
+            futSource = `Custom browser list (${list.length})`;
+            setFutBadge(list.length, false);
+            return;
+          }
+        }
+      } catch {}
+
+      const customRepo = await tryLoadRepoSymbolFile("./fut_symbols.csv");
+      if (customRepo) {
+        futSymbols = customRepo;
+        futSource = `./fut_symbols.csv (${customRepo.length} FUT)`;
+        setFutBadge(customRepo.length, false);
+        return;
+      }
+
+      const nseRepo = await tryLoadRepoSymbolFile("./fo_mktlots.csv");
+      if (nseRepo) {
+        futSymbols = nseRepo;
+        futSource = `Repo ./fo_mktlots.csv (${nseRepo.length} FUT)`;
+        setFutBadge(nseRepo.length, false);
+        return;
+      }
+
+      try {
+        const saved = localStorage.getItem(FUT_LEGACY_KEY);
+        if (saved) {
+          const list = parseSymbolList(saved);
+          if (list.length) {
+            futSymbols = list;
+            futSource = `Saved browser list (${list.length})`;
+            setFutBadge(list.length, false);
+            return;
+          }
+        }
+      } catch {}
+
+      futSymbols = [...DEFAULT_STARTER_SYMBOLS];
+      futSource = `Starter ${futSymbols.length} stocks`;
+      setFutBadge(futSymbols.length, true);
+    }
+
+    function getTopParams() {
+      const p = Math.max(1, Math.round(Number(document.getElementById("stPeriod").value) || 6));
+      const m = Math.max(0.1, Number(document.getElementById("stMult").value) || 1);
+      const atr = document.getElementById("stAtr").value || "sma";
+      const slMode = document.getElementById("stSlMode").value || "st_red";
+      document.getElementById("stBadge").textContent = `ST (${p}, ${m})`;
+      return { p, m, atr, slMode };
+    }
+
+    function formatIST(epochSec) {
+      const d = new Date(epochSec * 1000);
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+      }).formatToParts(d);
+      const m = {};
+      parts.forEach(p => m[p.type] = p.value);
+      return `${m.year}-${m.month}-${m.day}`;
+    }
+
+    function parseYahooChart(json) {
+      const res = json && json.chart && json.chart.result && json.chart.result[0];
+      if (!res || !Array.isArray(res.timestamp)) throw new Error("Empty Yahoo response");
+      const q = (res.indicators && res.indicators.quote && res.indicators.quote[0]) || {};
+      const out = [];
+      for (let i = 0; i < res.timestamp.length; i++) {
+        const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
+        if (o == null || h == null || l == null || c == null) continue;
+        if ([o, h, l, c].some(x => Number.isNaN(Number(x)))) continue;
+        out.push({ t: formatIST(res.timestamp[i]), o: Number(o), h: Number(h), l: Number(l), c: Number(c), v: Number(q.volume?.[i] ?? 0) });
+      }
+      if (!out.length) throw new Error("No valid candles");
+      return out;
+    }
+
+    async function fetchCandles(sym, tf, force) {
+      const clean = normSym(sym);
+      const key = `${clean}|${tf}`;
+      if (!force && candleCache[key]) return candleCache[key];
+
+      const range = TF_RANGE[tf] || "5y";
+      const qs = `symbol=${encodeURIComponent(clean)}&tf=${encodeURIComponent(tf)}${force ? "&refresh=1" : ""}`;
+      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(clean)}.NS?interval=${tf}&range=${range}&events=div%2Csplit`;
+
+      const attempts = [
+        ["Render API", async () => {
+          const r = await fetchWithTimeout(`${API_BASE}/api/backtest-candles?${qs}`, 22000);
+          const data = await r.json().catch(() => null);
+          if (!r.ok) {
+            const err = new Error((data && data.error) || `HTTP ${r.status}`);
+            err.status = r.status;
+            throw err;
+          }
+          if (!data || !Array.isArray(data.candles) || !data.candles.length) throw new Error("Empty candles");
+          return { _norm: true, candles: data.candles, source: data.provider || "Yahoo Finance (via Render)" };
+        }],
+        ["AllOrigins", async () => {
+          const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(yahooUrl)}`, 10000);
+          if (!r.ok) {
+            const err = new Error(`HTTP ${r.status}`);
+            err.status = r.status;
+            throw err;
+          }
+          return JSON.parse(await r.text());
+        }]
+      ];
+
+      const errs = [];
+      let lastStatus = 0;
+      for (const [lbl, fn] of attempts) {
+        try {
+          const res = await fn();
+          const candles = res._norm ? res.candles : parseYahooChart(res);
+          const entry = { candles, source: res._norm ? res.source : `Yahoo Finance (${tf})` };
+          candleCache[key] = entry;
+          return entry;
+        } catch (e) {
+          if (e && e.status) lastStatus = e.status;
+          errs.push(`${lbl}: ${e?.name === "AbortError" ? "timeout" : (e?.message || "err")}`);
+        }
+      }
+      const finalErr = new Error(errs.join(" | "));
+      if (lastStatus) finalErr.status = lastStatus;
+      throw finalErr;
+    }
+
+    function calcSupertrendRows(candles, period, mult, atrMode) {
+      const p = Math.max(1, Math.round(Number(period) || 6));
+      const m = Math.max(0.1, Number(mult) || 1);
+      const n = candles.length;
+      if (n < p + 2) return [];
+
+      const tr = new Array(n);
+      tr[0] = candles[0].h - candles[0].l;
+      for (let i = 1; i < n; i++) {
+        const pc = candles[i - 1].c;
+        tr[i] = Math.max(candles[i].h - candles[i].l, Math.abs(candles[i].h - pc), Math.abs(candles[i].l - pc));
+      }
+
+      const atr = new Array(n).fill(null);
+      if (atrMode === "rma") {
+        let sum = 0;
+        for (let i = 0; i < p; i++) sum += tr[i];
+        atr[p - 1] = sum / p;
+        for (let i = p; i < n; i++) atr[i] = (atr[i - 1] * (p - 1) + tr[i]) / p;
+      } else {
+        let roll = 0;
+        for (let i = 0; i < n; i++) {
+          roll += tr[i];
+          if (i >= p) roll -= tr[i - p];
+          if (i >= p - 1) atr[i] = roll / p;
+        }
+      }
+
+      const upper = new Array(n).fill(null), lower = new Array(n).fill(null);
+      const fUpper = new Array(n).fill(null), fLower = new Array(n).fill(null);
+      const trend = new Array(n).fill(1), st = new Array(n).fill(null);
+
+      for (let i = 0; i < n; i++) {
+        if (atr[i] !== null) {
+          const hl2 = (candles[i].h + candles[i].l) / 2;
+          upper[i] = hl2 + m * atr[i];
+          lower[i] = hl2 - m * atr[i];
+          fUpper[i] = upper[i];
+          fLower[i] = lower[i];
+        }
+      }
+
+      if (atrMode === "rma") {
+        const start = p - 1;
+        trend[start] = candles[start].c >= (candles[start].h + candles[start].l) / 2 ? 1 : -1;
+        st[start] = trend[start] === 1 ? fLower[start] : fUpper[start];
+        for (let i = start + 1; i < n; i++) {
+          fUpper[i] = (upper[i] < fUpper[i - 1] || candles[i - 1].c > fUpper[i - 1]) ? upper[i] : fUpper[i - 1];
+          fLower[i] = (lower[i] > fLower[i - 1] || candles[i - 1].c < fLower[i - 1]) ? lower[i] : fLower[i - 1];
+          if (trend[i - 1] === 1 && candles[i].c < fLower[i]) trend[i] = -1;
+          else if (trend[i - 1] === -1 && candles[i].c > fUpper[i]) trend[i] = 1;
+          else trend[i] = trend[i - 1];
+          st[i] = trend[i] === 1 ? fLower[i] : fUpper[i];
+        }
+      } else {
+        for (let i = 1; i < n; i++) {
+          if (atr[i] === null || atr[i - 1] === null) continue;
+          fUpper[i] = (upper[i] < fUpper[i - 1] || candles[i - 1].c > fUpper[i - 1]) ? upper[i] : fUpper[i - 1];
+          fLower[i] = (lower[i] > fLower[i - 1] || candles[i - 1].c < fLower[i - 1]) ? lower[i] : fLower[i - 1];
+          if (trend[i - 1] === 1 && candles[i].c < fLower[i]) trend[i] = -1;
+          else if (trend[i - 1] === -1 && candles[i].c > fUpper[i]) trend[i] = 1;
+          else trend[i] = trend[i - 1];
+          st[i] = trend[i] === 1 ? fLower[i] : fUpper[i];
+        }
+      }
+
+      const out = [];
+      for (let i = 0; i < n; i++) if (st[i] !== null) out.push({ ...candles[i], st: st[i], dir: trend[i] });
+      return out;
+    }
+
+    function runFuturesBacktest(sym, stRows, slMode) {
+      const trades = [];
+      const invalidFlips = [];
+      let cur = null;
+
+      const closeTrade = (t, exitDate, exitPrice, reason, resultOverride) => {
+        const pnl = t.entryPrice > 0 ? ((exitPrice - t.entryPrice) / t.entryPrice) * 100 : 0;
+        t.exitDate = exitDate;
+        t.exitPrice = exitPrice;
+        t.exitReason = reason;
+        t.pnlPct = reason === "CTC_SL" ? 0 : pnl;
+        t.result = resultOverride || (t.pnlPct > 0 ? "WIN" : (t.pnlPct < 0 ? "LOSS" : "CTC"));
+        t.status = "CLOSED";
+        trades.push(t);
+      };
+
+      for (let i = 1; i < stRows.length; i++) {
+        const prev = stRows[i - 1];
+        const row = stRows[i];
+
+        if (cur) {
+          if (row.h > cur.maxHigh) cur.maxHigh = row.h;
+
+          if (cur.ctcHit) {
+            if (row.l <= cur.entryPrice) {
+              closeTrade(cur, row.t, cur.entryPrice, "CTC_SL", "CTC");
+              cur = null;
+            } else if (row.h >= cur.target11) {
+              closeTrade(cur, row.t, cur.target11, "TARGET_1_1", "WIN");
+              cur = null;
+            } else if (row.dir === -1) {
+              closeTrade(cur, row.t, row.c, "ST_RED");
+              cur = null;
+            }
+          } else {
+            if (slMode === "c1_low" && row.l <= cur.c1Low) {
+              closeTrade(cur, row.t, cur.c1Low, "C1_LOW_SL", "LOSS");
+              cur = null;
+            } else if (row.h >= cur.target11) {
+              cur.ctcHit = true;
+              cur.ctcDate = row.t;
+              closeTrade(cur, row.t, cur.target11, "TARGET_1_1", "WIN");
+              cur = null;
+            } else if (row.h >= cur.ctcTarget) {
+              cur.ctcHit = true;
+              cur.ctcDate = row.t;
+              if (row.dir === -1) {
+                closeTrade(cur, row.t, row.c, "ST_RED");
+                cur = null;
+              }
+            } else if (row.dir === -1) {
+              closeTrade(cur, row.t, row.c, "ST_RED");
+              cur = null;
+            }
+          }
+          continue;
+        }
+
+        if (prev.dir === -1 && row.dir === 1) {
+          const cSize = Math.max(0, row.h - row.l);
+          if (i + 1 >= stRows.length) {
+            invalidFlips.push({
+              flipDate: row.t, c1High: row.h, c1Low: row.l, cSize,
+              c2Date: "Pending", c2High: null, status: "PENDING_C2"
+            });
+            continue;
+          }
+
+          const c2 = stRows[i + 1];
+          if (c2.h > row.h && cSize > 0) {
+            const entryPrice = Math.max(c2.o, row.h);
+            const ctcTarget = entryPrice + cSize * 0.5;
+            const target11 = entryPrice + cSize * 1.0;
+            const t = {
+              idx: trades.length + 1,
+              symbol: sym,
+              flipDate: row.t,
+              c1High: row.h,
+              c1Low: row.l,
+              cSize,
+              entryDate: c2.t,
+              entryPrice,
+              ctcTarget,
+              target11,
+              ctcHit: false,
+              ctcDate: "",
+              maxHigh: c2.h,
+              exitDate: "",
+              exitPrice: null,
+              exitReason: "",
+              pnlPct: null,
+              result: "OPEN",
+              status: "OPEN"
+            };
+            i++;
+
+            if (c2.h >= target11) {
+              t.ctcHit = true;
+              t.ctcDate = c2.t;
+              closeTrade(t, c2.t, target11, "TARGET_1_1", "WIN");
+            } else if (c2.h >= ctcTarget) {
+              t.ctcHit = true;
+              t.ctcDate = c2.t;
+              if (c2.dir === -1) closeTrade(t, c2.t, c2.c, "ST_RED");
+              else cur = t;
+            } else if (c2.dir === -1) {
+              closeTrade(t, c2.t, c2.c, "ST_RED");
+            } else {
+              cur = t;
+            }
+          } else {
+            invalidFlips.push({
+              flipDate: row.t, c1High: row.h, c1Low: row.l, cSize,
+              c2Date: c2.t, c2High: c2.h, status: "NO_2ND_BREAK"
+            });
+          }
+        }
+      }
+
+      if (cur) {
+        const lastC = stRows[stRows.length - 1].c;
+        cur.pnlPct = cur.entryPrice > 0 ? ((lastC - cur.entryPrice) / cur.entryPrice) * 100 : 0;
+        cur.exitPrice = lastC;
+        trades.push(cur);
+      }
+
+      const closed = trades.filter(t => t.status === "CLOSED");
+      const wins = closed.filter(t => t.result === "WIN").length;
+      const ctcSl = closed.filter(t => t.exitReason === "CTC_SL").length;
+      const losses = closed.filter(t => t.result === "LOSS").length;
+      const t11 = closed.filter(t => t.exitReason === "TARGET_1_1").length;
+      const ctcHits = trades.filter(t => t.ctcHit).length;
+      const comp = closed.reduce((acc, t) => acc * (1 + (t.pnlPct || 0) / 100), 1);
+      const compPct = closed.length ? (comp - 1) * 100 : 0;
+      const avgPct = closed.length ? closed.reduce((a, t) => a + (t.pnlPct || 0), 0) / closed.length : 0;
+      const maxH = trades.length ? Math.max(...trades.map(t => t.maxHigh || 0)) : null;
+
+      return {
+        trades,
+        invalidFlips,
+        summary: {
+          Symbol: sym,
+          Total_Trades: closed.length,
+          Open_Trades: trades.length - closed.length,
+          Invalid_Flips: invalidFlips.filter(x => x.status === "NO_2ND_BREAK").length,
+          Wins: wins,
+          CTC_SL_Exits: ctcSl,
+          Losses: losses,
+          Win_Rate_Pct: closed.length ? ((wins / closed.length) * 100).toFixed(2) : "0.00",
+          Target_1_1_Hits: t11,
+          CTC_Hits: ctcHits,
+          CTC_Hit_Rate_Pct: trades.length ? ((ctcHits / trades.length) * 100).toFixed(2) : "0.00",
+          Compounded_Return_Pct: compPct.toFixed(2),
+          Avg_Trade_Pct: avgPct.toFixed(2),
+          Overall_Max_High: maxH !== null ? maxH.toFixed(2) : ""
+        }
+      };
+    }
+
+    function isRowScanned(r) {
+      return (Number(r.Total_Trades) || 0) > 0 || (hasVal(r.Invalid_Flips) && r.Invalid_Flips !== "—") || (r._ts || 0) > 0;
+    }
+
+    function renderTable() {
+      const qRaw = document.getElementById("search").value;
+      const q = qRaw.replace(/\s+/g, "").toUpperCase();
+      document.getElementById("btnClearSearch").style.display = qRaw.trim() ? "inline-flex" : "none";
+      const sortKey = document.getElementById("sortBy").value;
+      const filtered = allRows
+        .filter(r => !q || normSym(r.Symbol).includes(q))
+        .sort((a, b) => {
+          const as = isRowScanned(a) ? 1 : 0;
+          const bs = isRowScanned(b) ? 1 : 0;
+          if (as !== bs) return bs - as;
+          return (parseFloat(b[sortKey]) || 0) - (parseFloat(a[sortKey]) || 0);
+        });
+
+      const scannedCount = allRows.filter(isRowScanned).length;
+      const latestTs = allRows.reduce((m, r) => Math.max(m, Number(r._ts) || 0), 0);
+      const tsStr = latestTs ? ` · Live: ${fmtTimeIST(latestTs)}` : "";
+
+      document.getElementById("btnExportAll").style.display = allRows.length ? "inline-flex" : "none";
+      document.getElementById("info").textContent =
+        `TF: ${currentTF} | Live: ${scannedCount}/${allRows.length} | Showing: ${filtered.length} | ${futSource}${tsStr}`;
+
+      const tbody = document.getElementById("tbody");
+      if (!filtered.length) {
+        if (q) {
+          tbody.innerHTML = `<tr><td colspan="12" class="msg"><b>${esc(q)}</b> abhi list mein nahi hai — side wala <b>Apply</b> button dabao, seedha live result khul jayega.</td></tr>`;
+        } else {
+          tbody.innerHTML = '<tr><td colspan="12" class="msg">Stocks load ho rahe hain...</td></tr>';
+        }
+        return;
+      }
+
+      const limit = q ? 250 : 120;
+      tbody.innerHTML = filtered.slice(0, limit).map(r => {
+        const ret = parseFloat(r.Compounded_Return_Pct) || 0;
+        const avg = parseFloat(r.Avg_Trade_Pct) || 0;
+        return `
+          <tr data-sym="${esc(r.Symbol)}">
+            <td><span class="sym-pill">${esc(r.Symbol)}</span></td>
+            <td><span class="num-pill">${esc(r.Total_Trades || 0)}</span></td>
+            <td><span class="num-pill muted">${esc(r.Invalid_Flips ?? "—")}</span></td>
+            <td><span class="num-pill pos">${esc(r.Wins || 0)}</span></td>
+            <td><span class="num-pill ctc">${esc(r.CTC_SL_Exits || 0)}</span></td>
+            <td><span class="num-pill neg">${esc(r.Losses || 0)}</span></td>
+            <td><span class="num-pill">${esc(r.Win_Rate_Pct || 0)}%</span></td>
+            <td><span class="num-pill pos">${esc(r.Target_1_1_Hits ?? "—")}</span></td>
+            <td><span class="num-pill ctc">${esc(r.CTC_Hits ?? "—")}</span></td>
+            <td><span class="num-pill ${ret >= 0 ? "pos" : "neg"}">${ret}%</span></td>
+            <td><span class="num-pill ${avg >= 0 ? "pos" : "neg"}">${avg}%</span></td>
+            <td><span class="num-pill">${hasVal(r.Overall_Max_High) ? "₹" + esc(fmtNum(r.Overall_Max_High)) : "—"}</span></td>
+          </tr>`;
+      }).join("");
+    }
+
+    async function loadSavedCsvs(tf) {
+      const { p, m, atr, slMode } = getTopParams();
+      allRows = [];
+      savedTradesBySym = new Map();
+      savedTradesSource = "";
+      try {
+        const r = await fetchWithTimeout(`./${tf}_summary.csv?t=${Date.now()}`, 10000);
+        if (r.ok) {
+          const txt = await r.text();
+          if (!/^\s*<!doctype|^\s*<html/i.test(txt)) {
+            let rows = parseCSV(txt);
+            if (futSymbols.length && !isStarterList) {
+              const allowed = new Set(futSymbols);
+              rows = rows.filter(x => allowed.has(normSym(x.Symbol)));
+            }
+            allRows = rows;
+          }
+        }
+      } catch {}
+
+      if (!allRows.length && futSymbols.length) {
+        allRows = futSymbols.map(s => makeBlankRow(s));
+      }
+
+      const cached = readLiveCache(tf, p, m, atr, slMode);
+      if (cached && cached.rows) {
+        for (const [sym, row] of Object.entries(cached.rows)) {
+          const clean = normSym(sym);
+          const idx = allRows.findIndex(r => normSym(r.Symbol) === clean);
+          if (idx >= 0) allRows[idx] = { ...row, Symbol: clean };
+          else if (!futSymbols.length || isStarterList) allRows.push({ ...row, Symbol: clean });
+        }
+      }
+
+      const suffix = `|${tf}|${p}|${m}|${atr}|${slMode}`;
+      for (const [key, row] of liveSummaryMap.entries()) {
+        if (!key.endsWith(suffix)) continue;
+        const clean = normSym(row.Symbol);
+        const idx = allRows.findIndex(r => normSym(r.Symbol) === clean);
+        if (idx >= 0) allRows[idx] = row;
+        else allRows = [row, ...allRows];
+      }
+      renderTable();
+    }
+
+    async function loadSavedTradesFile(tf) {
+      if (savedTradesSource === tf) return;
+      savedTradesBySym = new Map();
+      try {
+        const r = await fetchWithTimeout(`./${tf}_trades.csv?t=${Date.now()}`, 20000);
+        if (!r.ok) return;
+        const txt = await r.text();
+        if (/^\s*<!doctype|^\s*<html/i.test(txt)) return;
+        const rows = parseCSV(txt);
+        for (const row of rows) {
+          const sym = normSym(row.Symbol);
+          if (!sym) continue;
+          if (!savedTradesBySym.has(sym)) savedTradesBySym.set(sym, []);
+          savedTradesBySym.get(sym).push(row);
+        }
+        savedTradesSource = tf;
+      } catch {}
+    }
+
+    function applySearchSymbol() {
+      const sym = normSym(document.getElementById("search").value.replace(/\s+/g, ""));
+      if (!sym) {
+        renderTable();
+        return;
+      }
+      if (!/^[A-Z0-9._&-]{1,25}$/.test(sym)) {
+        document.getElementById("info").textContent = "Sahi symbol likho (jaise ABCAPITAL, TCS ya RELIANCE).";
+        return;
+      }
+      if (!futSymbols.includes(sym)) {
+        futSymbols = [sym, ...futSymbols];
+      }
+      if (!allRows.some(r => normSym(r.Symbol) === sym)) {
+        allRows = [makeBlankRow(sym), ...allRows];
+      }
+      document.getElementById("search").value = sym;
+      renderTable();
+      openModal(sym);
+    }
+
+    async function scanFutLive(isAuto = false) {
+      if (!futSymbols.length) return;
+      const myRunId = ++scanRunId;
+      const tf = currentTF;
+      const { p, m, atr, slMode } = getTopParams();
+      scanning = true;
+      scanAbort = false;
+      document.getElementById("btnScan").disabled = true;
+      document.getElementById("btnStop").style.display = "inline-flex";
+      const progBox = document.getElementById("progBox");
+      const progText = document.getElementById("progText");
+      const progFill = document.getElementById("progFill");
+      progBox.style.display = "block";
+
+      const tsMap = new Map();
+      for (const r of allRows) tsMap.set(normSym(r.Symbol), Number(r._ts) || 0);
+      const queue = [...futSymbols].sort((a, b) => (tsMap.get(normSym(a)) || 0) - (tsMap.get(normSym(b)) || 0));
+
+      let done = 0;
+      let fails = 0;
+      for (let i = 0; i < queue.length; i++) {
+        while (modalPriority && myRunId === scanRunId && !scanAbort) {
+          await sleep(400);
+        }
+        if (scanAbort || myRunId !== scanRunId) break;
+        const sym = queue[i];
+        progText.textContent = `${isAuto ? "Auto Live" : "Live Scan"} ${tf} (${i + 1}/${queue.length}): ${sym} · OK: ${done} · Fail: ${fails}`;
+        progFill.style.width = `${Math.round(((i + 1) / queue.length) * 100)}%`;
+
+        const t0 = Date.now();
+        try {
+          let fetched;
+          try {
+            fetched = await fetchCandles(sym, tf, false);
+          } catch (firstErr) {
+            if (firstErr && firstErr.status === 429 && !scanAbort && myRunId === scanRunId) {
+              progText.textContent = `Rate limit pause (5s) before retrying ${sym}...`;
+              await sleep(5000);
+              fetched = await fetchCandles(sym, tf, false);
+            } else {
+              throw firstErr;
+            }
+          }
+          if (scanAbort || myRunId !== scanRunId) break;
+          const stRows = calcSupertrendRows(fetched.candles, p, m, atr);
+          const bt = runFuturesBacktest(sym, stRows, slMode);
+          upsertSummaryRow(sym, tf, p, m, atr, slMode, bt.summary, false);
+          done++;
+        } catch {
+          fails++;
+        }
+
+        if (!scanAbort && myRunId === scanRunId && i < queue.length - 1) {
+          const wait = Math.max(0, SCAN_GAP_MS - (Date.now() - t0));
+          if (wait > 0) await sleep(wait);
+        }
+      }
+
+      flushCacheWrite();
+      if (myRunId !== scanRunId) return;
+      scanning = false;
+      document.getElementById("btnScan").disabled = false;
+      document.getElementById("btnStop").style.display = "none";
+      renderTable();
+      const nowStr = fmtTimeIST(Date.now());
+      progText.textContent = scanAbort
+        ? `Paused at ${done}/${queue.length} (Fail: ${fails}) · ${nowStr}`
+        : `Live Sync Done: ${done}/${queue.length} stocks (Fail: ${fails}) · ST (${p}, ${m}) ${atr.toUpperCase()} · ${tf} · ${nowStr}`;
+    }
+
+    function renderModal(data) {
+      lastModalData = data;
+      const { trades, invalidFlips, source, p, m, atrMode, slMode, info } = data;
+      const closed = trades.filter(t => t.status === "CLOSED");
+      const wins = closed.filter(t => t.result === "WIN").length;
+      const ctcSl = closed.filter(t => t.exitReason === "CTC_SL").length;
+      const losses = closed.filter(t => t.result === "LOSS").length;
+      const t11 = closed.filter(t => t.exitReason === "TARGET_1_1").length;
+      const ctcHits = trades.filter(t => t.ctcHit).length;
+      const compPct = closed.length ? (closed.reduce((a, t) => a * (1 + (t.pnlPct || 0) / 100), 1) - 1) * 100 : 0;
+      const invOnly = invalidFlips.filter(x => x.status === "NO_2ND_BREAK");
+
+      document.getElementById("mToggleInv").textContent = showInvalid
+        ? `Hide Invalid (${invOnly.length})`
+        : `Show Invalid (${invOnly.length})`;
+      document.getElementById("mExport").style.display = trades.length ? "inline-flex" : "none";
+
+      document.getElementById("modalSummary").innerHTML = [
+        ["Valid Trades", closed.length, ""],
+        ["Invalid (No 2nd Break)", invOnly.length, "muted"],
+        ["W / CTC / L", `${wins} / ${ctcSl} / ${losses}`, ""],
+        ["Win %", `${closed.length ? ((wins / closed.length) * 100).toFixed(2) : "0.00"}%`, ""],
+        ["1:1 Target Hits", `${t11} / ${closed.length}`, "pos"],
+        ["0.5x CTC Hits", `${ctcHits} / ${trades.length}`, "ctc"],
+        ["Return %", fmtPct(compPct), compPct >= 0 ? "pos" : "neg"],
+      ].map(([k, v, cls]) => `<div class="sum-box"><small>${esc(k)}</small><b class="${cls}">${esc(v)}</b></div>`).join("");
+
+      document.getElementById("modalMeta").innerHTML =
+        `<b>Source:</b> ${esc(source)} · <b>ST (${p}, ${m}) ${atrMode.toUpperCase()}</b> · <b>SL:</b> ${slMode === "c1_low" ? "C1 Low" : "ST Red Flip"} · ${esc(info)}`;
+
+      const list = newestFirst ? [...trades].reverse() : [...trades];
+      let html = "";
+
+      if (!list.length) {
+        html += `<div class="msg">Is range mein koi valid 2nd-candle high-break entry nahi mili (Invalid flips: ${invOnly.length}).</div>`;
+      } else {
+        html += `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th style="text-align:left;">C1 Flip Date</th>
+                  <th style="text-align:left;">C2 Entry (Valid)</th>
+                  <th>Size (Pts)</th>
+                  <th>CTC (0.5x)</th>
+                  <th>CTC Hit</th>
+                  <th>Target 1:1</th>
+                  <th>Max High</th>
+                  <th style="text-align:left;">Exit</th>
+                  <th>Reason</th>
+                  <th>PnL %</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map(t => {
+                  const resTag = t.status === "OPEN" ? "open" : (t.result === "WIN" ? "win" : (t.result === "CTC" ? "ctc" : "loss"));
+                  const pnlCls = t.pnlPct > 0 ? "pos" : (t.pnlPct < 0 ? "neg" : "ctc");
+                  return `
+                    <tr>
+                      <td><span class="num-pill">${t.idx}</span></td>
+                      <td style="text-align:left;">${esc(t.flipDate)}<span class="sub">H ₹${fmtNum(t.c1High)} · L ₹${fmtNum(t.c1Low)}</span></td>
+                      <td style="text-align:left;">${esc(t.entryDate)}<span class="sub">@ ₹${fmtNum(t.entryPrice)}</span></td>
+                      <td><span class="num-pill">${fmtNum(t.cSize)}</span></td>
+                      <td><span class="num-pill ctc">₹${fmtNum(t.ctcTarget)}</span>${t.ctcDate ? `<span class="sub">${esc(t.ctcDate)}</span>` : ""}</td>
+                      <td><span class="tag ${t.ctcHit ? "win" : ""}">${t.ctcHit ? "YES" : "NO"}</span></td>
+                      <td><span class="num-pill pos">₹${fmtNum(t.target11)}</span></td>
+                      <td><span class="num-pill">₹${fmtNum(t.maxHigh)}</span></td>
+                      <td style="text-align:left;">${t.status === "CLOSED" ? `${esc(t.exitDate)}<span class="sub">@ ₹${fmtNum(t.exitPrice)}</span>` : `<span class="tag open">OPEN</span><span class="sub">LTP ₹${fmtNum(t.exitPrice)}</span>`}</td>
+                      <td><span class="tag ${t.exitReason === "TARGET_1_1" ? "win" : (t.exitReason === "CTC_SL" ? "ctc" : (t.exitReason === "C1_LOW_SL" ? "loss" : ""))}">${esc(t.exitReason || "OPEN")}</span></td>
+                      <td><span class="num-pill ${pnlCls}">${fmtPct(t.pnlPct)}</span></td>
+                      <td><span class="tag ${resTag}">${esc(t.result)}</span></td>
+                    </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+      if (showInvalid && invalidFlips.length) {
+        const invList = newestFirst ? [...invalidFlips].reverse() : [...invalidFlips];
+        html += `
+          <h3 style="font-size:13px;margin:14px 0 6px;color:#fbbf24;">Invalid / Pending Flips (Candle 2 did NOT break C1 High)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="text-align:left;">C1 Flip Date</th>
+                  <th>C1 High</th>
+                  <th>C1 Low</th>
+                  <th>Size</th>
+                  <th style="text-align:left;">C2 Date</th>
+                  <th>C2 High</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${invList.map(x => `
+                  <tr>
+                    <td style="text-align:left;">${esc(x.flipDate)}</td>
+                    <td><span class="num-pill">₹${fmtNum(x.c1High)}</span></td>
+                    <td><span class="num-pill">₹${fmtNum(x.c1Low)}</span></td>
+                    <td><span class="num-pill">${fmtNum(x.cSize)}</span></td>
+                    <td style="text-align:left;">${esc(x.c2Date)}</td>
+                    <td><span class="num-pill">${x.c2High !== null ? "₹" + fmtNum(x.c2High) : "—"}</span></td>
+                    <td><span class="tag ${x.status === "PENDING_C2" ? "open" : "loss"}">${esc(x.status)}</span></td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+      document.getElementById("modalContent").innerHTML = html;
+    }
+
+    async function loadModalData(forceLive = false) {
+      if (!activeSym) return;
+      const reqId = ++modalReqId;
+      const tf = currentTF;
+      const p = Math.max(1, Math.round(Number(document.getElementById("mPeriod").value) || 6));
+      const m = Math.max(0.1, Number(document.getElementById("mMult").value) || 1);
+      const atrMode = document.getElementById("mAtr").value || "sma";
+      const slMode = document.getElementById("mSlMode").value || "st_red";
+      document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="fut-badge">${esc(tf)} · ST (${p}, ${m})</span>`;
+      document.getElementById("modalMeta").textContent = `${activeSym} (${tf}) live load kar raha hoon...`;
+      document.getElementById("modalContent").innerHTML = `<div class="msg">Loading ${esc(activeSym)} ${esc(tf)}...</div>`;
+
+      modalPriority = true;
+      try {
+        const fetched = await fetchCandles(activeSym, tf, forceLive);
+        if (reqId !== modalReqId) return;
+        const stRows = calcSupertrendRows(fetched.candles, p, m, atrMode);
+        const bt = runFuturesBacktest(activeSym, stRows, slMode);
+        upsertSummaryRow(activeSym, tf, p, m, atrMode, slMode, bt.summary, true);
+        const first = fetched.candles[0].t, last = fetched.candles[fetched.candles.length - 1].t;
+        const lastDir = stRows[stRows.length - 1]?.dir === 1 ? "BULLISH" : "BEARISH";
+        renderModal({
+          ...bt,
+          source: `${fetched.source} (${tf})`,
+          p, m, atrMode, slMode,
+          info: `${fetched.candles.length} candles (${first} → ${last}) · Abhi: ${lastDir}`
+        });
+      } catch (err) {
+        if (reqId !== modalReqId) return;
+        await loadSavedTradesFile(tf);
+        if (reqId !== modalReqId) return;
+        if (savedTradesBySym.has(activeSym)) {
+          const rows = savedTradesBySym.get(activeSym).map((r, i) => ({
+            idx: i + 1,
+            symbol: activeSym,
+            flipDate: r.Flip_Date || "",
+            c1High: Number(r.C1_High || r.Flip_High || 0),
+            c1Low: Number(r.C1_Low || r.Flip_Low || 0),
+            cSize: Number(r.Candle_Size_Pts || 0),
+            entryDate: r.Entry_Date || "",
+            entryPrice: Number(r.Entry_Price || 0),
+            ctcTarget: Number(r.CTC_Target || 0),
+            target11: Number(r.Target_1_1 || 0),
+            ctcHit: String(r.CTC_Hit || "").toUpperCase() === "YES",
+            ctcDate: r.CTC_Date || "",
+            maxHigh: Number(r.Max_High || 0),
+            exitDate: r.Exit_Date || "",
+            exitPrice: Number(r.Exit_Price || 0),
+            exitReason: r.Exit_Reason || "",
+            pnlPct: Number(r.PnL_Pct || 0),
+            result: r.Result || "",
+            status: r.Status || "CLOSED"
+          }));
+          renderModal({
+            trades: rows, invalidFlips: [],
+            source: `Saved ./${tf}_trades.csv (live fail fallback)`,
+            p: 6, m: 1, atrMode: "sma", slMode: "st_red",
+            info: `Saved trades loaded (${rows.length})`
+          });
+          return;
+        }
+        document.getElementById("modalMeta").textContent = "Data load nahi ho paya.";
+        document.getElementById("modalContent").innerHTML =
+          `<div class="err-box"><b>Live fetch fail:</b> ${esc(err.message)}<br>Symbol check karo (jaise <b>ABCAPITAL</b>, <b>TCS</b>, <b>RELIANCE</b>) ya <b>↻ Retry Live</b> dabao.</div>`;
+      } finally {
+        if (reqId === modalReqId) modalPriority = false;
+      }
+    }
+
+    function openModal(sym) {
+      activeSym = normSym(sym);
+      const { p, m, atr, slMode } = getTopParams();
+      document.getElementById("mPeriod").value = p;
+      document.getElementById("mMult").value = m;
+      document.getElementById("mAtr").value = atr;
+      document.getElementById("mSlMode").value = slMode;
+      showInvalid = false;
+      document.getElementById("modalBg").classList.add("open");
+      loadModalData(false);
+    }
+
+    function closeModal() {
+      modalReqId++;
+      modalPriority = false;
+      document.getElementById("modalBg").classList.remove("open");
+    }
+
+    function openFutModal(msg = "") {
+      document.getElementById("futTextarea").value = isStarterList ? "" : futSymbols.join("\n");
+      document.getElementById("futMsg").textContent = msg || `Current: ${futSource}`;
+      document.getElementById("futBg").classList.add("open");
+    }
+
+    function downloadCSV(filename, text) {
+      const blob = new Blob([text], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
+
+    function exportModalCSV() {
+      if (!lastModalData || !lastModalData.trades.length) return;
+      const hdr = [
+        "Symbol","Flip_Date","C1_High","C1_Low","Candle_Size_Pts",
+        "Entry_Date","Entry_Price","CTC_Target_0_5x","CTC_Hit","CTC_Date",
+        "Target_1_1","Max_High","Exit_Date","Exit_Price","Exit_Reason","PnL_Pct","Result","Status"
+      ];
+      const lines = [hdr.join(",")].concat(lastModalData.trades.map(t => [
+        t.symbol, t.flipDate, fmtNum(t.c1High), fmtNum(t.c1Low), fmtNum(t.cSize),
+        t.entryDate, fmtNum(t.entryPrice), fmtNum(t.ctcTarget), t.ctcHit ? "YES" : "NO", t.ctcDate,
+        fmtNum(t.target11), fmtNum(t.maxHigh), t.exitDate, fmtNum(t.exitPrice), t.exitReason,
+        Number(t.pnlPct || 0).toFixed(2), t.result, t.status
+      ].map(csvCell).join(",")));
+      downloadCSV(`${activeSym}_FUT_${currentTF}_ST_${lastModalData.p}_${lastModalData.m}.csv`, lines.join("\n"));
+    }
+
+    function exportSummaryCSV() {
+      if (!allRows.length) return;
+      const hdr = [
+        "Symbol","Total_Trades","Open_Trades","Invalid_Flips","Wins","CTC_SL_Exits","Losses",
+        "Win_Rate_Pct","Target_1_1_Hits","CTC_Hits","CTC_Hit_Rate_Pct",
+        "Compounded_Return_Pct","Avg_Trade_Pct","Overall_Max_High"
+      ];
+      const lines = [hdr.join(",")].concat(allRows.map(r => hdr.map(h => csvCell(r[h] ?? "")).join(",")));
+      const { p, m } = getTopParams();
+      downloadCSV(`FUT_${currentTF}_ST_${p}_${m}_summary.csv`, lines.join("\n"));
+    }
+
+    async function switchTF(tf) {
+      scanAbort = true;
+      scanRunId++;
+      scanning = false;
+      document.getElementById("btnScan").disabled = false;
+      document.getElementById("btnStop").style.display = "none";
+      currentTF = tf;
+      document.querySelectorAll(".tf-btn").forEach(b => b.classList.toggle("active", b.dataset.tf === tf));
+      await loadSavedCsvs(tf);
+      if (autoLiveEnabled && futSymbols.length) scanFutLive(true);
+    }
+
+    async function onTopParamsChange() {
+      scanAbort = true;
+      scanRunId++;
+      scanning = false;
+      document.getElementById("btnScan").disabled = false;
+      document.getElementById("btnStop").style.display = "none";
+      getTopParams();
+      await loadSavedCsvs(currentTF);
+      if (autoLiveEnabled && futSymbols.length) scanFutLive(true);
+    }
+
+    document.getElementById("tfButtons").addEventListener("click", e => {
+      if (e.target.matches(".tf-btn")) switchTF(e.target.dataset.tf);
+    });
+    document.getElementById("btnAutoLive").addEventListener("click", () => {
+      autoLiveEnabled = !autoLiveEnabled;
+      try { localStorage.setItem(AUTO_LIVE_KEY, autoLiveEnabled ? "1" : "0"); } catch {}
+      updateAutoLiveBtn();
+      if (autoLiveEnabled) {
+        if (!scanning && futSymbols.length) scanFutLive(true);
+      } else {
+        scanAbort = true;
+        scanRunId++;
+        scanning = false;
+        document.getElementById("btnScan").disabled = false;
+        document.getElementById("btnStop").style.display = "none";
+      }
+    });
+    document.getElementById("btnScan").addEventListener("click", () => scanFutLive(false));
+    document.getElementById("btnStop").addEventListener("click", () => { scanAbort = true; });
+    document.getElementById("btnFutList").addEventListener("click", () => openFutModal());
+    document.getElementById("btnExportAll").addEventListener("click", exportSummaryCSV);
+    document.getElementById("search").addEventListener("input", scheduleRender);
+    document.getElementById("search").addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); applySearchSymbol(); }
+    });
+    document.getElementById("btnSearchApply").addEventListener("click", applySearchSymbol);
+    document.getElementById("btnClearSearch").addEventListener("click", () => {
+      document.getElementById("search").value = "";
+      renderTable();
+    });
+    document.getElementById("sortBy").addEventListener("change", renderTable);
+    document.getElementById("stPeriod").addEventListener("change", onTopParamsChange);
+    document.getElementById("stMult").addEventListener("change", onTopParamsChange);
+    document.getElementById("stAtr").addEventListener("change", onTopParamsChange);
+    document.getElementById("stSlMode").addEventListener("change", onTopParamsChange);
+
+    document.getElementById("tbody").addEventListener("click", e => {
+      const tr = e.target.closest("tr[data-sym]");
+      if (tr) openModal(tr.dataset.sym);
+    });
+    document.getElementById("modalClose").addEventListener("click", closeModal);
+    document.getElementById("modalBg").addEventListener("click", e => { if (e.target.id === "modalBg") closeModal(); });
+    document.getElementById("mApply").addEventListener("click", () => loadModalData(false));
+    document.getElementById("mRetry").addEventListener("click", () => loadModalData(true));
+    document.getElementById("mExport").addEventListener("click", exportModalCSV);
+    document.getElementById("mToggleInv").addEventListener("click", () => {
+      showInvalid = !showInvalid;
+      if (lastModalData) renderModal(lastModalData);
+    });
+    document.getElementById("mOrder").addEventListener("click", () => {
+      newestFirst = !newestFirst;
+      document.getElementById("mOrder").textContent = newestFirst ? "Newest First ↓" : "Oldest First ↑";
+      if (lastModalData) renderModal(lastModalData);
+    });
+
+    document.getElementById("futClose").addEventListener("click", () => document.getElementById("futBg").classList.remove("open"));
+    document.getElementById("futBg").addEventListener("click", e => { if (e.target.id === "futBg") document.getElementById("futBg").classList.remove("open"); });
+    document.getElementById("futSave").addEventListener("click", async () => {
+      const list = parseSymbolList(document.getElementById("futTextarea").value);
+      if (!list.length) { document.getElementById("futMsg").textContent = "Valid symbol nahi mile."; return; }
+      try { localStorage.setItem(FUT_CUSTOM_KEY, list.join("\n")); } catch {}
+      futSymbols = list;
+      futSource = `Custom browser list (${list.length})`;
+      setFutBadge(list.length, false);
+      document.getElementById("futMsg").textContent = `Saved ${list.length} custom symbols.`;
+      await loadSavedCsvs(currentTF);
+      if (autoLiveEnabled) scanFutLive(true);
+    });
+    document.getElementById("futReset").addEventListener("click", async () => {
+      try {
+        localStorage.removeItem(FUT_CUSTOM_KEY);
+        localStorage.removeItem(FUT_LEGACY_KEY);
+      } catch {}
+      await loadFutSymbols();
+      document.getElementById("futTextarea").value = isStarterList ? "" : futSymbols.join("\n");
+      document.getElementById("futMsg").textContent = `Switched to ${futSource}`;
+      await loadSavedCsvs(currentTF);
+      if (autoLiveEnabled && futSymbols.length) scanFutLive(true);
+    });
+    document.getElementById("futFile").addEventListener("change", async e => {
+      const f = e.target.files?.[0];
+      e.target.value = "";
+      if (!f) return;
+      const list = parseSymbolList(await f.text());
+      document.getElementById("futTextarea").value = list.join("\n");
+      document.getElementById("futMsg").textContent = `${list.length} symbols parsed from ${f.name}. Save List dabao.`;
+    });
+
+    document.getElementById("topUpload").addEventListener("change", async e => {
+      const f = e.target.files?.[0];
+      e.target.value = "";
+      if (!f) return;
+      const txt = await f.text();
+      const rows = parseCSV(txt);
+      if (rows.length && Object.keys(rows[0]).some(k => /compounded_return_pct|target_1_1_hits|total_trades/i.test(k))) {
+        allRows = rows;
+        isStarterList = false;
+        futSource = `Uploaded summary (${f.name})`;
+        setFutBadge(rows.length, false);
+        renderTable();
+      } else {
+        const list = parseSymbolList(txt);
+        if (list.length) {
+          try { localStorage.setItem(FUT_CUSTOM_KEY, list.join("\n")); } catch {}
+          futSymbols = list;
+          futSource = `Loaded ${f.name} (${list.length} FUT)`;
+          setFutBadge(list.length, false);
+          await loadSavedCsvs(currentTF);
+          if (autoLiveEnabled) scanFutLive(true);
+        } else {
+          document.getElementById("info").textContent = `${f.name} se valid symbols nahi mile.`;
+        }
+      }
+    });
+
+    window.addEventListener("pagehide", flushCacheWrite);
+
+    (async () => {
+      updateAutoLiveBtn();
+      getTopParams();
+      await loadFutSymbols();
+      await loadSavedCsvs("1d");
+      if (autoLiveEnabled && futSymbols.length) scanFutLive(true);
+    })();
+  </script>
+</body>
+</html>
