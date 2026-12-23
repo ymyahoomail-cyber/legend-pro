@@ -78,6 +78,10 @@
       0%, 55% { transform: translateX(-120%); }
       100% { transform: translateX(130%); }
     }
+    @keyframes glossSweep {
+      0%, 60% { background-position: -180% 0; }
+      100% { background-position: 220% 0; }
+    }
     .st-badge, .fut-badge {
       font-size: 11px;
       font-weight: 700;
@@ -262,61 +266,69 @@
     tbody tr[data-sym] { cursor: pointer; transition: background-color 0.15s ease; }
     tbody tr:hover td { background: rgba(232, 69, 107, 0.14); }
 
-    /* Off-White Glassy Symbol Pill */
+    /* Off-White Glossy Symbol Text (No Circle/Pill) */
     .sym-pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 3px 10px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, rgba(246, 240, 242, 0.18), rgba(246, 240, 242, 0.06));
-      border: 1px solid rgba(246, 240, 242, 0.36);
-      color: var(--sym-text);
+      display: inline;
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: linear-gradient(110deg, #dcd2d6 0%, #ffffff 36%, #f6f0f2 52%, #cfc3c8 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
       font-weight: 700;
-      font-size: 12.5px;
-      letter-spacing: 0.02em;
-      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      font-size: 13px;
+      letter-spacing: 0.025em;
+      filter: drop-shadow(0 1px 6px rgba(255, 255, 255, 0.22));
+      animation: glossSweep 4.4s ease-in-out infinite;
     }
 
-    /* Glassy Number Pills */
+    /* Glossy Number Text (No Circle/Pill) */
     .num-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 12px;
+      display: inline;
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      font-size: 12.5px;
       font-weight: 600;
-      background: rgba(246, 240, 242, 0.09);
-      border: 1px solid rgba(246, 240, 242, 0.2);
-      color: var(--sym-text);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      background: linear-gradient(110deg, #d7ccd0 0%, #ffffff 40%, #f3ecee 55%, #c9bcc1 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 1px 5px rgba(255, 255, 255, 0.16));
+      animation: glossSweep 5s ease-in-out infinite;
     }
     .num-pill.pos {
-      background: rgba(52, 211, 153, 0.17);
-      border-color: rgba(52, 211, 153, 0.42);
-      color: #a7f3d0;
-      box-shadow: 0 2px 10px rgba(52, 211, 153, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      background: linear-gradient(110deg, #10b981 0%, #a7f3d0 42%, #6ee7b7 56%, #059669 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.35));
     }
     .num-pill.neg {
-      background: rgba(251, 113, 133, 0.18);
-      border-color: rgba(251, 113, 133, 0.44);
-      color: #fecdd3;
-      box-shadow: 0 2px 10px rgba(251, 113, 133, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      background: linear-gradient(110deg, #f43f5e 0%, #fecdd3 42%, #fda4af 56%, #e11d48 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 8px rgba(251, 113, 133, 0.35));
     }
     .num-pill.ctc {
-      background: rgba(251, 191, 36, 0.18);
-      border-color: rgba(251, 191, 36, 0.44);
-      color: #fde68a;
-      box-shadow: 0 2px 10px rgba(251, 191, 36, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      background: linear-gradient(110deg, #f59e0b 0%, #fef3c7 42%, #fde68a 56%, #d97706 100%);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.35));
     }
     .num-pill.muted {
-      background: rgba(255, 255, 255, 0.05);
-      border-color: rgba(255, 255, 255, 0.14);
+      background: none;
       color: var(--muted);
+      filter: none;
+      animation: none;
     }
 
     .pos { color: var(--up); font-weight: 600; }
@@ -398,8 +410,8 @@
       h1 { font-size: 16px; }
       table { font-size: 11.5px; }
       th, td { padding: 8px 6px; }
-      .sym-pill { font-size: 11.5px; padding: 2px 8px; }
-      .num-pill { font-size: 11px; padding: 2px 6px; }
+      .sym-pill { font-size: 12px; }
+      .num-pill { font-size: 11.5px; }
       .modal-bg { padding: 6px; }
       .modal-body { padding: 10px; }
     }
