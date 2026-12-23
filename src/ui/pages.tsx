@@ -97,14 +97,78 @@ export function MarketData({ openStock }: { openStock: (d: DatasetMeta) => void 
   </>;
 }
 
+const THEME_PRESETS = [
+  { name: 'Maroon', hex: '#e8456b', bg: '#16070c' },
+  { name: 'Black', hex: '#9ca3af', bg: '#050507' },
+  { name: 'Red', hex: '#ef4444', bg: '#140506' },
+  { name: 'Blue', hex: '#3b82f6', bg: '#050b18' },
+  { name: 'Emerald', hex: '#10b981', bg: '#04140e' },
+  { name: 'Purple', hex: '#a855f7', bg: '#0e0619' },
+];
+
+function applyCustomTheme(hex: string, bg?: string) {
+  const root = document.documentElement;
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16) || 232;
+  const g = parseInt(h.slice(2, 4), 16) || 69;
+  const b = parseInt(h.slice(4, 6), 16) || 107;
+  const baseBg = bg || `rgb(${Math.round(r * 0.09)}, ${Math.round(g * 0.05)}, ${Math.round(b * 0.08)})`;
+  root.style.setProperty('--acc', hex);
+  root.style.setProperty('--bg', baseBg);
+  root.style.setProperty('--card', `rgba(${Math.round(r * 0.22)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.56)`);
+  root.style.setProperty('--soft', `rgba(${Math.round(r * 0.3)}, ${Math.round(g * 0.18)}, ${Math.round(b * 0.22)}, 0.48)`);
+  root.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.22)`);
+  document.body.style.backgroundColor = baseBg;
+  try {
+    localStorage.setItem('legend_pro_accent', hex);
+    localStorage.setItem('legend_pro_bg', baseBg);
+  } catch { /* optional */ }
+}
+
 export function Settings() {
   const { settings, setSettings, refreshData } = useApp();
   const [msg, setMsg] = useState('');
+  const [accent, setAccent] = useState(() => {
+    try { return localStorage.getItem('legend_pro_accent') || '#e8456b'; } catch { return '#e8456b'; }
+  });
+  useEffect(() => {
+    try {
+      const savedHex = localStorage.getItem('legend_pro_accent');
+      const savedBg = localStorage.getItem('legend_pro_bg') || undefined;
+      if (savedHex) applyCustomTheme(savedHex, savedBg);
+    } catch { /* optional */ }
+  }, []);
   const set = (p: Partial<AppSettings>) => setSettings({ ...settings, ...p });
   return <>
     <section><h2>Appearance</h2>
       <label className="mini">Theme<select id="theme" value={settings.theme} onChange={e => set({ theme: e.target.value as AppSettings['theme'] })}><option value="dark">Dark</option><option value="light">Light</option><option value="system">Same as phone</option></select></label>
-      <label className="check"><input type="checkbox" checked={settings.animations} onChange={e => set({ animations: e.target.checked })} /> Animations (also off when the phone asks for reduced motion)</label>
+      <div style={{ marginTop: 10 }}>
+        <label className="mini">Custom Color (koi bhi color choose karo)
+          <div className="row" style={{ alignItems: 'center', marginTop: 4 }}>
+            <input
+              type="color"
+              value={accent}
+              onChange={e => { const v = e.target.value; setAccent(v); applyCustomTheme(v); }}
+              style={{ width: 48, height: 36, padding: 2, borderRadius: 8, cursor: 'pointer' }}
+            />
+            <span className="muted" style={{ fontSize: 12.5 }}>{accent.toUpperCase()}</span>
+            <button type="button" onClick={() => { setAccent('#e8456b'); applyCustomTheme('#e8456b', '#16070c'); }}>Reset Maroon</button>
+          </div>
+        </label>
+        <div className="chips" style={{ marginTop: 8 }}>
+          {THEME_PRESETS.map(p => (
+            <button
+              key={p.name}
+              type="button"
+              className={accent.toLowerCase() === p.hex.toLowerCase() ? 'on' : ''}
+              onClick={() => { setAccent(p.hex); applyCustomTheme(p.hex, p.bg); }}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={settings.animations} onChange={e => set({ animations: e.target.checked })} /> Animations (also off when the phone asks for reduced motion)</label>
     </section>
     <section><h2>Defaults for new chats</h2><div className="row">
       <label className="mini">Result after (candles)<input type="number" min={1} max={250} value={settings.horizon} onChange={e => set({ horizon: Math.max(1, Math.min(250, Math.round(+e.target.value) || 1)) })} /></label>
