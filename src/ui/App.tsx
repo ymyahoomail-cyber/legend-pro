@@ -151,9 +151,9 @@ export default function App() {
       <Ctx.Provider value={{ metas, refreshData, settings, setSettings, theme, status, refreshStatus, go }}>
         <div className={'shell' + (menu ? ' menu-open' : '')}>
           <div className="scrim" onClick={() => setMenu(false)} />
-          <aside aria-label="Menu">
+          <aside className="lp-sidebar" data-open={menu} aria-label="Menu">
             <div className="brand">Legend <span>Pro</span></div>
-            {NAV.map(([k, icon, label]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}><i aria-hidden="true">{icon}</i>{label}</button>)}
+            {NAV.map(([k, icon, label]) => <button key={k} data-nav={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}><i aria-hidden="true">{icon}</i>{label}</button>)}
             {!!chats.length && <div className="recent"><small>Recent</small>{chats.slice(0, 8).map(c => <button key={c.id} className={c.id === chat.id && view === 'chat' ? 'on' : ''} onClick={() => open(c.id)}>{c.title}</button>)}</div>}
           </aside>
           <div className="main">
