@@ -170,7 +170,7 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
   const btnSm: React.CSSProperties = { minHeight: 30, padding: '3px 8px', fontSize: 12, borderRadius: 8 };
 
   return (
-    <main className="page" key="signal" style={{ paddingTop: 58, paddingBottom: 140 }}>
+    <main className="page" key="signal" style={{ paddingTop: 58, paddingBottom: 'calc(140px + env(safe-area-inset-bottom))' }}>
       <section style={secStyle}>
         <div className="stockhead" style={{ marginBottom: 6 }}>
           <h2 style={{ fontSize: 14, margin: 0 }}>🚦 Signal Builder</h2>
@@ -423,15 +423,8 @@ export default function App() {
   const setSettings = (s: AppSettings) => { setSettingsState(s); db.putSettings(s).catch(() => {}); };
 
   const renderFrame = (key: string, title: string, url: string) => (
-    <main className="page" key={key} style={{ padding: 0, display: 'flex', flexDirection: 'column', flex: 1 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', gap: 8 }}>
-        <strong>{title}</strong>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <a href={url} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 10px', borderRadius: 8, background: '#26272b', color: '#fff', textDecoration: 'none', fontSize: 13 }}>Full Screen ↗</a>
-          <button onClick={() => go('chat')}>← Chat</button>
-        </div>
-      </div>
-      <iframe src={url} title={title} style={{ width: '100%', flex: 1, minHeight: '78vh', border: 'none', background: '#16070c' }} />
+    <main className="page" key={key} style={{ padding: '58px 0 env(safe-area-inset-bottom) 0', display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
+      <iframe src={url} title={title} style={{ width: '100%', flex: 1, minHeight: 0, border: 'none', background: '#16070c' }} />
     </main>
   );
 
