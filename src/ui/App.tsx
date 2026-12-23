@@ -29,6 +29,42 @@ const INVEST_FUTURE_URL = './invest-future/';
 
 const newChat = (s: AppSettings, from?: Query): ChatT => ({ id: uid(), title: 'New chat', updatedAt: Date.now(), hasRun: false, messages: [], context: from ?? { ...defaultQuery(), settings: { horizon: s.horizon, sidewaysPct: s.sidewaysPct, overlap: s.overlap } } });
 
+function applySavedThemeToDoc() {
+  try {
+    const hex = localStorage.getItem('legend_pro_accent');
+    const bg = localStorage.getItem('legend_pro_bg');
+    if (!hex) return;
+    const h = hex.replace('#', '');
+    const r = parseInt(h.slice(0, 2), 16) || 232;
+    const g = parseInt(h.slice(2, 4), 16) || 69;
+    const b = parseInt(h.slice(4, 6), 16) || 107;
+    const isPureBlack = bg === '#050507';
+    const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+    const glow = isPureBlack
+      ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+      : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), radial-gradient(circle at 50% 92%, rgba(${r}, ${g}, ${b}, 0.20), transparent 48%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+    const root = document.documentElement;
+    root.style.setProperty('--acc', hex);
+    root.style.setProperty('--acc-2', hex);
+    root.style.setProperty('--bg', baseBg);
+    root.style.setProperty('--bg-glow', glow);
+    root.style.setProperty('--card', isPureBlack ? 'rgba(18, 18, 22, 0.86)' : `rgba(${Math.round(r * 0.2)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.62)`);
+    root.style.setProperty('--card-solid', baseBg);
+    root.style.setProperty('--soft', isPureBlack ? 'rgba(28, 28, 34, 0.82)' : `rgba(${Math.round(r * 0.28)}, ${Math.round(g * 0.16)}, ${Math.round(b * 0.22)}, 0.56)`);
+    root.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.22)`);
+    root.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.36)`);
+    root.style.backgroundColor = baseBg;
+    root.style.backgroundImage = glow;
+    document.body.style.backgroundColor = baseBg;
+    document.body.style.backgroundImage = glow;
+    const rootEl = document.getElementById('root');
+    if (rootEl) {
+      rootEl.style.backgroundColor = baseBg;
+      rootEl.style.backgroundImage = glow;
+    }
+  } catch { /* optional */ }
+}
+
 const INDICATORS = [
   'Supertrend',
   'Future Supertrend',
@@ -359,6 +395,7 @@ export default function App() {
   const refreshStatus = useCallback(async () => { const s = await getStatus(); setStatus(s); return s; }, []);
 
   useEffect(() => {
+    applySavedThemeToDoc();
     if (hash) history.replaceState(null, '', location.pathname);
     (async () => {
       try {
@@ -389,6 +426,7 @@ export default function App() {
       document.documentElement.classList.toggle('still', !settings.animations);
       document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#ffffff' : '#0d1117');
       try { localStorage.setItem('legend_pro_theme', settings.theme); } catch { /* optional */ }
+      if (t === 'dark') applySavedThemeToDoc();
     };
     apply(); media.addEventListener('change', apply); return () => media.removeEventListener('change', apply);
   }, [settings.theme, settings.animations]);
@@ -422,9 +460,39 @@ export default function App() {
   const remove = (id: string) => { if (pending.current?.id === id) { clearTimeout(timer.current); pending.current = null; } db.deleteChat(id); setChats(chats.filter(x => x.id !== id)); if (chat.id === id) setChat(newChat(settings)); };
   const setSettings = (s: AppSettings) => { setSettingsState(s); db.putSettings(s).catch(() => {}); };
 
+  const syncIframeTheme = (e: React.SyntheticEvent<HTMLIFrameElement>) => {
+    try {
+      const hex = localStorage.getItem('legend_pro_accent');
+      const bg = localStorage.getItem('legend_pro_bg');
+      const doc = e.currentTarget.contentDocument;
+      if (!hex || !doc) return;
+      const h = hex.replace('#', '');
+      const r = parseInt(h.slice(0, 2), 16) || 232;
+      const g = parseInt(h.slice(2, 4), 16) || 69;
+      const b = parseInt(h.slice(4, 6), 16) || 107;
+      const isPureBlack = bg === '#050507';
+      const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+      const glow = isPureBlack
+        ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+        : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+      const rt = doc.documentElement;
+      rt.style.setProperty('--acc', hex);
+      rt.style.setProperty('--acc-2', hex);
+      rt.style.setProperty('--bg', baseBg);
+      rt.style.setProperty('--bg-glow', glow);
+      rt.style.setProperty('--card', isPureBlack ? 'rgba(18, 18, 22, 0.92)' : `rgba(${Math.round(r * 0.2)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.88)`);
+      rt.style.setProperty('--card-solid', baseBg);
+      rt.style.setProperty('--soft', isPureBlack ? 'rgba(28, 28, 34, 0.88)' : `rgba(${Math.round(r * 0.28)}, ${Math.round(g * 0.16)}, ${Math.round(b * 0.22)}, 0.82)`);
+      rt.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.24)`);
+      rt.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.38)`);
+      doc.body.style.backgroundColor = baseBg;
+      doc.body.style.backgroundImage = glow;
+    } catch { /* same-origin only */ }
+  };
+
   const renderFrame = (key: string, title: string, url: string) => (
     <main className="page" key={key} style={{ padding: '58px 0 env(safe-area-inset-bottom) 0', display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
-      <iframe src={url} title={title} style={{ width: '100%', flex: 1, minHeight: 0, border: 'none', background: '#16070c' }} />
+      <iframe src={url} title={title} onLoad={syncIframeTheme} style={{ width: '100%', flex: 1, minHeight: 0, border: 'none', background: 'var(--bg)' }} />
     </main>
   );
 
