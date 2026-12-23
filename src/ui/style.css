@@ -183,3 +183,17 @@ tr.sel{background:rgba(232,69,107,.16)}tbody tr{cursor:pointer;transition:backgr
 :root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="futures"]:hover{
   background:linear-gradient(135deg,rgba(68,8,26,.90),rgba(32,4,14,.96)) !important;
 }
+
+/* Auto Landscape / Portrait (Horizontal & Vertical) Responsive Layout */
+@media (orientation: landscape) {
+  .shell { height: 100dvh; }
+  .gem-header { padding: 6px 12px; }
+  .brand-btn { min-height: 34px; padding: 4px 12px; font-size: 15px; }
+  .icon { width: 34px; height: 34px; min-width: 34px; }
+  .messages { padding: 52px 16px 120px; }
+  .messages > *, .page > * { max-width: 100%; }
+  .composer { max-width: 100%; padding: 12px 16px calc(8px + env(safe-area-inset-bottom)); }
+  .page { padding: 52px 14px 20px; }
+  .grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  .canvaswrap { height: 60dvh; }
+}
