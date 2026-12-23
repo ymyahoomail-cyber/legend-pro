@@ -387,7 +387,7 @@ section h4 {
   color: var(--text);
 }
 
-/* ---------- Data grid ---------- */
+/* ---------- Data grid (no double border) ---------- */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
@@ -395,9 +395,7 @@ section h4 {
   font-size: 12px;
 }
 
-.grid > div,
-.grid dt,
-.grid dd {
+.grid > div {
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
@@ -407,14 +405,23 @@ section h4 {
 }
 
 .grid dt {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
   color: var(--muted);
   font-size: 11px;
   letter-spacing: 0.3px;
 }
 
 .grid dd {
+  margin: 2px 0 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
   font-weight: 600;
   font-size: 13px;
+  color: var(--text);
 }
 
 /* ---------- Supertrend row ---------- */
@@ -499,6 +506,7 @@ button:active,
 /* ---------- Chips ---------- */
 .chips {
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
   gap: 6px;
   margin: 6px 0;
@@ -560,16 +568,16 @@ input[type="color"] {
   padding: 10px 10px 110px;
 }
 
-.composer,
-.inputbar {
+.composer {
   position: sticky;
   bottom: 0;
   z-index: 25;
   width: 100%;
   margin-top: auto;
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   padding: 8px 10px;
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--bg) 86%, transparent);
@@ -580,11 +588,38 @@ input[type="color"] {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.composer:focus-within,
+.composer .chips {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  margin: 0;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.composer .chips > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.inputbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  border: 1px solid var(--line);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
 .inputbar:focus-within {
   border-color: var(--acc);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent),
-              0 -6px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 22%, transparent);
 }
 
 .composer input,
@@ -598,6 +633,11 @@ input[type="color"] {
 
 .composer input:focus,
 .inputbar input:focus { box-shadow: none; }
+
+.composer input[type="file"],
+.inputbar input[type="file"] {
+  display: none !important;
+}
 
 .send {
   width: 34px;
@@ -928,13 +968,11 @@ iframe {
     grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
     gap: 6px;
   }
-  .grid > div,
-  .grid dt,
-  .grid dd { padding: 6px 8px; }
+  .grid > div { padding: 6px 8px; }
   .grid dd { font-size: 12px; }
 
-  .composer,
-  .inputbar { padding: 6px 8px; gap: 6px; }
+  .composer { padding: 6px 8px; gap: 4px; }
+  .inputbar { padding: 4px 6px; gap: 6px; }
   .composer input,
   .inputbar input { padding: 4px 4px; }
 
