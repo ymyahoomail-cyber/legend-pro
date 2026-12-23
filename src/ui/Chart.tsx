@@ -100,11 +100,12 @@ export function Chart({ candles, show, theme, symbol }: {
   const [stOn, setStOn] = useState(true);
   const [stPeriod, setStPeriod] = useState(6);
   const [stMult, setStMult] = useState(1.5);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const showSt = show.st ?? stOn;
   const tvTheme = theme === 'light' ? 'light' : 'dark';
-  const clean = symbol ? symbol.replace(/\.NS$/i, '').replace(/^NSE:/i, '').toUpperCase() : 'RELIANCE';
-  const tvSymbol = clean.includes(':') ? clean : `BSE:${clean}`;
+  const clean = symbol ? symbol.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '').trim().toUpperCase() : 'RELIANCE';
+  const tvSymbol = clean.includes(':') ? clean : `NSE:${clean}`;
 
   const stResult = useMemo(
     () => (showSt ? calcSupertrend(candles, stPeriod, stMult) : null),
@@ -121,30 +122,29 @@ export function Chart({ candles, show, theme, symbol }: {
     withdateranges: '1',
     hide_side_toolbar: '0',
     allow_symbol_change: '1',
-    saveimage: '1',
-    hidesidetoolbar: '0',
+    saveimage: '0',
   });
-  if (showSt) params.set('studies', 'STD;Supertrend');
 
-  const src = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
+  const src = `https://s.tradingview.com/widgetembed/?${params.toString()}`;
 
   return (
     <div className={full ? 'chartbox full' : 'chartbox'}>
       <iframe
-        key={src}
+        key={`${tvSymbol}-${tvTheme}-${reloadKey}`}
         src={src}
         title={`TradingView ${tvSymbol}`}
-        style={{ width: '100%', height: full ? '86vh' : 460, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
+        loading="lazy"
+        style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
         allowFullScreen
       />
       <div className="chartbtns" style={{ flexWrap: 'wrap', gap: 6 }}>
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, padding: '2px 8px', border: '1px solid var(--line)', borderRadius: 6, cursor: 'pointer' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, padding: '2px 7px', border: '1px solid var(--line)', borderRadius: 6, cursor: 'pointer' }}>
           <input type="checkbox" checked={showSt} onChange={() => setStOn(!stOn)} />
           ST ({stPeriod},{stMult})
         </label>
         {showSt && (
           <>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, padding: '2px 6px', border: '1px solid var(--line)', borderRadius: 6 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, padding: '2px 6px', border: '1px solid var(--line)', borderRadius: 6 }}>
               P:
               <input
                 type="number"
@@ -153,10 +153,10 @@ export function Chart({ candles, show, theme, symbol }: {
                 step={1}
                 value={stPeriod}
                 onChange={e => setStPeriod(Math.max(1, Math.min(100, Number(e.target.value) || 6)))}
-                style={{ width: 42, background: 'transparent', color: 'inherit', border: 'none', fontSize: 12, textAlign: 'center' }}
+                style={{ width: 38, background: 'transparent', color: 'inherit', border: 'none', fontSize: 11.5, textAlign: 'center', minHeight: 24, padding: 0 }}
               />
             </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, padding: '2px 6px', border: '1px solid var(--line)', borderRadius: 6 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, padding: '2px 6px', border: '1px solid var(--line)', borderRadius: 6 }}>
               M:
               <input
                 type="number"
@@ -165,17 +165,18 @@ export function Chart({ candles, show, theme, symbol }: {
                 step={0.1}
                 value={stMult}
                 onChange={e => setStMult(Math.max(0.1, Math.min(20, Number(e.target.value) || 1.5)))}
-                style={{ width: 46, background: 'transparent', color: 'inherit', border: 'none', fontSize: 12, textAlign: 'center' }}
+                style={{ width: 42, background: 'transparent', color: 'inherit', border: 'none', fontSize: 11.5, textAlign: 'center', minHeight: 24, padding: 0 }}
               />
             </label>
           </>
         )}
+        <button onClick={() => setReloadKey(k => k + 1)}>↻ Reload</button>
         <button onClick={() => { setFull(!full); full ? document.exitFullscreen?.().catch(() => {}) : document.documentElement.requestFullscreen?.().catch(() => {}); }}>
           {full ? '✕ Exit' : '⛶ Full'}
         </button>
       </div>
       {showSt && stResult && (
-        <div className="note" style={{ marginTop: 6, fontSize: 12, lineHeight: 1.5 }}>
+        <div className="note" style={{ marginTop: 6, fontSize: 11.5, lineHeight: 1.45 }}>
           <b>ST ({stPeriod}, {stMult}):</b>{' '}
           <span style={{ color: stResult.trend === 'BULLISH' ? '#22c55e' : '#ef4444', fontWeight: 700 }}>
             {stResult.trend === 'BULLISH' ? '🟢 BULLISH' : '🔴 BEARISH'}
