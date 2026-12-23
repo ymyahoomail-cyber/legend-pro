@@ -105,7 +105,7 @@ export function Chart({ candles, show, theme, symbol }: {
   const showSt = show.st ?? stOn;
   const tvTheme = theme === 'light' ? 'light' : 'dark';
   const clean = symbol ? symbol.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '').trim().toUpperCase() : 'RELIANCE';
-  const tvSymbol = clean.includes(':') ? clean : `NSE:${clean}`;
+  const tvSymbol = clean.includes(':') ? clean : `BSE:${clean}`;
 
   const stResult = useMemo(
     () => (showSt ? calcSupertrend(candles, stPeriod, stMult) : null),
@@ -125,7 +125,7 @@ export function Chart({ candles, show, theme, symbol }: {
     saveimage: '0',
   });
 
-  const src = `https://s.tradingview.com/widgetembed/?${params.toString()}`;
+  const src = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
 
   return (
     <div className={full ? 'chartbox full' : 'chartbox'}>
@@ -133,7 +133,6 @@ export function Chart({ candles, show, theme, symbol }: {
         key={`${tvSymbol}-${tvTheme}-${reloadKey}`}
         src={src}
         title={`TradingView ${tvSymbol}`}
-        loading="lazy"
         style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
         allowFullScreen
       />
