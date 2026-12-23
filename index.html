@@ -13,10 +13,31 @@ button.on,.primary{background:linear-gradient(135deg,var(--acc),var(--acc-2));bo
 textarea{width:100%}input[type=number]{width:96px}input.sym{width:140px}
 :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .shell{display:flex;height:100%;height:100dvh;overflow:hidden}
-aside,.shell aside,[class*="drawer"]{position:fixed;inset:0 auto 0 0;width:min(82vw,290px);background:radial-gradient(circle at 22% 8%,rgba(255,120,154,.38),transparent 46%),radial-gradient(circle at 80% 92%,rgba(196,42,88,.34),transparent 54%),linear-gradient(170deg,rgba(148,30,62,.70) 0%,rgba(68,16,32,.80) 52%,rgba(28,7,14,.90) 100%)!important;backdrop-filter:blur(30px) saturate(175%)!important;-webkit-backdrop-filter:blur(30px) saturate(175%)!important;border-right:1px solid rgba(255,212,226,.34)!important;padding:14px 12px!important;display:flex;flex-direction:column;gap:8px!important;overflow-y:auto;z-index:40;transform:translateX(-101%);transition:transform .24s cubic-bezier(.22,1,.36,1);visibility:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset -1px 0 0 rgba(255,255,255,.12),12px 0 42px rgba(0,0,0,.58)}
-:root[data-theme=light] aside,:root[data-theme=light] .shell aside{background:linear-gradient(168deg,rgba(255,255,255,.90),rgba(244,246,251,.84))!important;border-right-color:rgba(15,23,42,.14)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.92),8px 0 32px rgba(15,23,42,.10)}
+
+/* Maroonish Apple-style frosted glass sidebar (full top-to-bottom) */
+aside,.shell aside,[class*="drawer"]{
+  position:fixed;inset:0 auto 0 0;width:min(82vw,290px);
+  background:
+    linear-gradient(180deg,rgba(255,215,228,.16) 0%,rgba(255,255,255,.03) 26%,rgba(130,24,52,.42) 68%,rgba(68,12,28,.62) 100%),
+    radial-gradient(circle at 20% 6%,rgba(244,92,132,.42),transparent 52%),
+    rgba(74,16,33,.54)!important;
+  backdrop-filter:blur(34px) saturate(185%) contrast(1.06)!important;
+  -webkit-backdrop-filter:blur(34px) saturate(185%) contrast(1.06)!important;
+  border-right:1px solid rgba(255,215,228,.34)!important;
+  padding:14px 12px!important;
+  display:flex;flex-direction:column;gap:8px!important;
+  overflow-y:auto;z-index:40;
+  transform:translateX(-101%);
+  transition:transform .24s cubic-bezier(.22,1,.36,1);
+  visibility:hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.34),
+    inset 1px 0 0 rgba(255,255,255,.12),
+    14px 0 44px rgba(0,0,0,.55)!important;
+}
+:root[data-theme=light] aside,:root[data-theme=light] .shell aside{background:linear-gradient(168deg,rgba(255,255,255,.90),rgba(244,246,251,.84))!important;border-right-color:rgba(15,23,42,.14)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.92),8px 0 32px rgba(15,23,42,.10)!important}
 .menu-open aside{transform:none;visibility:visible}
-.scrim{position:fixed;inset:0;background:rgba(12,3,6,.62);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:39;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim{position:fixed;inset:0;background:rgba(18,4,10,.36);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:39;opacity:0;pointer-events:none;transition:opacity .2s}
 .menu-open .scrim{opacity:1;pointer-events:auto}
 
 /* Side menu: Pill-shaped glassy buttons */
@@ -28,11 +49,11 @@ aside button{
   min-height:44px!important;
   padding:10px 16px!important;
   border-radius:999px!important;
-  background:linear-gradient(135deg,rgba(255,255,255,.15),rgba(232,69,107,.16))!important;
-  border:1px solid rgba(255,202,220,.30)!important;
+  background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(232,69,107,.16))!important;
+  border:1px solid rgba(255,204,222,.30)!important;
   backdrop-filter:blur(16px)!important;
   -webkit-backdrop-filter:blur(16px)!important;
-  box-shadow:0 4px 14px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.22)!important;
+  box-shadow:0 4px 14px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.24)!important;
   transition:transform .14s ease,background .2s ease,border-color .2s ease,box-shadow .2s ease!important;
 }
 :root[data-theme=light] aside button{
@@ -54,8 +75,25 @@ aside button.on{
   box-shadow:0 6px 20px rgba(232,69,107,.36),inset 0 1px 0 rgba(255,255,255,.3)!important;
 }
 .brand{font-weight:700;padding:4px 12px 10px;letter-spacing:.2px}.brand span,header h1 span{color:var(--acc)}
-aside .brand,aside .brand-btn,aside [class*="brand"]{position:relative!important;overflow:hidden!important;display:inline-flex!important;align-items:center!important;width:fit-content!important;background:linear-gradient(135deg,rgba(232,69,107,.42),rgba(66,20,36,.78))!important;border:1px solid rgba(255,204,220,.50)!important;border-radius:999px!important;padding:7px 16px!important;min-height:40px!important;box-shadow:0 6px 22px rgba(232,69,107,.35),inset 0 1px 0 rgba(255,255,255,.34)!important;backdrop-filter:blur(16px)!important;-webkit-backdrop-filter:blur(16px)!important;animation:brandGlow 3s ease-in-out infinite!important}
-aside .brand::after,aside .brand-btn::after{content:""!important;position:absolute!important;inset:0!important;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.26) 50%,transparent 75%)!important;transform:translateX(-120%)!important;animation:brandShine 3.8s ease-in-out infinite!important;pointer-events:none!important}
+
+/* Sidebar Legend Pro matched to outer glossy pill */
+aside .brand,aside .brand-btn,aside [class*="brand"]{
+  position:relative!important;overflow:hidden!important;
+  display:inline-flex!important;align-items:center!important;width:fit-content!important;
+  background:linear-gradient(135deg,rgba(232,69,107,.36),rgba(56,19,31,.72))!important;
+  border:1px solid rgba(255,190,210,.45)!important;
+  border-radius:999px!important;padding:6px 14px!important;min-height:40px!important;
+  color:var(--text)!important;text-shadow:0 2px 10px rgba(0,0,0,.45)!important;
+  box-shadow:0 6px 22px rgba(232,69,107,.32),inset 0 1px 0 rgba(255,255,255,.3)!important;
+  backdrop-filter:blur(16px)!important;-webkit-backdrop-filter:blur(16px)!important;
+  animation:brandGlow 3s ease-in-out infinite!important;
+}
+aside .brand::after,aside .brand-btn::after{
+  content:""!important;position:absolute!important;inset:0!important;
+  background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.26) 50%,transparent 75%)!important;
+  transform:translateX(-120%)!important;animation:brandShine 3.8s ease-in-out infinite!important;
+  pointer-events:none!important;
+}
 .recent{display:flex;flex-direction:column;gap:6px;margin-top:8px;border-top:1px solid var(--line);padding-top:10px}
 .recent small{color:var(--muted);padding:0 12px}
 .recent button{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
