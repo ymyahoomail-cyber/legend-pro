@@ -18,6 +18,7 @@
       --line: rgba(255, 190, 210, 0.14);
       --line-strong: rgba(255, 190, 210, 0.26);
       --text: #f7eef1;
+      --sym: #f6f0f2;
       --muted: #c49ca9;
       --acc: #e8456b;
       --acc-2: #ff6b8d;
@@ -38,24 +39,53 @@
       -webkit-font-smoothing: antialiased;
     }
     h1 {
-      font-size: 19px;
+      font-size: 16.5px;
       font-weight: 700;
       margin-bottom: 12px;
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      color: var(--text);
+      position: relative;
+      overflow: hidden;
+      padding: 7px 16px;
+      min-height: 42px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(232, 69, 107, 0.36), rgba(56, 19, 31, 0.72));
+      border: 1px solid rgba(255, 190, 210, 0.45);
+      color: var(--sym);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 6px 22px rgba(232, 69, 107, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      animation: brandGlow 3s ease-in-out infinite;
       letter-spacing: -0.01em;
+    }
+    h1::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.26) 50%, transparent 75%);
+      transform: translateX(-120%);
+      animation: brandShine 3.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes brandGlow {
+      0%, 100% { box-shadow: 0 6px 20px rgba(232, 69, 107, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.26); }
+      50% { box-shadow: 0 8px 28px rgba(232, 69, 107, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.38); }
+    }
+    @keyframes brandShine {
+      0%, 55% { transform: translateX(-120%); }
+      100% { transform: translateX(130%); }
     }
     .st-badge {
       font-size: 11px;
       font-weight: 700;
       padding: 3px 10px;
       border-radius: 999px;
-      background: linear-gradient(135deg, rgba(232, 69, 107, 0.28), rgba(232, 69, 107, 0.12));
-      color: #ffb3c6;
-      border: 1px solid rgba(232, 69, 107, 0.45);
+      background: linear-gradient(135deg, rgba(246, 240, 242, 0.16), rgba(232, 69, 107, 0.18));
+      color: var(--sym);
+      border: 1px solid rgba(246, 240, 242, 0.35);
       box-shadow: 0 0 12px rgba(232, 69, 107, 0.2);
     }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
@@ -120,7 +150,7 @@
     input { flex: 1; min-width: 150px; }
     select option { background: #2b0e18; color: var(--text); }
     .info { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    .tap-hint { font-size: 12px; color: #ff9fb5; margin-bottom: 10px; }
+    .tap-hint { font-size: 12px; color: var(--sym); margin-bottom: 10px; opacity: 0.9; }
     .table-wrap {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
@@ -132,12 +162,12 @@
       box-shadow: 0 10px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
     table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-    th, td { padding: 10px 11px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
     th:first-child, td:first-child { text-align: left; font-weight: 600; position: sticky; left: 0; z-index: 1; }
-    td:first-child { background: rgba(42, 14, 24, 0.92); backdrop-filter: blur(8px); }
+    td:first-child { background: rgba(42, 14, 24, 0.94); backdrop-filter: blur(8px); }
     th {
       background: rgba(58, 19, 32, 0.88);
-      color: #ffb3c6;
+      color: var(--sym);
       font-weight: 600;
       cursor: pointer;
       user-select: none;
@@ -145,23 +175,68 @@
     }
     th:first-child { background: rgba(58, 19, 32, 0.96); z-index: 2; }
     tbody tr[data-sym] { cursor: pointer; transition: background-color 0.15s ease; }
-    tbody tr[data-sym] td:first-child { color: #ff9fb5; }
     tbody tr:hover td { background: rgba(232, 69, 107, 0.14); }
+
+    /* Fixed Single-Color Glossy Symbols & Numbers (No Moving Sweep, No Circle/Pill) */
+    .sym-pill {
+      display: inline;
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: none;
+      color: #f6f0f2;
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.025em;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 10px rgba(246, 240, 242, 0.28);
+      animation: none;
+    }
+    .num-pill {
+      display: inline;
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #f6f0f2;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 8px rgba(246, 240, 242, 0.2);
+      animation: none;
+    }
+    .num-pill.pos {
+      color: #6ee7b7;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px rgba(52, 211, 153, 0.38);
+    }
+    .num-pill.neg {
+      color: #fda4af;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 10px rgba(251, 113, 133, 0.38);
+    }
+    .num-pill.ctc {
+      color: #fde68a;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px rgba(251, 191, 36, 0.38);
+    }
+    .num-pill.muted {
+      color: var(--muted);
+      text-shadow: none;
+    }
+
     .pos { color: var(--up); font-weight: 600; }
     .neg { color: var(--down); font-weight: 600; }
     .ctc { color: var(--warn); font-weight: 600; }
     .muted { color: var(--muted); }
     .open-tag {
-      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px;
-      background: rgba(52, 211, 153, 0.16); color: var(--up); border: 1px solid rgba(52, 211, 153, 0.42); font-weight: 700;
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px;
+      background: rgba(52, 211, 153, 0.18); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.44); font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
     .ctc-tag {
-      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px;
-      background: rgba(251, 191, 36, 0.16); color: var(--warn); border: 1px solid rgba(251, 191, 36, 0.42); font-weight: 700;
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px;
+      background: rgba(251, 191, 36, 0.18); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.44); font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
     .no-tag {
-      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px;
-      background: rgba(255, 255, 255, 0.06); color: var(--muted); border: 1px solid var(--line); font-weight: 700;
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px;
+      background: rgba(246, 240, 242, 0.08); color: var(--muted); border: 1px solid var(--line); font-weight: 700;
     }
     .msg { padding: 24px; text-align: center; color: var(--muted); }
 
@@ -191,7 +266,7 @@
       background: rgba(66, 22, 36, 0.65);
       border-bottom: 1px solid var(--line);
     }
-    .modal-head h2 { font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); }
+    .modal-head h2 { font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--sym); }
     .close-btn {
       width: 34px; height: 34px;
       border: 1px solid var(--line);
@@ -204,18 +279,20 @@
     .close-btn:hover { background: rgba(232, 69, 107, 0.28); border-color: rgba(232, 69, 107, 0.5); }
     .modal-body { padding: 14px 16px; }
     .sum-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
       gap: 7px; margin-bottom: 12px;
     }
     .sum-box {
-      background: rgba(78, 28, 44, 0.42);
-      border: 1px solid var(--line);
+      background: linear-gradient(145deg, rgba(246, 240, 242, 0.1), rgba(78, 28, 44, 0.45));
+      border: 1px solid rgba(246, 240, 242, 0.22);
       border-radius: 12px;
       padding: 8px 10px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
     }
     .sum-box small { display: block; font-size: 10.5px; color: var(--muted); }
-    .sum-box b { font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--text); }
+    .sum-box b { font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--sym); }
     .m-btn {
       padding: 6px 12px;
       border: 1px solid var(--line);
@@ -253,6 +330,8 @@
       h1 { font-size: 16px; }
       table { font-size: 11.5px; }
       th, td { padding: 8px 6px; }
+      .sym-pill { font-size: 12px; }
+      .num-pill { font-size: 11.5px; }
       .controls { gap: 6px; }
       .tf-btn { padding: 6px 10px; font-size: 12px; }
       input, select { font-size: 13px; padding: 7px 9px; }
@@ -371,7 +450,7 @@
     let activeRow = null;
     let newestFirst = true;
     let lastEvents = [];
-    let lastMode = ""; // "ohlc" | "trades"
+    let lastMode = "";
     let lastOhlcMeta = null;
     let lastTradesMeta = null;
     let uploadedCandles = null;
@@ -583,17 +662,17 @@
         const maxH = hasVal(r.Overall_Max_High) ? `₹${fmtNum(r.Overall_Max_High)}` : "—";
         return `
           <tr data-sym="${esc(sym)}" title="${esc(sym)} ki Green Supertrend dates aur CTC list dekho">
-            <td>${esc(sym)}</td>
-            <td>${esc(r.Total_Trades || 0)}</td>
-            <td>${esc(r.Wins || 0)}</td>
-            <td>${esc(r.Losses || 0)}</td>
-            <td>${esc(r.Win_Rate_Pct || 0)}%</td>
-            <td class="${ret >= 0 ? "pos" : "neg"}">${ret}%</td>
-            <td class="${avg >= 0 ? "pos" : "neg"}">${avg}%</td>
-            <td class="${hasVal(r.CTC_Hits) && Number(r.CTC_Hits) > 0 ? "ctc" : "muted"}">${esc(ctcHits)}</td>
-            <td class="${hasVal(r.CTC_Hit_Rate_Pct) ? "ctc" : "muted"}">${esc(ctcRate)}</td>
-            <td class="muted">${esc(ctcSl)}</td>
-            <td>${esc(maxH)}</td>
+            <td><span class="sym-pill">${esc(sym)}</span></td>
+            <td><span class="num-pill">${esc(r.Total_Trades || 0)}</span></td>
+            <td><span class="num-pill pos">${esc(r.Wins || 0)}</span></td>
+            <td><span class="num-pill neg">${esc(r.Losses || 0)}</span></td>
+            <td><span class="num-pill">${esc(r.Win_Rate_Pct || 0)}%</span></td>
+            <td><span class="num-pill ${ret >= 0 ? "pos" : "neg"}">${ret}%</span></td>
+            <td><span class="num-pill ${avg >= 0 ? "pos" : "neg"}">${avg}%</span></td>
+            <td><span class="num-pill ${hasVal(r.CTC_Hits) && Number(r.CTC_Hits) > 0 ? "ctc" : "muted"}">${esc(ctcHits)}</span></td>
+            <td><span class="num-pill ${hasVal(r.CTC_Hit_Rate_Pct) ? "ctc" : "muted"}">${esc(ctcRate)}</span></td>
+            <td><span class="num-pill muted">${esc(ctcSl)}</span></td>
+            <td><span class="num-pill">${esc(maxH)}</span></td>
           </tr>`;
       }).join("");
     }
@@ -1018,14 +1097,14 @@
                   ? `${esc(ev.hbDate)}<span class="sub">@ ₹${fmtNum(ev.hbPrice)}</span>`
                   : (ev.status === "OPEN" ? `<span class="muted">Waiting (&gt;₹${fmtNum(ev.flipHigh)})</span>` : `<span class="muted">No Break</span>`);
                 const ctcTargetCell = ev.hbTriggered
-                  ? `₹${fmtNum(ev.ctcTarget)}${ev.ctcDate ? `<span class="sub">${esc(ev.ctcDate)}</span>` : ""}`
-                  : "—";
+                  ? `<span class="num-pill ctc">₹${fmtNum(ev.ctcTarget)}</span>${ev.ctcDate ? `<span class="sub">${esc(ev.ctcDate)}</span>` : ""}`
+                  : `<span class="num-pill muted">—</span>`;
                 const ctcHitCell = !ev.hbTriggered
-                  ? "—"
+                  ? `<span class="num-pill muted">—</span>`
                   : (ev.ctcHit ? `<span class="open-tag">YES</span>` : `<span class="no-tag">NO</span>`);
                 const maxHighCell = ev.hbTriggered && ev.maxHigh !== null
-                  ? `₹${fmtNum(ev.maxHigh)}<span class="sub">+${fmtNum(ev.maxPoints)} pts · ${fmtNum(ev.maxCtcMult)}x</span>`
-                  : "—";
+                  ? `<span class="num-pill">₹${fmtNum(ev.maxHigh)}</span><span class="sub">+${fmtNum(ev.maxPoints)} pts · ${fmtNum(ev.maxCtcMult)}x</span>`
+                  : `<span class="num-pill muted">—</span>`;
                 const exitSub = ev.ctcSlHit
                   ? `<span class="sub" style="color:#fbbf24;">CTC SL: ${esc(ev.ctcSlDate)}</span>`
                   : "";
@@ -1036,16 +1115,16 @@
                 const flCls = ev.flipPnl === null ? "muted" : (ev.flipPnl >= 0 ? "pos" : "neg");
                 return `
                   <tr>
-                    <td>${ev.idx}</td>
+                    <td><span class="num-pill">${ev.idx}</span></td>
                     <td style="text-align:left;">${esc(ev.flipDate)}<span class="sub">H ₹${fmtNum(ev.flipHigh)} · L ₹${fmtNum(ev.flipLow)} · C ₹${fmtNum(ev.flipClose)}</span></td>
                     <td style="text-align:left;">${hbCell}</td>
-                    <td>${fmtNum(ev.candleSize)}</td>
+                    <td><span class="num-pill">${fmtNum(ev.candleSize)}</span></td>
                     <td>${ctcTargetCell}</td>
                     <td>${ctcHitCell}</td>
                     <td>${maxHighCell}</td>
                     <td style="text-align:left;">${exitCell}</td>
-                    <td class="${hbCls}">${ev.hbPnl === null ? "—" : fmtPct(ev.hbPnl)}${ev.status === "OPEN" && ev.hbPnl !== null ? '<span class="sub">(open)</span>' : ""}</td>
-                    <td class="${flCls}">${ev.flipPnl === null ? "—" : fmtPct(ev.flipPnl)}${ev.status === "OPEN" && ev.flipPnl !== null ? '<span class="sub">(open)</span>' : ""}</td>
+                    <td><span class="num-pill ${hbCls}">${ev.hbPnl === null ? "—" : fmtPct(ev.hbPnl)}</span>${ev.status === "OPEN" && ev.hbPnl !== null ? '<span class="sub">(open)</span>' : ""}</td>
+                    <td><span class="num-pill ${flCls}">${ev.flipPnl === null ? "—" : fmtPct(ev.flipPnl)}</span>${ev.status === "OPEN" && ev.flipPnl !== null ? '<span class="sub">(open)</span>' : ""}</td>
                   </tr>`;
               }).join("")}
             </tbody>
@@ -1127,38 +1206,38 @@
                   ? `${esc(flipD)}${hasVal(r.Flip_Low) ? `<span class="sub">Low ₹${fmtNum(r.Flip_Low)}</span>` : ""}`
                   : "—";
                 const ctcTargetCell = hasVal(r.CTC_Target)
-                  ? `₹${fmtNum(r.CTC_Target)}${hasVal(r.CTC_Date) ? `<span class="sub">Hit: ${esc(cleanDate(r.CTC_Date))}</span>` : ""}`
-                  : "—";
+                  ? `<span class="num-pill ctc">₹${fmtNum(r.CTC_Target)}</span>${hasVal(r.CTC_Date) ? `<span class="sub">Hit: ${esc(cleanDate(r.CTC_Date))}</span>` : ""}`
+                  : `<span class="num-pill muted">—</span>`;
                 const ctcUpper = String(r.CTC_Hit || "").trim().toUpperCase();
                 const ctcBadge = ctcUpper === "YES"
                   ? `<span class="open-tag">YES</span>`
-                  : (ctcUpper === "NO" ? `<span class="no-tag">NO</span>` : "—");
+                  : (ctcUpper === "NO" ? `<span class="no-tag">NO</span>` : `<span class="num-pill muted">—</span>`);
                 const maxPtsTxt = hasVal(r.Max_Points) ? `+${fmtNum(r.Max_Points)} pts` : "";
                 const maxMultTxt = hasVal(r.Max_CTC_Multiple) ? `${fmtNum(r.Max_CTC_Multiple)}x` : "";
                 const maxSub = [maxPtsTxt, maxMultTxt].filter(Boolean).join(" · ");
                 const maxHighCell = hasVal(r.Max_High)
-                  ? `₹${fmtNum(r.Max_High)}${maxSub ? `<span class="sub">${esc(maxSub)}</span>` : ""}`
-                  : "—";
+                  ? `<span class="num-pill">₹${fmtNum(r.Max_High)}</span>${maxSub ? `<span class="sub">${esc(maxSub)}</span>` : ""}`
+                  : `<span class="num-pill muted">—</span>`;
                 const reasonUpper = String(r.Exit_Reason || "").trim().toUpperCase();
                 const reasonCell = reasonUpper === "CTC_SL"
                   ? `<span class="ctc-tag">CTC_SL</span>`
-                  : (reasonUpper ? `<span class="muted">${esc(reasonUpper)}</span>` : "—");
+                  : (reasonUpper ? `<span class="num-pill muted">${esc(reasonUpper)}</span>` : `<span class="num-pill muted">—</span>`);
                 const resCls = r.Result === "WIN" ? "pos" : (r.Result === "LOSS" ? "neg" : (r.Result === "CTC" ? "ctc" : "muted"));
                 return `
                   <tr>
-                    <td>${r._idx}</td>
+                    <td><span class="num-pill">${r._idx}</span></td>
                     <td style="text-align:left;">${flipCell}</td>
                     <td style="text-align:left;">${esc(cleanDate(r.Entry_Date) || "—")}</td>
-                    <td>${hasVal(r.Entry_Price) ? esc(fmtNum(r.Entry_Price)) : "—"}</td>
-                    <td>${fmtNum(r.Candle_Size_Pts)}</td>
+                    <td><span class="num-pill">${hasVal(r.Entry_Price) ? esc(fmtNum(r.Entry_Price)) : "—"}</span></td>
+                    <td><span class="num-pill">${fmtNum(r.Candle_Size_Pts)}</span></td>
                     <td>${ctcTargetCell}</td>
                     <td>${ctcBadge}</td>
                     <td>${maxHighCell}</td>
                     <td style="text-align:left;">${esc(cleanDate(r.Exit_Date) || "—")}</td>
-                    <td>${hasVal(r.Exit_Price) ? esc(fmtNum(r.Exit_Price)) : "—"}</td>
+                    <td><span class="num-pill">${hasVal(r.Exit_Price) ? esc(fmtNum(r.Exit_Price)) : "—"}</span></td>
                     <td>${reasonCell}</td>
-                    <td class="${cls}">${Number.isNaN(pnl) ? "—" : fmtPct(pnl)}</td>
-                    <td class="${resCls}">${esc(r.Result || "—")}</td>
+                    <td><span class="num-pill ${cls}">${Number.isNaN(pnl) ? "—" : fmtPct(pnl)}</span></td>
+                    <td><span class="num-pill ${resCls}">${esc(r.Result || "—")}</span></td>
                   </tr>`;
               }).join("")}
             </tbody>
@@ -1185,7 +1264,7 @@
       document.getElementById("stMult").value = m;
       document.getElementById("stAtr").value = atrMode;
       document.getElementById("stBadge").textContent = `ST (${p}, ${m})`;
-      document.getElementById("modalTitle").innerHTML = `${esc(activeSym)} <span class="st-badge">${esc(currentTF)} · ST (${p}, ${m})</span>`;
+      document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="st-badge">${esc(currentTF)} · ST (${p}, ${m})</span>`;
       document.getElementById("mExport").style.display = "none";
 
       renderSummaryStrip(activeRow);
@@ -1196,7 +1275,7 @@
         const tc = await tryTradesCSV(currentTF);
         if (reqId !== modalReqId) return;
         if (tc.found && tc.bySym.has(activeSym)) {
-          document.getElementById("modalTitle").innerHTML = `${esc(activeSym)} <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
+          document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
           const note = !isDefaultST
             ? `<div class="warn-box">Neeche <b>saved ST (6, 1.5) SMA</b> trades CSV dikh rahi hai (selected ST ${p}, ${m} ${esc(atrMode.toUpperCase())} live calculation ke liye <b>↻ Retry Live</b> ya <b>⭳ Load CSV</b> use karo).</div>`
             : "";
@@ -1233,7 +1312,7 @@
         const tc = await tryTradesCSV(currentTF);
         if (reqId !== modalReqId) return;
         if (tc.found && tc.bySym.has(activeSym)) {
-          document.getElementById("modalTitle").innerHTML = `${esc(activeSym)} <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
+          document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
           renderTradesRows(tc.bySym.get(activeSym), tc.source);
           return;
         }
@@ -1266,7 +1345,7 @@
           const tc = await tryTradesCSV(currentTF);
           if (reqId !== modalReqId) return;
           if (tc.found && tc.bySym.has(activeSym)) {
-            document.getElementById("modalTitle").innerHTML = `${esc(activeSym)} <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
+            document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
             const warnHtml = `<div class="warn-box"><b>Live ST (${p}, ${m}) ${esc(atrMode.toUpperCase())} fetch fail hua</b> (${esc(err.message)}) — isliye neeche saved <b>ST (6, 1.5) SMA</b> trades CSV (${esc(currentTF)}) dikh rahi hai. Live retry karne ke liye <b>↻ Retry Live</b> dabao ya <b>⭳ Load CSV</b> se OHLC CSV upload karo.</div>`;
             renderTradesRows(tc.bySym.get(activeSym), tc.source, warnHtml);
             return;
