@@ -18,7 +18,7 @@
       --line: rgba(255, 190, 210, 0.14);
       --line-strong: rgba(255, 190, 210, 0.26);
       --text: #f3ecee;
-      --sym-text: #f3ecee;
+      --sym-text: #f6f0f2;
       --muted: #c49ca9;
       --acc: #e8456b;
       --acc-2: #ff6b8d;
@@ -83,9 +83,9 @@
       font-weight: 700;
       padding: 3px 10px;
       border-radius: 999px;
-      background: linear-gradient(135deg, rgba(232, 69, 107, 0.28), rgba(232, 69, 107, 0.12));
+      background: linear-gradient(135deg, rgba(246, 240, 242, 0.16), rgba(232, 69, 107, 0.18));
       color: var(--sym-text);
-      border: 1px solid rgba(232, 69, 107, 0.45);
+      border: 1px solid rgba(246, 240, 242, 0.35);
       box-shadow: 0 0 12px rgba(232, 69, 107, 0.2);
     }
     .fut-badge.starter {
@@ -237,7 +237,7 @@
     }
     .progress-bar { height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 999px; overflow: hidden; margin-top: 6px; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, var(--acc), var(--acc-2)); width: 0%; transition: width 0.2s; }
-    .tap-hint { font-size: 12px; color: var(--sym-text); margin-bottom: 10px; }
+    .tap-hint { font-size: 12px; color: var(--sym-text); margin-bottom: 10px; opacity: 0.9; }
     .table-wrap {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
@@ -249,9 +249,9 @@
       box-shadow: 0 10px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
     table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-    th, td { padding: 10px 11px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
     th:first-child, td:first-child { text-align: left; font-weight: 600; position: sticky; left: 0; z-index: 1; }
-    td:first-child { background: rgba(42, 14, 24, 0.92); backdrop-filter: blur(8px); }
+    td:first-child { background: rgba(42, 14, 24, 0.94); backdrop-filter: blur(8px); }
     th {
       background: rgba(58, 19, 32, 0.88);
       color: var(--sym-text);
@@ -260,20 +260,78 @@
     }
     th:first-child { background: rgba(58, 19, 32, 0.96); z-index: 2; }
     tbody tr[data-sym] { cursor: pointer; transition: background-color 0.15s ease; }
-    tbody tr[data-sym] td:first-child { color: var(--sym-text); }
     tbody tr:hover td { background: rgba(232, 69, 107, 0.14); }
+
+    /* Off-White Glassy Symbol Pill */
+    .sym-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(246, 240, 242, 0.18), rgba(246, 240, 242, 0.06));
+      border: 1px solid rgba(246, 240, 242, 0.36);
+      color: var(--sym-text);
+      font-weight: 700;
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    /* Glassy Number Pills */
+    .num-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(246, 240, 242, 0.09);
+      border: 1px solid rgba(246, 240, 242, 0.2);
+      color: var(--sym-text);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .num-pill.pos {
+      background: rgba(52, 211, 153, 0.17);
+      border-color: rgba(52, 211, 153, 0.42);
+      color: #a7f3d0;
+      box-shadow: 0 2px 10px rgba(52, 211, 153, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    .num-pill.neg {
+      background: rgba(251, 113, 133, 0.18);
+      border-color: rgba(251, 113, 133, 0.44);
+      color: #fecdd3;
+      box-shadow: 0 2px 10px rgba(251, 113, 133, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .num-pill.ctc {
+      background: rgba(251, 191, 36, 0.18);
+      border-color: rgba(251, 191, 36, 0.44);
+      color: #fde68a;
+      box-shadow: 0 2px 10px rgba(251, 191, 36, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .num-pill.muted {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: var(--muted);
+    }
+
     .pos { color: var(--up); font-weight: 600; }
     .neg { color: var(--down); font-weight: 600; }
     .ctc { color: var(--warn); font-weight: 600; }
     .muted { color: var(--muted); }
     .tag {
-      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700;
-      border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--muted);
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      border: 1px solid rgba(246, 240, 242, 0.2); background: rgba(246, 240, 242, 0.08); color: var(--muted);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
-    .tag.win { background: rgba(52, 211, 153, 0.16); color: var(--up); border-color: rgba(52, 211, 153, 0.42); }
-    .tag.ctc { background: rgba(251, 191, 36, 0.16); color: var(--warn); border-color: rgba(251, 191, 36, 0.42); }
-    .tag.loss { background: rgba(251, 113, 133, 0.16); color: var(--down); border-color: rgba(251, 113, 133, 0.42); }
-    .tag.open { background: rgba(232, 69, 107, 0.2); color: var(--sym-text); border-color: rgba(232, 69, 107, 0.45); }
+    .tag.win { background: rgba(52, 211, 153, 0.18); color: #a7f3d0; border-color: rgba(52, 211, 153, 0.44); }
+    .tag.ctc { background: rgba(251, 191, 36, 0.18); color: #fde68a; border-color: rgba(251, 191, 36, 0.44); }
+    .tag.loss { background: rgba(251, 113, 133, 0.18); color: #fecdd3; border-color: rgba(251, 113, 133, 0.44); }
+    .tag.open { background: rgba(232, 69, 107, 0.22); color: var(--sym-text); border-color: rgba(232, 69, 107, 0.48); }
     .msg { padding: 22px; text-align: center; color: var(--muted); line-height: 1.5; }
     .err-box {
       font-size: 12.5px; color: #fecdd3; background: rgba(136, 24, 48, 0.42);
@@ -323,14 +381,16 @@
       gap: 7px; margin-bottom: 12px;
     }
     .sum-box {
-      background: rgba(78, 28, 44, 0.42);
-      border: 1px solid var(--line);
+      background: linear-gradient(145deg, rgba(246, 240, 242, 0.1), rgba(78, 28, 44, 0.45));
+      border: 1px solid rgba(246, 240, 242, 0.22);
       border-radius: 12px;
       padding: 8px 10px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
     }
     .sum-box small { display: block; font-size: 10.5px; color: var(--muted); }
-    .sum-box b { font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--text); }
+    .sum-box b { font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--sym-text); }
     .modal table td:first-child, .modal table th:first-child { position: static; }
     .sub { display: block; font-size: 10.5px; color: var(--muted); font-weight: 400; }
     @media (max-width: 600px) {
@@ -338,6 +398,8 @@
       h1 { font-size: 16px; }
       table { font-size: 11.5px; }
       th, td { padding: 8px 6px; }
+      .sym-pill { font-size: 11.5px; padding: 2px 8px; }
+      .num-pill { font-size: 11px; padding: 2px 6px; }
       .modal-bg { padding: 6px; }
       .modal-body { padding: 10px; }
     }
@@ -1166,18 +1228,18 @@
         const tip = r._ts ? ` title="Updated ${esc(fmtTimeIST(r._ts))} IST"` : "";
         return `
           <tr data-sym="${esc(r.Symbol)}"${tip}>
-            <td>${esc(r.Symbol)}</td>
-            <td>${esc(r.Total_Trades || 0)}</td>
-            <td class="muted">${esc(r.Invalid_Flips ?? "—")}</td>
-            <td class="pos">${esc(r.Wins || 0)}</td>
-            <td class="ctc">${esc(r.CTC_SL_Exits || 0)}</td>
-            <td class="neg">${esc(r.Losses || 0)}</td>
-            <td>${esc(r.Win_Rate_Pct || 0)}%</td>
-            <td class="pos">${esc(r.Target_1_1_Hits ?? "—")}</td>
-            <td class="ctc">${esc(r.CTC_Hits ?? "—")}</td>
-            <td class="${ret >= 0 ? "pos" : "neg"}">${ret}%</td>
-            <td class="${avg >= 0 ? "pos" : "neg"}">${avg}%</td>
-            <td>${hasVal(r.Overall_Max_High) ? "₹" + esc(fmtNum(r.Overall_Max_High)) : "—"}</td>
+            <td><span class="sym-pill">${esc(r.Symbol)}</span></td>
+            <td><span class="num-pill">${esc(r.Total_Trades || 0)}</span></td>
+            <td><span class="num-pill muted">${esc(r.Invalid_Flips ?? "—")}</span></td>
+            <td><span class="num-pill pos">${esc(r.Wins || 0)}</span></td>
+            <td><span class="num-pill ctc">${esc(r.CTC_SL_Exits || 0)}</span></td>
+            <td><span class="num-pill neg">${esc(r.Losses || 0)}</span></td>
+            <td><span class="num-pill">${esc(r.Win_Rate_Pct || 0)}%</span></td>
+            <td><span class="num-pill pos">${esc(r.Target_1_1_Hits ?? "—")}</span></td>
+            <td><span class="num-pill ctc">${esc(r.CTC_Hits ?? "—")}</span></td>
+            <td><span class="num-pill ${ret >= 0 ? "pos" : "neg"}">${ret}%</span></td>
+            <td><span class="num-pill ${avg >= 0 ? "pos" : "neg"}">${avg}%</span></td>
+            <td><span class="num-pill">${hasVal(r.Overall_Max_High) ? "₹" + esc(fmtNum(r.Overall_Max_High)) : "—"}</span></td>
           </tr>`;
       }).join("");
     }
@@ -1396,17 +1458,17 @@
                   const pnlCls = t.pnlPct > 0 ? "pos" : (t.pnlPct < 0 ? "neg" : "ctc");
                   return `
                     <tr>
-                      <td>${t.idx}</td>
+                      <td><span class="num-pill">${t.idx}</span></td>
                       <td style="text-align:left;">${esc(t.flipDate)}<span class="sub">H ₹${fmtNum(t.c1High)} · L ₹${fmtNum(t.c1Low)}</span></td>
                       <td style="text-align:left;">${esc(t.entryDate)}<span class="sub">@ ₹${fmtNum(t.entryPrice)}</span></td>
-                      <td>${fmtNum(t.cSize)}</td>
-                      <td>₹${fmtNum(t.ctcTarget)}${t.ctcDate ? `<span class="sub">${esc(t.ctcDate)}</span>` : ""}</td>
+                      <td><span class="num-pill">${fmtNum(t.cSize)}</span></td>
+                      <td><span class="num-pill ctc">₹${fmtNum(t.ctcTarget)}</span>${t.ctcDate ? `<span class="sub">${esc(t.ctcDate)}</span>` : ""}</td>
                       <td><span class="tag ${t.ctcHit ? "win" : ""}">${t.ctcHit ? "YES" : "NO"}</span></td>
-                      <td>₹${fmtNum(t.target11)}</td>
-                      <td>₹${fmtNum(t.maxHigh)}</td>
+                      <td><span class="num-pill pos">₹${fmtNum(t.target11)}</span></td>
+                      <td><span class="num-pill">₹${fmtNum(t.maxHigh)}</span></td>
                       <td style="text-align:left;">${t.status === "CLOSED" ? `${esc(t.exitDate)}<span class="sub">@ ₹${fmtNum(t.exitPrice)}</span>` : `<span class="tag open">OPEN</span><span class="sub">LTP ₹${fmtNum(t.exitPrice)}</span>`}</td>
                       <td><span class="tag ${t.exitReason === "TARGET_1_1" ? "win" : (t.exitReason === "CTC_SL" ? "ctc" : (t.exitReason === "C1_LOW_SL" ? "loss" : ""))}">${esc(t.exitReason || "OPEN")}</span></td>
-                      <td class="${pnlCls}">${fmtPct(t.pnlPct)}</td>
+                      <td><span class="num-pill ${pnlCls}">${fmtPct(t.pnlPct)}</span></td>
                       <td><span class="tag ${resTag}">${esc(t.result)}</span></td>
                     </tr>`;
                 }).join("")}
@@ -1436,11 +1498,11 @@
                 ${invList.map(x => `
                   <tr>
                     <td style="text-align:left;">${esc(x.flipDate)}</td>
-                    <td>₹${fmtNum(x.c1High)}</td>
-                    <td>₹${fmtNum(x.c1Low)}</td>
-                    <td>${fmtNum(x.cSize)}</td>
+                    <td><span class="num-pill">₹${fmtNum(x.c1High)}</span></td>
+                    <td><span class="num-pill">₹${fmtNum(x.c1Low)}</span></td>
+                    <td><span class="num-pill">${fmtNum(x.cSize)}</span></td>
                     <td style="text-align:left;">${esc(x.c2Date)}</td>
-                    <td>${x.c2High !== null ? "₹" + fmtNum(x.c2High) : "—"}</td>
+                    <td><span class="num-pill">${x.c2High !== null ? "₹" + fmtNum(x.c2High) : "—"}</span></td>
                     <td><span class="tag ${x.status === "PENDING_C2" ? "open" : "loss"}">${esc(x.status)}</span></td>
                   </tr>`).join("")}
               </tbody>
@@ -1459,7 +1521,7 @@
       const m = Math.max(0.1, Number(document.getElementById("mMult").value) || 1);
       const atrMode = document.getElementById("mAtr").value || "sma";
       const slMode = document.getElementById("mSlMode").value || "st_red";
-      document.getElementById("modalTitle").innerHTML = `${esc(activeSym)} <span class="fut-badge">${esc(tf)} · ST (${p}, ${m})</span>`;
+      document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="fut-badge">${esc(tf)} · ST (${p}, ${m})</span>`;
       document.getElementById("modalMeta").textContent = `${activeSym} (${tf}) live load kar raha hoon...`;
       document.getElementById("modalContent").innerHTML = `<div class="msg">Loading ${esc(activeSym)} ${esc(tf)}...</div>`;
 
