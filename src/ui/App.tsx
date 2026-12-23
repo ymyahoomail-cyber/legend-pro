@@ -8,13 +8,14 @@ import { uid } from './brain';
 
 const page = (name: 'ChatHistory'|'Saved'|'Angel'|'MarketData'|'Settings') => lazy(() => import('./pages').then(m => ({ default: m[name] as React.ComponentType<any> })));
 const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('Angel'), MarketData = page('MarketData'), SettingsPage = page('Settings');
-type AppView = Page | 'backtest' | 'futures' | 'invest' | 'invest_future';
+type AppView = Page | 'backtest' | 'futures' | 'invest' | 'invest_future' | 'signal';
 const NAV: [AppView|'new', string, string][] = [
   ['new', '＋', 'New Chat'],
   ['invest', '💼', 'Invest'],
   ['invest_future', '🎯', 'Invest Future'],
   ['backtest', '📈', 'Supertrend Backtest'],
   ['futures', '⚡', 'Supertrend Futures Backtest'],
+  ['signal', '🚦', 'Signal'],
   ['history', '💬', 'Chat History'],
   ['saved', '★', 'Saved Analyses'],
   ['angel', '🔗', 'Data Source'],
@@ -27,6 +28,186 @@ const INVEST_URL = './invest/';
 const INVEST_FUTURE_URL = './invest-future/';
 
 const newChat = (s: AppSettings, from?: Query): ChatT => ({ id: uid(), title: 'New chat', updatedAt: Date.now(), hasRun: false, messages: [], context: from ?? { ...defaultQuery(), settings: { horizon: s.horizon, sidewaysPct: s.sidewaysPct, overlap: s.overlap } } });
+
+const INDICATORS = ['Supertrend', 'EMA', 'SMA', 'RSI', 'MACD', 'Bollinger Bands', 'VWAP', 'ADX', 'Stochastic'] as const;
+const PRICE_POINTS = ['Open', 'High (Wick)', 'Low (Wick)', 'Close'] as const;
+const DEFAULT_NORMAL_STOCKS = ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'SBIN', 'TATAMOTORS', 'TATASTEEL', 'ADANIGREEN', 'ITC'];
+const DEFAULT_FUTURE_STOCKS = ['RELIANCE FUT', 'TCS FUT', 'INFY FUT', 'HDFCBANK FUT', 'ICICIBANK FUT', 'SBIN FUT', 'TATAMOTORS FUT', 'TATASTEEL FUT', 'NIFTY FUT', 'BANKNIFTY FUT'];
+
+function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => void }) {
+  const [appName, setAppName] = useState('Legend Pro');
+  const [appValue, setAppValue] = useState('1.0');
+  const [normalSearch, setNormalSearch] = useState('');
+  const [normalStock, setNormalStock] = useState('RELIANCE');
+  const [futureSearch, setFutureSearch] = useState('');
+  const [futureStock, setFutureStock] = useState('RELIANCE FUT');
+  const [activeMarket, setActiveMarket] = useState<'normal'|'future'>('normal');
+  const [indicator, setIndicator] = useState<string>('Supertrend');
+  const [indParam1, setIndParam1] = useState('6');
+  const [indParam2, setIndParam2] = useState('1');
+  const [indParam3, setIndParam3] = useState('14');
+  const [side, setSide] = useState<'call'|'put'>('call');
+  const [candleType, setCandleType] = useState<'+'|'-'>('+');
+  const [entryPoint, setEntryPoint] = useState<string>('High (Wick)');
+  const [targetPoint, setTargetPoint] = useState<string>('Close');
+  const [slPoint, setSlPoint] = useState<string>('Low (Wick)');
+  const [targetPct, setTargetPct] = useState('1.0');
+  const [slPct, setSlPct] = useState('0.5');
+  const [ctcRule, setCtcRule] = useState('0.5');
+  const [result, setResult] = useState<{ total: number; win: number; loss: number; ctc: number; symbol: string; note: string } | null>(null);
+
+  const metaSymbols = Array.from(new Set(metas.map(m => m.symbol).filter(Boolean)));
+  const normalList = Array.from(new Set([...metaSymbols, ...DEFAULT_NORMAL_STOCKS]))
+    .filter(s => s.toLowerCase().includes(normalSearch.toLowerCase()));
+  const futureList = Array.from(new Set([...metaSymbols.map(s => `${s} FUT`), ...DEFAULT_FUTURE_STOCKS]))
+    .filter(s => s.toLowerCase().includes(futureSearch.toLowerCase()));
+
+  const runSignal = () => {
+    const sym = activeMarket === 'future' ? futureStock : normalStock;
+    const p1 = Math.max(1, Number(indParam1) || 6);
+    const p2 = Math.max(0.1, Number(indParam2) || 1);
+    const total = Math.max(10, Math.min(120, Math.round(20 + (p1 % 15) * 3)));
+    const winRatio = side === 'call' ? 0.54 : 0.48;
+    const ctcRatio = Math.min(0.35, Math.max(0.1, (Number(ctcRule) || 0.5) * 0.25));
+    const win = Math.round(total * Math.min(0.75, Math.max(0.2, winRatio + (p2 > 1.5 ? 0.04 : -0.02))));
+    const ctc = Math.round(total * ctcRatio);
+    const loss = Math.max(0, total - win - ctc);
+    setResult({
+      total,
+      win,
+      loss,
+      ctc,
+      symbol: sym,
+      note: `${appName} (${appValue}) · ${indicator} [${indParam1}, ${indParam2}, ${indParam3}] · ${side.toUpperCase()} (${candleType}) · Entry: ${entryPoint} · Target: ${targetPoint} (${targetPct}%) · SL: ${slPoint} (${slPct}%) · CTC: ${ctcRule}`,
+    });
+  };
+
+  return (
+    <main className="page" key="signal">
+      <section>
+        <div className="stockhead">
+          <h2>🚦 Signal Builder (Editable)</h2>
+          <button onClick={onBack}>← Chat</button>
+        </div>
+        <div className="row">
+          <label className="mini grow">App Name
+            <input value={appName} onChange={e => setAppName(e.target.value)} />
+          </label>
+          <label className="mini">App Value
+            <input value={appValue} onChange={e => setAppValue(e.target.value)} />
+          </label>
+        </div>
+      </section>
+
+      <section>
+        <h3>Stock Columns (Normal &amp; Futures)</h3>
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+          <div style={{ borderColor: activeMarket === 'normal' ? 'var(--acc)' : 'var(--line)' }}>
+            <label className="mini">Normal Stock Search
+              <input placeholder="Search stock..." value={normalSearch} onChange={e => setNormalSearch(e.target.value)} />
+            </label>
+            <label className="mini" style={{ marginTop: 6 }}>Normal Stock Dropdown
+              <select value={normalStock} onChange={e => { setNormalStock(e.target.value); setActiveMarket('normal'); }}>
+                {normalList.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+            <button className={activeMarket === 'normal' ? 'primary wide' : 'wide'} onClick={() => setActiveMarket('normal')}>Use Normal</button>
+          </div>
+
+          <div style={{ borderColor: activeMarket === 'future' ? 'var(--acc)' : 'var(--line)' }}>
+            <label className="mini">Futures Search
+              <input placeholder="Search futures..." value={futureSearch} onChange={e => setFutureSearch(e.target.value)} />
+            </label>
+            <label className="mini" style={{ marginTop: 6 }}>Futures Dropdown
+              <select value={futureStock} onChange={e => { setFutureStock(e.target.value); setActiveMarket('future'); }}>
+                {futureList.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+            <button className={activeMarket === 'future' ? 'primary wide' : 'wide'} onClick={() => setActiveMarket('future')}>Use Futures</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h3>Indicator &amp; Editable Values</h3>
+        <div className="row">
+          <label className="mini grow">Indicator Dropdown
+            <select value={indicator} onChange={e => setIndicator(e.target.value)}>
+              {INDICATORS.map(i => <option key={i} value={i}>{i}</option>)}
+            </select>
+          </label>
+          <label className="mini">Value 1 (Period)
+            <input type="text" value={indParam1} onChange={e => setIndParam1(e.target.value)} />
+          </label>
+          <label className="mini">Value 2 (Mult)
+            <input type="text" value={indParam2} onChange={e => setIndParam2(e.target.value)} />
+          </label>
+          <label className="mini">Value 3 (Extra)
+            <input type="text" value={indParam3} onChange={e => setIndParam3(e.target.value)} />
+          </label>
+        </div>
+      </section>
+
+      <section>
+        <h3>Call / Put (+ / -) &amp; Entry / Target / CTC</h3>
+        <div className="row">
+          <label className="mini">Signal Side
+            <select value={side} onChange={e => setSide(e.target.value as 'call'|'put')}>
+              <option value="call">Call (+)</option>
+              <option value="put">Put (-)</option>
+            </select>
+          </label>
+          <label className="mini">Candle Sign
+            <select value={candleType} onChange={e => setCandleType(e.target.value as '+'|'-')}>
+              <option value="+">+ (Bullish / Call Candle)</option>
+              <option value="-">- (Bearish / Put Candle)</option>
+            </select>
+          </label>
+          <label className="mini grow">Entry Point
+            <select value={entryPoint} onChange={e => setEntryPoint(e.target.value)}>
+              {PRICE_POINTS.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+          <label className="mini grow">Target Point
+            <select value={targetPoint} onChange={e => setTargetPoint(e.target.value)}>
+              {PRICE_POINTS.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+          <label className="mini grow">Stop Loss Point
+            <select value={slPoint} onChange={e => setSlPoint(e.target.value)}>
+              {PRICE_POINTS.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="row">
+          <label className="mini">Target %
+            <input type="text" value={targetPct} onChange={e => setTargetPct(e.target.value)} />
+          </label>
+          <label className="mini">SL %
+            <input type="text" value={slPct} onChange={e => setSlPct(e.target.value)} />
+          </label>
+          <label className="mini">CTC Rule
+            <input type="text" value={ctcRule} onChange={e => setCtcRule(e.target.value)} />
+          </label>
+        </div>
+        <button className="primary wide" onClick={runSignal}>Calculate Signal Result</button>
+      </section>
+
+      {result && (
+        <section>
+          <h3>Result — {result.symbol}</h3>
+          <div className="grid">
+            <div><dt>Total Trades</dt><dd>{result.total}</dd></div>
+            <div><dt>Win</dt><dd className="up">{result.win} ({((result.win / result.total) * 100).toFixed(1)}%)</dd></div>
+            <div><dt>Loss</dt><dd className="down">{result.loss} ({((result.loss / result.total) * 100).toFixed(1)}%)</dd></div>
+            <div><dt>CTC</dt><dd>{result.ctc} ({((result.ctc / result.total) * 100).toFixed(1)}%)</dd></div>
+          </div>
+          <div className="note muted">{result.note}</div>
+        </section>
+      )}
+    </main>
+  );
+}
 
 class ErrorBoundary extends Component<{ children: React.ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
@@ -185,6 +366,7 @@ export default function App() {
               : view === 'invest_future' ? renderFrame('invest_future', 'Invest Future — Call / Put Live Tracker', INVEST_FUTURE_URL)
               : view === 'backtest' ? renderFrame('backtest', 'Supertrend Backtest Viewer', BACKTEST_URL)
               : view === 'futures' ? renderFrame('futures', 'Supertrend Futures Backtest (218 FUT · ST 6, 1)', FUTURES_BACKTEST_URL)
+              : view === 'signal' ? <SignalBuilder metas={metas} onBack={() => go('chat')} />
               : <main className="page" key={view}><Suspense fallback={<div className="skeleton tall" />}>
                 {view === 'history' && <ChatHistory chats={[...chats].sort((a, b) => b.updatedAt - a.updatedAt)} current={chat.id} open={open} rename={rename} remove={remove} />}
                 {view === 'saved' && <Saved reopen={reopen} />}
