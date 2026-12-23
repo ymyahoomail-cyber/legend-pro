@@ -162,23 +162,24 @@ tr.sel{background:rgba(232,69,107,.16)}tbody tr{cursor:pointer;transition:backgr
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
 }
+/* Darker maroon capsules for ALL sidebar buttons */
 :root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on){
-  background:linear-gradient(135deg,rgba(130,26,56,.22),rgba(58,10,24,.28)) !important;
-  border-color:rgba(255,205,222,.20) !important;
+  background:linear-gradient(135deg,rgba(64,8,24,.72),rgba(28,3,12,.80)) !important;
+  border-color:rgba(255,190,210,.22) !important;
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.14) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 10px rgba(0,0,0,.26) !important;
 }
 :root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on):hover{
-  background:linear-gradient(135deg,rgba(154,34,68,.34),rgba(78,14,34,.38)) !important;
-  border-color:rgba(255,210,226,.36) !important;
+  background:linear-gradient(135deg,rgba(88,12,34,.80),rgba(42,6,18,.88)) !important;
+  border-color:rgba(255,205,222,.34) !important;
 }
 :root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="backtest"],
 :root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="futures"]{
-  background:linear-gradient(135deg,rgba(68,8,26,.54),rgba(34,4,14,.62)) !important;
-  border-color:rgba(255,190,210,.24) !important;
+  background:linear-gradient(135deg,rgba(48,5,18,.84),rgba(20,2,8,.92)) !important;
+  border-color:rgba(255,190,210,.26) !important;
 }
 :root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="backtest"]:hover,
 :root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="futures"]:hover{
-  background:linear-gradient(135deg,rgba(90,12,36,.62),rgba(48,6,20,.68)) !important;
+  background:linear-gradient(135deg,rgba(68,8,26,.90),rgba(32,4,14,.96)) !important;
 }
