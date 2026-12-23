@@ -148,10 +148,37 @@ tr.sel{background:rgba(232,69,107,.16)}tbody tr{cursor:pointer;transition:backgr
 .shell aside>*,.lp-sidebar>*{position:relative;z-index:1}
 .lp-sidebar-close,.shell aside button,.shell aside a,.lp-sidebar button,.lp-sidebar a{position:relative;z-index:var(--lp-z-sidebar-control)}
 
-/* Legend Pro sidebar: maroon liquid glass (dark theme) */
-:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside){background:radial-gradient(130% 40% at 18% 0%,rgba(255,215,228,.20),transparent 70%),linear-gradient(180deg,rgba(116,18,46,.22) 0%,rgba(74,12,30,.26) 55%,rgba(42,8,18,.34) 100%);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);border-inline-end:1px solid rgba(255,222,234,.30);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset -1px 0 0 rgba(255,255,255,.10),12px 0 36px rgba(0,0,0,.26)}
-:root:not([data-theme=light]) .menu-open .scrim,:root:not([data-theme=light]) .lp-scrim{background:rgba(0,0,0,.16);-webkit-backdrop-filter:none;backdrop-filter:none}
-:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on){background:linear-gradient(135deg,rgba(120,24,52,.30),rgba(64,10,28,.36));border-color:rgba(255,200,218,.22);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 3px 10px rgba(0,0,0,.18)}
-:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on):hover{background:linear-gradient(135deg,rgba(146,32,66,.42),rgba(82,14,36,.46));border-color:rgba(255,200,218,.38)}
-:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="backtest"],:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="futures"]{background:linear-gradient(135deg,rgba(72,8,28,.60),rgba(40,4,16,.66))}
-:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="backtest"]:hover,:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="futures"]:hover{background:linear-gradient(135deg,rgba(94,12,38,.66),rgba(54,6,22,.72))}
+/* Legend Pro sidebar: Apple-style clear maroon liquid glass (dark theme) */
+:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside){
+  background:radial-gradient(140% 42% at 15% 0%,rgba(255,220,235,.16) 0%,transparent 65%),linear-gradient(180deg,rgba(128,22,52,.10) 0%,rgba(74,10,28,.14) 55%,rgba(36,6,16,.20) 100%) !important;
+  -webkit-backdrop-filter:blur(26px) saturate(210%) contrast(1.04) !important;
+  backdrop-filter:blur(26px) saturate(210%) contrast(1.04) !important;
+  border-inline-end:1px solid rgba(255,225,238,.28) !important;
+  border-radius:0 26px 26px 0 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset -1px 0 0 rgba(255,255,255,.10),14px 0 40px rgba(0,0,0,.22) !important;
+}
+:root:not([data-theme=light]) .menu-open .scrim,:root:not([data-theme=light]) .lp-scrim{
+  background:rgba(0,0,0,.08) !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on){
+  background:linear-gradient(135deg,rgba(130,26,56,.22),rgba(58,10,24,.28)) !important;
+  border-color:rgba(255,205,222,.20) !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.14) !important;
+}
+:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on):hover{
+  background:linear-gradient(135deg,rgba(154,34,68,.34),rgba(78,14,34,.38)) !important;
+  border-color:rgba(255,210,226,.36) !important;
+}
+:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="backtest"],
+:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="futures"]{
+  background:linear-gradient(135deg,rgba(68,8,26,.54),rgba(34,4,14,.62)) !important;
+  border-color:rgba(255,190,210,.24) !important;
+}
+:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="backtest"]:hover,
+:root:not([data-theme=light]) :is(.lp-sidebar,.shell aside) button:not(.brand):not(.on)[data-nav="futures"]:hover{
+  background:linear-gradient(135deg,rgba(90,12,36,.62),rgba(48,6,20,.68)) !important;
+}
