@@ -1,6 +1,6 @@
 // App shell only. Market data and the /api/ server are never cached.
-const CACHE = 'legend-pro-70a9bea9b4';
-const FILES = ["./","chunk-3RNHDNP5.js","chunk-44ZIGY3D.js","chunk-4YSKKC3V.js","chunk-5AAWDIPU.js","chunk-AXXULLNB.js","chunk-FB7ZW2PG.js","chunk-KXOVW7MA.js","chunk-LCX6BQLT.js","chunk-Q7SGHH6E.js","chunk-QJLPGOZB.js","chunk-UNYUS6TG.js","chunk-VBHO6WWT.js","icon-192.png","icon-512.png","icon.svg","index.html","main-NEC7HMVY.js","manifest.webmanifest","scan.worker-LZ3NGN4T.js"];
+const CACHE = 'legend-pro-84af6454f5';
+const FILES = ["./","chunk-3EG2CYYB.js","chunk-3RNHDNP5.js","chunk-44ZIGY3D.js","chunk-4YSKKC3V.js","chunk-5AAWDIPU.js","chunk-FB7ZW2PG.js","chunk-KXOVW7MA.js","chunk-LCX6BQLT.js","chunk-Q7SGHH6E.js","chunk-QJLPGOZB.js","chunk-UNYUS6TG.js","chunk-VBHO6WWT.js","icon-192.png","icon-512.png","icon.svg","index.html","main-NVH56WPP.js","manifest.webmanifest","scan.worker-LZ3NGN4T.js"];
 
 self.addEventListener('install', e =>
   e.waitUntil(
