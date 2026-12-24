@@ -5,6 +5,7 @@ import { getStatus, Status } from '../data/angel';
 import { Ctx, Page } from './ctx';
 import Chat from './Chat';
 import { uid } from './brain';
+import { NewsDot } from './NewsDot';
 
 const page = (name: 'ChatHistory'|'Saved'|'Angel'|'MarketData'|'Settings') => lazy(() => import('./pages').then(m => ({ default: m[name] as React.ComponentType<any> })));
 const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('Angel'), MarketData = page('MarketData'), SettingsPage = page('Settings');
@@ -209,7 +210,9 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
     <main className="page" key="signal" style={{ paddingTop: 58, paddingBottom: 'calc(140px + env(safe-area-inset-bottom))' }}>
       <section style={secStyle}>
         <div className="stockhead" style={{ marginBottom: 6 }}>
-          <h2 style={{ fontSize: 14, margin: 0 }}>🚦 Signal Builder</h2>
+          <h2 style={{ fontSize: 14, margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            🚦 Signal Builder <NewsDot symbol={activeMarket === 'future' ? futureStock.replace(/\s+FUT$/i, '') : normalStock} size={7} />
+          </h2>
           <button style={btnSm} onClick={onBack}>← Chat</button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px', gap: 6 }}>
@@ -225,7 +228,8 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
       <section style={secStyle}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
           <div style={{ border: `1px solid ${activeMarket === 'normal' ? 'var(--acc)' : 'var(--line)'}`, borderRadius: 10, padding: 6, background: 'var(--soft)' }}>
-            <label className="mini" style={lblStyle}>Normal Search ({normalList.length})
+            <label className="mini" style={lblStyle}>
+              <span style={{ display: 'inline-flex', alignItems: 'center' }}>Normal Search ({normalList.length}) <NewsDot symbol={normalStock} size={6} /></span>
               <input
                 style={ctrlStyle}
                 list="lp-normal-stocks"
@@ -248,7 +252,8 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
           </div>
 
           <div style={{ border: `1px solid ${activeMarket === 'future' ? 'var(--acc)' : 'var(--line)'}`, borderRadius: 10, padding: 6, background: 'var(--soft)' }}>
-            <label className="mini" style={lblStyle}>Futures Search ({futureList.length})
+            <label className="mini" style={lblStyle}>
+              <span style={{ display: 'inline-flex', alignItems: 'center' }}>Futures Search ({futureList.length}) <NewsDot symbol={futureStock.replace(/\s+FUT$/i, '')} size={6} /></span>
               <input
                 style={ctrlStyle}
                 list="lp-future-stocks"
@@ -339,7 +344,9 @@ function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => 
 
       {result && (
         <section style={secStyle}>
-          <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>Result — {result.symbol}</h3>
+          <h3 style={{ fontSize: 13, margin: '0 0 6px', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            Result — {result.symbol} <NewsDot symbol={result.symbol.replace(/\s+FUT$/i, '')} size={7} />
+          </h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
             <div style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 8, padding: '5px 6px' }}><dt style={{ fontSize: 10 }}>Total</dt><dd style={{ fontSize: 12.5 }}>{result.total}</dd></div>
             <div style={{ background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 8, padding: '5px 6px' }}><dt style={{ fontSize: 10 }}>Win</dt><dd className="up" style={{ fontSize: 12 }}>{result.win} ({((result.win / result.total) * 100).toFixed(1)}%)</dd></div>
@@ -503,7 +510,15 @@ export default function App() {
           <div className="scrim" onClick={() => setMenu(false)} />
           <aside className="lp-sidebar" data-open={menu} aria-label="Menu">
             <div className="brand">Legend <span>Pro</span></div>
-            {NAV.map(([k, icon, label]) => <button key={k} data-nav={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}><i aria-hidden="true">{icon}</i>{label}</button>)}
+            {NAV.map(([k, icon, label]) => (
+              <button key={k} data-nav={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}>
+                <i aria-hidden="true">{icon}</i>
+                <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
+                {(k === 'invest' || k === 'invest_future' || k === 'backtest' || k === 'futures' || k === 'signal') && (
+                  <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={6} />
+                )}
+              </button>
+            ))}
             {!!chats.length && <div className="recent"><small>Recent</small>{chats.slice(0, 8).map(c => <button key={c.id} className={c.id === chat.id && view === 'chat' ? 'on' : ''} onClick={() => open(c.id)}>{c.title}</button>)}</div>}
           </aside>
           <div className="main">
