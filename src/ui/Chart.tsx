@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Candle } from '../types';
 
 export interface Marker { index: number; kind: 'bullish'|'bearish'|'sideways'|null }
@@ -15,6 +15,14 @@ interface STSummary {
   lastFlipDate: string;
   lastFlipPrice: number;
   sinceFlipPct: number;
+}
+
+declare global {
+  interface Window {
+    TradingView?: {
+      widget: new (config: Record<string, unknown>) => unknown;
+    };
+  }
 }
 
 /** Exact Wilder ATR Supertrend calculation (same formula as TradingView ta.supertrend). */
@@ -87,6 +95,28 @@ function calcSupertrend(candles: Candle[], period: number, mult: number): STSumm
   };
 }
 
+function loadTvScript(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (window.TradingView?.widget) {
+      resolve();
+      return;
+    }
+    const existing = document.querySelector('script[data-tv-script="1"]') as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('tv.js failed')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://s3.tradingview.com/tv.js';
+    script.async = true;
+    script.dataset.tvScript = '1';
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('tv.js failed'));
+    document.head.appendChild(script);
+  });
+}
+
 export function Chart({ candles, show, theme, symbol }: {
   candles: Candle[];
   markers: Marker[];
@@ -102,6 +132,8 @@ export function Chart({ candles, show, theme, symbol }: {
   const [stMult, setStMult] = useState(1.5);
   const [exchange, setExchange] = useState<'NSE' | 'BSE'>('NSE');
   const [reloadKey, setReloadKey] = useState(0);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerId = useMemo(() => `tv_chart_${Math.random().toString(36).slice(2, 9)}`, []);
 
   const showSt = show.st ?? stOn;
   const tvTheme = theme === 'light' ? 'light' : 'dark';
@@ -115,34 +147,54 @@ export function Chart({ candles, show, theme, symbol }: {
     [candles, showSt, stPeriod, stMult]
   );
 
-  const widgetConfig = {
-    autosize: true,
-    symbol: tvSymbol,
-    interval: 'D',
-    timezone: 'Asia/Kolkata',
-    theme: tvTheme,
-    style: '1',
-    locale: 'en',
-    allow_symbol_change: true,
-    calendar: false,
-    support_host: 'https://www.tradingview.com',
-  };
+  useEffect(() => {
+    let active = true;
+    const host = containerRef.current;
+    if (!host) return;
+    host.innerHTML = '';
 
-  const src = `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${encodeURIComponent(JSON.stringify(widgetConfig))}`;
+    loadTvScript()
+      .then(() => {
+        if (!active || !containerRef.current || !window.TradingView?.widget) return;
+        new window.TradingView.widget({
+          container_id: containerId,
+          autosize: true,
+          symbol: tvSymbol,
+          interval: 'D',
+          timezone: 'Asia/Kolkata',
+          theme: tvTheme,
+          style: '1',
+          locale: 'en',
+          withdateranges: true,
+          hide_side_toolbar: false,
+          allow_symbol_change: true,
+          save_image: false,
+          studies: showSt ? ['MASimple@tv-basicstudies'] : [],
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      if (containerRef.current) containerRef.current.innerHTML = '';
+    };
+  }, [containerId, tvSymbol, tvTheme, showSt, reloadKey]);
+
   const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
 
   return (
     <div className={full ? 'chartbox full' : 'chartbox'}>
-      <iframe
-        key={`${tvSymbol}-${tvTheme}-${reloadKey}`}
-        src={src}
-        title={`TradingView ${tvSymbol}`}
-        loading="eager"
-        allow="fullscreen"
-        referrerPolicy="no-referrer-when-downgrade"
-        style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
-        allowFullScreen
-      />
+      <div
+        style={{
+          width: '100%',
+          height: full ? '84vh' : 420,
+          borderRadius: 10,
+          overflow: 'hidden',
+          background: tvTheme === 'dark' ? '#131722' : '#fff',
+        }}
+      >
+        <div id={containerId} ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      </div>
       <div className="chartbtns" style={{ flexWrap: 'wrap', gap: 6 }}>
         <button
           type="button"
