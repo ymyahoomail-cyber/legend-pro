@@ -115,21 +115,20 @@ export function Chart({ candles, show, theme, symbol }: {
     [candles, showSt, stPeriod, stMult]
   );
 
-  const params = new URLSearchParams({
+  const widgetConfig = {
+    autosize: true,
     symbol: tvSymbol,
     interval: 'D',
     timezone: 'Asia/Kolkata',
     theme: tvTheme,
     style: '1',
     locale: 'en',
-    withdateranges: '1',
-    hide_side_toolbar: '0',
-    allow_symbol_change: '1',
-    saveimage: '0',
-    toolbarbg: tvTheme === 'dark' ? '#131722' : '#f1f3f6',
-  });
+    allow_symbol_change: true,
+    calendar: false,
+    support_host: 'https://www.tradingview.com',
+  };
 
-  const src = `https://s.tradingview.com/widgetembed/?${params.toString()}`;
+  const src = `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${encodeURIComponent(JSON.stringify(widgetConfig))}`;
   const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
 
   return (
