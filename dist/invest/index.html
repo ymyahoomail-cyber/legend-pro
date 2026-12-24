@@ -165,7 +165,14 @@
       border-radius: 14px; padding: 12px; margin-bottom: 10px;
     }
     .trade-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-    .sym { font-size: 16px; font-weight: 700; color: #ff9fb5; }
+    .sym { font-size: 16px; font-weight: 700; color: #ff9fb5; display: inline-flex; align-items: center; gap: 5px; }
+    .news-dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--up); box-shadow: 0 0 7px var(--up);
+      vertical-align: middle; cursor: pointer; text-decoration: none; flex-shrink: 0;
+    }
+    .news-dot.warn { background: var(--warn); box-shadow: 0 0 7px var(--warn); }
+    .news-dot.red { background: var(--down); box-shadow: 0 0 7px var(--down); }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; margin-bottom: 8px; }
     .sbox { background: rgba(78, 28, 44, 0.42); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; }
     .sbox small { display: block; font-size: 10.5px; color: var(--muted); }
@@ -199,9 +206,10 @@
 
   <div class="card">
     <div id="liveBanner" class="live-banner">
-      <div>
+      <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
         <strong id="lbSym">—</strong>
-        <span class="muted" id="lbDate" style="margin-left:6px;"></span>
+        <a id="lbNewsDot" class="news-dot" href="#" target="_blank" rel="noopener noreferrer" title="Open News"></a>
+        <span class="muted" id="lbDate"></span>
       </div>
       <div class="live-price" id="lbPrice">Fetching...</div>
     </div>
@@ -274,6 +282,7 @@
     }
     const fmt = n => (n === null || n === undefined || Number.isNaN(Number(n))) ? "—" : Number(n).toFixed(2);
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    const newsUrl = s => `https://news.google.com/search?q=${encodeURIComponent(String(s || "").replace(/\.(NS|BO)$/i, "").trim().toUpperCase() + " NSE share news")}&hl=en-IN&gl=IN&ceid=IN:en`;
 
     async function loadRepoSymbols() {
       const set = new Set(DEFAULT_SYMBOLS);
@@ -299,6 +308,7 @@
     const suggestBox = document.getElementById("suggestBox");
     const liveBanner = document.getElementById("liveBanner");
     const lbSym = document.getElementById("lbSym");
+    const lbNewsDot = document.getElementById("lbNewsDot");
     const lbDate = document.getElementById("lbDate");
     const lbPrice = document.getElementById("lbPrice");
 
@@ -322,6 +332,8 @@
       fSym.value = clean;
       suggestBox.classList.remove("open");
       lbSym.textContent = clean;
+      lbNewsDot.href = newsUrl(clean);
+      lbNewsDot.title = clean + " — Open latest news";
       lbDate.textContent = "";
       lbPrice.textContent = "Loading...";
       lbPrice.style.color = "var(--muted)";
@@ -496,7 +508,7 @@
         return `
           <div class="trade-card">
             <div class="trade-head">
-              <div><span class="sym">${esc(t.sym)}</span> ${badgeHtml}</div>
+              <div><span class="sym">${esc(t.sym)} <a class="news-dot" href="${newsUrl(t.sym)}" target="_blank" rel="noopener noreferrer" title="${esc(t.sym)} — Open latest news"></a></span> ${badgeHtml}</div>
               <div style="display:flex;gap:6px;align-items:center;">
                 <span class="muted">Qty: ${qty}</span>
                 <button class="btn sm" onclick="removeTrade('${t.id}')">✕ Exit / Del</button>

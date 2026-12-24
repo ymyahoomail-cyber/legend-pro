@@ -211,7 +211,9 @@
 
     /* Fast Single-Color Glossy Symbols & Numbers (Zero Lag) */
     .sym-pill {
-      display: inline;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       padding: 0;
       border: none;
       background: none;
@@ -220,6 +222,20 @@
       font-size: 12.5px;
       letter-spacing: 0.02em;
     }
+    .news-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--up);
+      box-shadow: 0 0 7px var(--up);
+      vertical-align: middle;
+      cursor: pointer;
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+    .news-dot.warn { background: var(--warn); box-shadow: 0 0 7px var(--warn); }
+    .news-dot.red { background: var(--down); box-shadow: 0 0 7px var(--down); }
     .num-pill {
       display: inline;
       padding: 0;
@@ -531,6 +547,9 @@
     }
     function normSym(s) {
       return String(s || "").replace(/^\uFEFF/, "").trim().replace(/\.(NS|BO)$/i, "").replace(/-(EQ|BE|FUT)$/i, "").toUpperCase();
+    }
+    function newsUrl(s) {
+      return `https://news.google.com/search?q=${encodeURIComponent(normSym(s) + " NSE share news")}&hl=en-IN&gl=IN&ceid=IN:en`;
     }
     function hasVal(v) { return v !== null && v !== undefined && String(v).trim() !== ""; }
     function fmtNum(v) {
@@ -1162,7 +1181,7 @@
         const avg = parseFloat(r.Avg_Trade_Pct) || 0;
         return `
           <tr data-sym="${esc(r.Symbol)}">
-            <td><span class="sym-pill">${esc(r.Symbol)}</span></td>
+            <td><span class="sym-pill">${esc(r.Symbol)} <a class="news-dot" href="${newsUrl(r.Symbol)}" target="_blank" rel="noopener noreferrer" title="${esc(r.Symbol)} — Open latest news" onclick="event.stopPropagation()"></a></span></td>
             <td><span class="num-pill">${esc(r.Total_Trades || 0)}</span></td>
             <td><span class="num-pill muted">${esc(r.Invalid_Flips ?? "—")}</span></td>
             <td><span class="num-pill pos">${esc(r.Wins || 0)}</span></td>
@@ -1457,7 +1476,7 @@
       const m = Math.max(0.1, Number(document.getElementById("mMult").value) || 1);
       const atrMode = document.getElementById("mAtr").value || "sma";
       const slMode = document.getElementById("mSlMode").value || "st_red";
-      document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="fut-badge">${esc(tf)} · ST (${p}, ${m})</span>`;
+      document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)} <a class="news-dot" href="${newsUrl(activeSym)}" target="_blank" rel="noopener noreferrer" title="${esc(activeSym)} — Open latest news"></a></span> <span class="fut-badge">${esc(tf)} · ST (${p}, ${m})</span>`;
       document.getElementById("modalMeta").textContent = `${activeSym} (${tf}) live load kar raha hoon...`;
       document.getElementById("modalContent").innerHTML = `<div class="msg">Loading ${esc(activeSym)} ${esc(tf)}...</div>`;
 
@@ -1639,6 +1658,7 @@
     document.getElementById("stSlMode").addEventListener("change", onTopParamsChange);
 
     document.getElementById("tbody").addEventListener("click", e => {
+      if (e.target.closest(".news-dot")) return;
       const tr = e.target.closest("tr[data-sym]");
       if (tr) openModal(tr.dataset.sym);
     });

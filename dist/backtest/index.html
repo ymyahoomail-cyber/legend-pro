@@ -179,7 +179,9 @@
 
     /* Fixed Single-Color Glossy Symbols & Numbers (No Moving Sweep, No Circle/Pill) */
     .sym-pill {
-      display: inline;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       padding: 0;
       border: none;
       border-radius: 0;
@@ -191,6 +193,20 @@
       text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 10px rgba(246, 240, 242, 0.28);
       animation: none;
     }
+    .news-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--up);
+      box-shadow: 0 0 7px var(--up);
+      vertical-align: middle;
+      cursor: pointer;
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+    .news-dot.warn { background: var(--warn); box-shadow: 0 0 7px var(--warn); }
+    .news-dot.red { background: var(--down); box-shadow: 0 0 7px var(--down); }
     .num-pill {
       display: inline;
       padding: 0;
@@ -476,6 +492,10 @@
       return String(s || "").replace(/^\uFEFF/, "").trim().replace(/\.NS$/i, "").toUpperCase();
     }
 
+    function newsUrl(s) {
+      return `https://news.google.com/search?q=${encodeURIComponent(normSym(s) + " NSE share news")}&hl=en-IN&gl=IN&ceid=IN:en`;
+    }
+
     function cleanDate(s) {
       return String(s || "").replace(/\s+00:00:00$/, "").trim();
     }
@@ -662,7 +682,7 @@
         const maxH = hasVal(r.Overall_Max_High) ? `₹${fmtNum(r.Overall_Max_High)}` : "—";
         return `
           <tr data-sym="${esc(sym)}" title="${esc(sym)} ki Green Supertrend dates aur CTC list dekho">
-            <td><span class="sym-pill">${esc(sym)}</span></td>
+            <td><span class="sym-pill">${esc(sym)} <a class="news-dot" href="${newsUrl(sym)}" target="_blank" rel="noopener noreferrer" title="${esc(sym)} — Open latest news" onclick="event.stopPropagation()"></a></span></td>
             <td><span class="num-pill">${esc(r.Total_Trades || 0)}</span></td>
             <td><span class="num-pill pos">${esc(r.Wins || 0)}</span></td>
             <td><span class="num-pill neg">${esc(r.Losses || 0)}</span></td>
@@ -1264,7 +1284,7 @@
       document.getElementById("stMult").value = m;
       document.getElementById("stAtr").value = atrMode;
       document.getElementById("stBadge").textContent = `ST (${p}, ${m})`;
-      document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="st-badge">${esc(currentTF)} · ST (${p}, ${m})</span>`;
+      document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)} <a class="news-dot" href="${newsUrl(activeSym)}" target="_blank" rel="noopener noreferrer" title="${esc(activeSym)} — Open latest news"></a></span> <span class="st-badge">${esc(currentTF)} · ST (${p}, ${m})</span>`;
       document.getElementById("mExport").style.display = "none";
 
       renderSummaryStrip(activeRow);
@@ -1275,7 +1295,7 @@
         const tc = await tryTradesCSV(currentTF);
         if (reqId !== modalReqId) return;
         if (tc.found && tc.bySym.has(activeSym)) {
-          document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
+          document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)} <a class="news-dot" href="${newsUrl(activeSym)}" target="_blank" rel="noopener noreferrer" title="${esc(activeSym)} — Open latest news"></a></span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
           const note = !isDefaultST
             ? `<div class="warn-box">Neeche <b>saved ST (6, 1.5) SMA</b> trades CSV dikh rahi hai (selected ST ${p}, ${m} ${esc(atrMode.toUpperCase())} live calculation ke liye <b>↻ Retry Live</b> ya <b>⭳ Load CSV</b> use karo).</div>`
             : "";
@@ -1312,7 +1332,7 @@
         const tc = await tryTradesCSV(currentTF);
         if (reqId !== modalReqId) return;
         if (tc.found && tc.bySym.has(activeSym)) {
-          document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
+          document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)} <a class="news-dot" href="${newsUrl(activeSym)}" target="_blank" rel="noopener noreferrer" title="${esc(activeSym)} — Open latest news"></a></span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
           renderTradesRows(tc.bySym.get(activeSym), tc.source);
           return;
         }
@@ -1345,7 +1365,7 @@
           const tc = await tryTradesCSV(currentTF);
           if (reqId !== modalReqId) return;
           if (tc.found && tc.bySym.has(activeSym)) {
-            document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)}</span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
+            document.getElementById("modalTitle").innerHTML = `<span class="sym-pill">${esc(activeSym)} <a class="news-dot" href="${newsUrl(activeSym)}" target="_blank" rel="noopener noreferrer" title="${esc(activeSym)} — Open latest news"></a></span> <span class="st-badge">${esc(currentTF)} · ST (6, 1.5) Saved</span>`;
             const warnHtml = `<div class="warn-box"><b>Live ST (${p}, ${m}) ${esc(atrMode.toUpperCase())} fetch fail hua</b> (${esc(err.message)}) — isliye neeche saved <b>ST (6, 1.5) SMA</b> trades CSV (${esc(currentTF)}) dikh rahi hai. Live retry karne ke liye <b>↻ Retry Live</b> dabao ya <b>⭳ Load CSV</b> se OHLC CSV upload karo.</div>`;
             renderTradesRows(tc.bySym.get(activeSym), tc.source, warnHtml);
             return;
@@ -1442,6 +1462,7 @@
     document.getElementById("stMult").addEventListener("change", syncTopST);
 
     document.getElementById("tbody").addEventListener("click", e => {
+      if (e.target.closest(".news-dot")) return;
       const tr = e.target.closest("tr[data-sym]");
       if (tr) openStockModal(tr.dataset.sym);
     });
