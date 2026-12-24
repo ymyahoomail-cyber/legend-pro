@@ -161,7 +161,7 @@ export function Chart({ candles, markers, show, focus, ltp, theme, symbol }: {
   const [stOn, setStOn] = useState(true);
   const [stPeriod, setStPeriod] = useState(6);
   const [stMult, setStMult] = useState(1.5);
-  const [exchange, setExchange] = useState<'NSE' | 'BSE'>('NSE');
+  const [exchange, setExchange] = useState<'BSE' | 'NSE'>('BSE');
   const [reloadKey, setReloadKey] = useState(0);
   const [tvMode, setTvMode] = useState<'embed' | 'script'>('embed');
   const [mode, setMode] = useState<'app' | 'tv'>('tv');
@@ -197,10 +197,12 @@ export function Chart({ candles, markers, show, focus, ltp, theme, symbol }: {
     withdateranges: '1',
     hide_side_toolbar: '0',
     allow_symbol_change: '1',
-    saveimage: '0',
-    toolbarbg: tvTheme === 'dark' ? '#131722' : '#f1f3f6',
+    saveimage: '1',
+    hidesidetoolbar: '0',
   });
-  const embedSrc = `https://s.tradingview.com/widgetembed/?${params.toString()}`;
+  if (showSt) params.set('studies', 'STD;Supertrend');
+
+  const embedSrc = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
   const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
 
   useEffect(() => {
@@ -570,7 +572,7 @@ export function Chart({ candles, markers, show, focus, ltp, theme, symbol }: {
           hide_side_toolbar: false,
           allow_symbol_change: true,
           save_image: false,
-          studies: showSt ? ['MASimple@tv-basicstudies'] : [],
+          studies: showSt ? ['STD;Supertrend'] : [],
         });
       })
       .catch(() => {});
@@ -633,7 +635,7 @@ export function Chart({ candles, markers, show, focus, ltp, theme, symbol }: {
           loading="eager"
           allow="fullscreen"
           referrerPolicy="no-referrer-when-downgrade"
-          style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
+          style={{ width: '100%', height: full ? '84vh' : 460, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
           allowFullScreen
         />
       )}
@@ -651,10 +653,10 @@ export function Chart({ candles, markers, show, focus, ltp, theme, symbol }: {
         )}
         <button
           type="button"
-          onClick={() => setExchange(ex => (ex === 'NSE' ? 'BSE' : 'NSE'))}
-          title="Switch between NSE and BSE chart"
+          onClick={() => setExchange(ex => (ex === 'BSE' ? 'NSE' : 'BSE'))}
+          title="Switch between BSE and NSE chart"
         >
-          {exchange === 'NSE' ? 'NSE → BSE' : 'BSE → NSE'}
+          {exchange === 'BSE' ? 'BSE → NSE' : 'NSE → BSE'}
         </button>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, padding: '2px 7px', border: '1px solid var(--line)', borderRadius: 6, cursor: 'pointer' }}>
           <input type="checkbox" checked={showSt} onChange={() => setStOn(!stOn)} />
@@ -711,7 +713,7 @@ export function Chart({ candles, markers, show, focus, ltp, theme, symbol }: {
       </div>
       {mode === 'tv' && exchange === 'NSE' && (
         <div className="note" style={{ marginTop: 6, fontSize: 11.5 }}>
-          TradingView widgets may not carry NSE data. Use App Chart, try NSE → BSE, or open ↗ TradingView.
+          TradingView widgets may not carry NSE data. Use App Chart, try BSE, or open ↗ TradingView.
         </div>
       )}
       {showSt && stResult && (
