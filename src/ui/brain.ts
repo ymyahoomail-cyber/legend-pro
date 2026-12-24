@@ -1,4 +1,4 @@
-/** Turns one chat message into a reply (A: Local Charts/Patterns + B: Live AI Screener + C: Chat CSV Analyzer + D: Futures Perf Avg Target, 1:1/4, Volume & News Risk Calculator). */
+/** Turns one chat message into a reply (A: Local Charts/Patterns + B: Live AI Screener + C: Chat CSV Analyzer + D: Daily/Weekly Futures Target, Volume, News Risk & 7-Day Impact Calculator). */
 import { Msg, Query, DatasetMeta, TF_LABEL, Timeframe } from '../types';
 import { parseQuery } from '../nlp/parser';
 import { shortPattern } from '../nlp/describe';
@@ -18,22 +18,20 @@ const PATTERN_ATTEMPT_RE = /\b(bullish|bearish|reversal|shooting\s*star|morning\
 
 const OPEN_STOCK_RE = /\b(chart|price|bhav|quote|ohlc|ohlcv|history|data|open|khol|kholo|nikal|nikalo|dikha|dikhao|dekhna|dekho|search|find|dhund|dhundo|bata|batao|bataiye|lagao|laga\s*do|naam\s+ka\s+stock|naam\s+ka\s+share|stock\s+hai|share\s+hai|ke\s+bare|ke\s+baare|about|info|detail|details)\b|चार्ट|भाव|खोलो|निकालो|दिखाओ|बताओ/i;
 const SCREENER_FILTER_RE = /\b(kitne|kaun|konsa|kaunsa|top|gainers?|losers?|breakout|breakdown|screener|screen|aaj|kal|today|yesterday|prev\s+high|previous\s+high|day\s+high|near\s+high|20d|20\s*day|3m|drawdown|gir|gira|gire|fall|drop|down|badha|upar|monday|tuesday|wednesday|thursday|friday|list|compare|vs|versus|all\s+stocks|sab\s+stocks|sabhi\s+stocks|saare\s+stocks)\b|%|कितने|कौन|कौनसा|आज|कल/i;
-const CHAT_QUESTION_RE = /\b(rsi|ema|sma|macd|vwap|supertrend|news|fundamental|dividend|result|earnings|bonus|split|pe\s+ratio|p\/e|market\s*cap|target|tgt|support|resistance|stop\s*loss|sl|tsl|rr|r:r|bo|bd|vol|volume|cmp|btst|eod|oi|iv|buy|sell|hold|kharid|bech|kaisa\s+hai|kyu|kyun|why|compare|versus|vs|sector\s+ke\s+stocks|profit|loss|revenue|debt|ipo)\b/i;
+const CHAT_QUESTION_RE = /\b(rsi|ema|sma|macd|vwap|supertrend|news|fundamental|dividend|result|earnings|bonus|split|pe\s+ratio|p\/e|market\s*cap|target|tgt|support|resistance|stop\s*loss|sl|tsl|rr|r:r|bo|bd|vol|volume|cmp|btst|eod|oi|iv|buy|sell|hold|kharid|bech|kaisa\s+hai|kyu|kyun|why|compare|versus|vs|sector\s+ke\s+stocks|profit|loss|revenue|debt|ipo|impact|weekly|daily)\b/i;
 const ALL_STOCKS_RE = /\b(all|sab|sabhi|saare|list)\b/i;
 
-/** Detects Futures Supertrend Green entry / target / 1:1/4 / volume calculation questions. */
-const FUT_TARGET_RE = /\b(entry|entri|target|targets|tgt|ctc|avr|avg|average|perform\w*|1\s*:\s*1|1\s*:\s*1\/4|1\/4|0\.25|1\s*ratio\s*1|supertrend\s*green|st\s*green|green\s*hua|green\s*flip|kitna\s+uper|kitna\s+point|next\s+day)\b/i;
+/** Detects Daily/Weekly Futures Supertrend target / news / volume calculation questions. */
+const FUT_TARGET_RE = /\b(entry|entri|target|targets|tgt|ctc|avr|avg|average|perform\w*|1\s*:\s*1|1\s*:\s*1\/4|1\/4|0\.25|1\s*ratio\s*1|supertrend\s*green|st\s*green|green\s*hua|green\s*flip|kitna\s+uper|kitna\s+point|next\s+day|news|impact|7\s*days?|weekly|1w|1wk)\b/i;
 
-/** Shared Trading Short Language + News Traffic Light instructions for AI calls. */
+/** Shared Trading Short Language + News Traffic Light + 7-Day Impact instructions. */
 const TRADING_AI_SYSTEM = [
   'You are Legend Pro assistant. Reply in simple Hindi/English hybrid plain text without markdown symbols (no ** or `).',
   'Understand trading short language automatically: SL=Stop Loss, TSL=Trailing SL, TGT=Target, CTC=Cost to Cost, BE=Break Even, R:R=Risk Reward, BO=Breakout, BD=Breakdown, ST=Supertrend, VOL=Volume, CMP=Current Market Price, H/L=High/Low, MKT=Market, ATH=All Time High, 52W=52-Week, CE/PE=Call/Put Option, OI=Open Interest, IV=Implied Volatility, EOD=End of Day, BTST=Buy Today Sell Tomorrow.',
-  'When analysing news/risk for a stock, start with a clear Risk Signal dot:',
-  '🟢 Green Dot — Koi negative news nahi, setup favorable hai.',
-  '🟡 Yellow Dot — Thoda risk hai (caution/strict SL ke saath dekhein).',
-  '🔴 Red Dot — Zyada risk / negative news hai (avoid ya strict SL).',
-  'If positive news exists, state what the news is and its expected impact. If red/negative news exists, state the expected downside/move impact.',
-  'Always end stock/trade analysis with one helpful line for taking a disciplined trade.',
+  'When discussing any stock or news, ALWAYS include:',
+  '1) News Signal Dot: 🟢 Green (positive / no negative news), 🟡 Yellow (moderate risk / mixed), or 🔴 Red (negative news / high risk).',
+  '2) Kya news hai (exact headline/summary in short) aur Next 7 days mein kya impact dal sakta hai.',
+  '3) End with one crisp helpful trade line.',
 ].join(' ');
 
 const lastKnownSymbols = new Set<string>();
@@ -61,6 +59,7 @@ const TICKER_STOPWORDS = new Set([
   'NAME', 'RATE', 'RISK', 'NEWS', 'YEAR', 'WEEK', 'BEST', 'REAL', 'LIVE',
   'FUT', 'AVR', 'AVG', 'HUA', 'LIYA', 'LIYE', 'KITNA', 'POINT', 'POINTS',
   'PRICE', 'ENTRY', 'DAILY', 'GREEN', 'RATIO', 'SHARE', 'STOCK', 'TARGET',
+  'WEEKLY', 'IMPACT', 'DAYS', 'BATAO',
 ]);
 
 function extractMentionedStockChips(text: string): string {
@@ -93,7 +92,7 @@ const ALIASES: [RegExp, string, string][] = [
 
 function detectTf(t: string): Timeframe | null {
   if (/\b(monthly|1mo|month)\b|मासिक/i.test(t)) return '1M';
-  if (/\b(weekly|1w|week|hafte)\b|साप्ताहिक|वीकली/i.test(t)) return '1w';
+  if (/\b(weekly|1w|1wk|week|hafte)\b|साप्ताहिक|वीकली/i.test(t)) return '1w';
   if (/\b(daily|1d|day|roz)\b|दैनिक|डेली/i.test(t)) return '1d';
   if (/\b(4h|4\s*hour)\b/i.test(t)) return '4h';
   if (/\b(1h|60m|hourly|hour)\b/i.test(t)) return '1h';
@@ -118,7 +117,7 @@ function onStock(q: Query, symbol: string, exchange: Query['exchange'], metas: D
 }
 
 /* =========================
- * D: Futures Supertrend Performance Avg Target, 1:1/4 & Volume Calculator
+ * D: Daily/Weekly Futures Target, Volume, News Risk & 7-Day Impact Calculator
  * ========================= */
 type BtCandle = { t: string; o: number; h: number; l: number; c: number; v: number };
 
@@ -127,7 +126,7 @@ function isFuturesTargetCalcQuery(text: string): boolean {
   if (!FUT_TARGET_RE.test(t)) return false;
   const hasStock = extractCandidateTicker(t) !== null;
   const hasPrice = /\b\d+(?:\.\d+)?\b/.test(t);
-  return hasStock && (hasPrice || /\b(target|tgt|ctc|avr|avg|average|perform\w*|supertrend\s*green|green\s*hua|1\s*:\s*1|1\/4|0\.25|kitna\s+uper|kitna\s+point|next\s+day)\b/i.test(t));
+  return hasStock && (hasPrice || /\b(target|tgt|ctc|avr|avg|average|perform\w*|supertrend\s*green|green\s*hua|1\s*:\s*1|1\/4|0\.25|kitna\s+uper|kitna\s+point|next\s+day|news|impact|7\s*days?|weekly|1w|1wk)\b/i.test(t));
 }
 
 function extractCandidateTicker(text: string): string | null {
@@ -211,11 +210,65 @@ function calcSupertrendSMA(candles: BtCandle[], period = 6, mult = 1) {
   return candles.map((c, i) => ({ ...c, dir: trend[i], valid: atr[i] !== null })).filter(r => r.valid);
 }
 
+/** Fetches optional news risk from AI endpoint so News-Based Target & 7-Day Impact are always populated. */
+async function fetchNewsSignalForStock(sym: string, tfLabel: string, baseEntry: number, estVolPts: number, signal?: AbortSignal): Promise<{
+  dot: string;
+  label: string;
+  summary: string;
+  impact7d: string;
+  newsPts: number;
+  newsPct: number;
+}> {
+  const fallback = {
+    dot: '🟡',
+    label: 'Yellow (Check News Link)',
+    summary: `${sym} ke liye latest exchange filing/news link open karke verify karein.`,
+    impact7d: `Next 7 days mein normal trend/volume ke hisaab se ±${estVolPts.toFixed(2)} pts se zyada swing possible hai.`,
+    newsPts: estVolPts * 0.8,
+    newsPct: baseEntry > 0 ? ((estVolPts * 0.8) / baseEntry) * 100 : 0,
+  };
+  try {
+    const res = await fetch('/api/ai', {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', 'x-legend-pro': '1' },
+      body: JSON.stringify({
+        system: 'Return ONLY a strict compact JSON object with keys: dot ("GREEN"|"YELLOW"|"RED"), summary (short Hindi/English sentence of latest news or risk), impact7d (short 1-line impact for next 7 days), biasMult (number between -1.5 and 1.5). No markdown, no extra text.',
+        user: `Stock: ${sym} (NSE, ${tfLabel}). Estimate current news sentiment, key news summary, and next 7 days impact.`,
+      }),
+    });
+    if (!res.ok) return fallback;
+    const raw = (await res.text()).trim();
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return fallback;
+    const parsed = JSON.parse(jsonMatch[0]);
+    const d = String(parsed?.dot || 'YELLOW').toUpperCase();
+    const dot = d === 'GREEN' ? '🟢' : d === 'RED' ? '🔴' : '🟡';
+    const label = d === 'GREEN' ? 'Green (Positive / Low Risk)' : d === 'RED' ? 'Red (Negative / High Risk)' : 'Yellow (Mixed / Caution)';
+    const bias = Math.max(-1.5, Math.min(1.5, Number(parsed?.biasMult) || (d === 'GREEN' ? 0.9 : d === 'RED' ? -0.9 : 0.4)));
+    const newsPts = estVolPts * bias;
+    const newsPct = baseEntry > 0 ? (newsPts / baseEntry) * 100 : 0;
+    return {
+      dot,
+      label,
+      summary: String(parsed?.summary || fallback.summary),
+      impact7d: String(parsed?.impact7d || fallback.impact7d),
+      newsPts,
+      newsPct,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal): Promise<string | null> {
   const sym = extractCandidateTicker(rawQuery);
   if (!sym) return null;
   const { entryPrice: userEntry, candleSize: userSize } = parseEntryAndSize(rawQuery);
-  const tf = /\b(weekly|1w|1wk)\b/i.test(rawQuery) ? '1wk' : '1d';
+  const isWeekly = /\b(weekly|1w|1wk|hafte|week)\b|साप्ताहिक|वीकली/i.test(rawQuery);
+  const tf = isWeekly ? '1wk' : '1d';
+  const tfLabel = isWeekly ? 'WEEKLY' : 'DAILY';
+  const nextLabel = isWeekly ? 'Next-Week' : 'Next-Day';
 
   try {
     const res = await fetch(`/api/backtest-candles?symbol=${encodeURIComponent(sym)}&tf=${tf}`, {
@@ -228,13 +281,12 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
     const stRows = calcSupertrendSMA(candles, 6, 1);
     if (stRows.length < 15) return null;
 
-    // Run exact Futures rule over history to measure real stock performance (MFE)
     const mults: number[] = [];
     const maxPtsArr: number[] = [];
     const maxPctArr: number[] = [];
-    let qtrHits = 0; // 1:1/4 (0.25x) target hit count
-    let ctcHits = 0; // 1:1/2 (0.50x) target hit count
-    let t11Hits = 0; // 1:1   (1.00x) target hit count
+    let qtrHits = 0; // 1:1/4 (0.25x)
+    let ctcHits = 0; // 0.50x
+    let t11Hits = 0; // 1:1 (1.00x)
     let totalValid = 0;
     let invalidCount = 0;
 
@@ -317,9 +369,12 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
     const baseSize = userSize ?? (lastFlip && lastFlip.size > 0 ? lastFlip.size : Math.max(0.5, lastBar.h - lastBar.l));
     const baseEntry = userEntry ?? (lastFlip ? lastFlip.h : lastBar.c);
 
-    const qtrPrice = baseEntry + baseSize * 0.25;
-    const ctcPrice = baseEntry + baseSize * 0.5;
-    const t11Price = baseEntry + baseSize;
+    const qtrPts = baseSize * 0.25;
+    const qtrPrice = baseEntry + qtrPts;
+    const ctcPts = baseSize * 0.5;
+    const ctcPrice = baseEntry + ctcPts;
+    const t11Pts = baseSize * 1.0;
+    const t11Price = baseEntry + t11Pts;
     const perfAvgPts = baseSize * safeAvgMult;
     const perfAvgPrice = baseEntry + perfAvgPts;
     const perfAvgPct = baseEntry > 0 ? (perfAvgPts / baseEntry) * 100 : 0;
@@ -328,7 +383,7 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
     const ctcRate = ((ctcHits / totalValid) * 100).toFixed(1);
     const t11Rate = ((t11Hits / totalValid) * 100).toFixed(1);
 
-    // Volume-based next-day upside estimate (using 20-bar avg volume & range)
+    // Volume-Based Estimate (20-bar avg volume & range)
     const volSlice = stRows.slice(-21, -1);
     const avgVol20 = volSlice.length ? volSlice.reduce((a, b) => a + (b.v || 0), 0) / volSlice.length : 0;
     const lastVol = lastBar.v || 0;
@@ -336,22 +391,22 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
     const avgRange20 = volSlice.length ? volSlice.reduce((a, b) => a + Math.max(0, b.h - b.l), 0) / volSlice.length : baseSize;
     const volBoost = Math.max(0.7, Math.min(volRatio, 1.8));
     const estVolPts = avgRange20 * 0.55 * volBoost;
+    const estVolPrice = baseEntry + estVolPts;
     const estVolPct = baseEntry > 0 ? (estVolPts / baseEntry) * 100 : 0;
     const volLabel = volRatio >= 1.5 ? 'High VOL Spike' : volRatio >= 1.1 ? 'Above Avg VOL' : volRatio >= 0.8 ? 'Normal VOL' : 'Low VOL';
 
+    // News-Based Estimate & 7-Day Impact
+    const news = await fetchNewsSignalForStock(sym, tfLabel, baseEntry, estVolPts, signal);
+    const newsTargetPrice = baseEntry + news.newsPts;
+    const newsSign = news.newsPts >= 0 ? '+' : '';
+
     const out = [
       `Hello, main Legend Pro assistant hoon.`,
-      `${sym} (${tf.toUpperCase()} · ST 6, 1) — Live Performance, 1:1/4, Volume & Target Analysis`,
+      `${sym} (${tfLabel} · ST 6, 1) — Live Performance, Volume, News & 7-Day Impact`,
       ``,
       `Inputs used:`,
       `• Entry Price (CMP/Flip High): ₹${baseEntry.toFixed(2)}${userEntry ? ' (aapke hisab se)' : ' (latest flip high)'}`,
       `• Candle Size (H−L): ${baseSize.toFixed(2)} pts${userSize ? ' (aapke hisab se)' : ' (latest green flip candle)'}`,
-      ``,
-      `Targets & Expected Move:`,
-      `• 1:1/4 Target (0.25x): ₹${qtrPrice.toFixed(2)} (+${(baseSize * 0.25).toFixed(2)} pts | +${(((baseSize * 0.25) / baseEntry) * 100).toFixed(2)}%)`,
-      `• CTC Target (0.50x): ₹${ctcPrice.toFixed(2)} (+${(baseSize * 0.5).toFixed(2)} pts | +${(((baseSize * 0.5) / baseEntry) * 100).toFixed(2)}%)`,
-      `• 1:1 Target (1.00x): ₹${t11Price.toFixed(2)} (+${baseSize.toFixed(2)} pts | +${((baseSize / baseEntry) * 100).toFixed(2)}%)`,
-      `• Performance Avg Target (${safeAvgMult.toFixed(2)}x): ₹${perfAvgPrice.toFixed(2)} (+${perfAvgPts.toFixed(2)} pts | +${perfAvgPct.toFixed(2)}%)`,
       ``,
       `${sym} Historical Performance (${totalValid} valid trades, ${invalidCount} invalid flips):`,
       `• Avg Move (Entry se Max High tak): +${avgPtsHist.toFixed(2)} pts (+${avgPctHist.toFixed(2)}% | ${avgMult.toFixed(2)}x candle size)`,
@@ -360,16 +415,31 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
       `• CTC (0.50x) Hit Rate: ${ctcHits}/${totalValid} (${ctcRate}%)`,
       `• 1:1 (1.00x) Hit Rate: ${t11Hits}/${totalValid} (${t11Rate}%)`,
       ``,
-      `Volume-Based Next-Day Estimate:`,
-      `• VOL Status: ${volLabel} (${volRatio.toFixed(2)}x of 20-day avg)`,
-      `• Expected Next-Day Upside (approx): +${estVolPts.toFixed(2)} pts (+${estVolPct.toFixed(2)}%)`,
+      `Volume-Based ${nextLabel} Estimate:`,
+      `• VOL Status: ${volLabel} (${volRatio.toFixed(2)}x of 20-bar avg)`,
+      `• Expected ${nextLabel} Target: ₹${estVolPrice.toFixed(2)} (+${estVolPts.toFixed(2)} pts | +${estVolPct.toFixed(2)}%)`,
       ``,
-      `News & Risk Check: Technical data ke saath latest news verify karne ke liye "${sym} news risk" likhein (🟢 Green = safe, 🟡 Yellow = caution, 🔴 Red = high risk).`,
+      `News & 7-Day Impact:`,
+      `• Signal: ${news.dot} ${news.label}`,
+      `• Kya News Hai: ${news.summary}`,
+      `• Next 7 Days Impact: ${news.impact7d}`,
+      `• News-Based Target: ₹${newsTargetPrice.toFixed(2)} (${newsSign}${news.newsPts.toFixed(2)} pts | ${newsSign}${news.newsPct.toFixed(2)}%)`,
+      ``,
+      `┌────────────────────────────────────────┐`,
+      `│ ${sym} (${tfLabel}) — ALL TARGETS SUMMARY BOX`,
+      `├────────────────────────────────────────┤`,
+      `│ 0.25x (1:1/4) : ₹${qtrPrice.toFixed(2)} (+${qtrPts.toFixed(2)} pts | +${((qtrPts / baseEntry) * 100).toFixed(2)}%)`,
+      `│ CTC (0.50x)   : ₹${ctcPrice.toFixed(2)} (+${ctcPts.toFixed(2)} pts | +${((ctcPts / baseEntry) * 100).toFixed(2)}%)`,
+      `│ 1:1 (1.00x)   : ₹${t11Price.toFixed(2)} (+${t11Pts.toFixed(2)} pts | +${((t11Pts / baseEntry) * 100).toFixed(2)}%)`,
+      `│ Performance   : ₹${perfAvgPrice.toFixed(2)} (+${perfAvgPts.toFixed(2)} pts | +${perfAvgPct.toFixed(2)}%)`,
+      `│ Volume-Based  : ₹${estVolPrice.toFixed(2)} (+${estVolPts.toFixed(2)} pts | +${estVolPct.toFixed(2)}%)`,
+      `│ News-Based    : ₹${newsTargetPrice.toFixed(2)} (${newsSign}${news.newsPts.toFixed(2)} pts | ${newsSign}${news.newsPct.toFixed(2)}%) ${news.dot}`,
+      `└────────────────────────────────────────┘`,
       ``,
       safeAvgMult < 0.85
-        ? `Helpful Trade Line: ${sym} aksar 1:1 se pehle ghum jata hai (avg ${safeAvgMult.toFixed(2)}x), isliye ₹${perfAvgPrice.toFixed(2)} par safe booking ya CTC (₹${ctcPrice.toFixed(2)}) par SL trail karein — capital bachana pehla target hai.`
-        : `Helpful Trade Line: ${sym} ka momentum strong hai (avg ${safeAvgMult.toFixed(2)}x) — CTC ₹${ctcPrice.toFixed(2)} ke baad TSL laga kar 1:1 TGT (₹${t11Price.toFixed(2)}) hold karna disciplined trade hai.`,
-      `[[📈 ${sym} Chart|chart ${sym}]] [[📰 ${sym} News Risk|${sym} news risk]]`,
+        ? `Helpful Trade Line: ${sym} (${tfLabel}) aksar 1:1 se pehle ghum jata hai (avg ${safeAvgMult.toFixed(2)}x), isliye ₹${perfAvgPrice.toFixed(2)} par safe booking ya CTC (₹${ctcPrice.toFixed(2)}) par SL trail karein — capital bachana pehla target hai.`
+        : `Helpful Trade Line: ${sym} (${tfLabel}) ka momentum strong hai (avg ${safeAvgMult.toFixed(2)}x) — CTC ₹${ctcPrice.toFixed(2)} ke baad TSL laga kar 1:1 TGT (₹${t11Price.toFixed(2)}) hold karna disciplined trade hai.`,
+      `[[📈 ${sym} Chart|chart ${sym}]] [[${isWeekly ? '📅 Daily batao' : '📆 Weekly batao'}|${sym} ${isWeekly ? 'daily' : 'weekly'} batao]] [[📰 ${sym} News|${sym} news risk]]`,
     ];
     return out.join('\n');
   } catch {
@@ -1208,9 +1278,9 @@ async function streamAiText(systemPrompt: string, userPrompt: string, opts: Resp
 export async function askAIScreener(query: string, opts: RespondOptions = {}): Promise<string> {
   const cleanQuery = String(query || '').trim();
 
-  // D: Live Futures Supertrend Performance Avg Target, 1:1/4 & Volume Calculator
+  // D: Daily/Weekly Futures Target, Volume, News Risk & 7-Day Impact Calculator
   if (isFuturesTargetCalcQuery(cleanQuery)) {
-    opts.onChunk?.('Live historical performance, 1:1/4 aur volume calculate kar raha hoon...');
+    opts.onChunk?.('Live historical performance, volume, news risk & 7-day impact calculate kar raha hoon...');
     const targetReport = await runFuturesTargetAnalysis(cleanQuery, opts.signal);
     if (targetReport) {
       opts.onChunk?.(targetReport);
@@ -1298,7 +1368,7 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
 
   if (HELP.test(t)) return make(context, { kind: 'help' });
 
-  // Route Futures Supertrend target & performance avg calculation directly to AI calculator
+  // Route Daily/Weekly Futures Supertrend target, news & 7-day impact calculation directly to AI calculator
   if (isFuturesTargetCalcQuery(t)) {
     return make(context, { kind: 'text', text: '', askAI: t });
   }
@@ -1328,56 +1398,4 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
   }
 
   const hits = findSymbols(t, known);
-  const seenSyms = new Set<string>();
-  const uniqueHits = hits.filter(h => { if (seenSyms.has(h.symbol)) return false; seenSyms.add(h.symbol); return true; });
-  if (MARKET_WIDE_RE.test(t) && uniqueHits.length === 0) return make(context, { kind: 'text', text: '', askAI: t });
-
-  const cleaned = t.toLowerCase().replace(/\b(nse|bse|stock|stocks|share|shares|chart|price|ohlc|ohlcv|history|data|weekly|daily|monthly|yearly|last|pichhle|pichle|year|years|yr|yrs|saal|ka|ki|ke|dikhao|batao|chahiye|de|do|show|all|sab|sara|sare|saare|limited|ltd|\d+)\b/g, '').replace(/\s+/g, ' ').trim();
-  if (uniqueHits.length > 1 && !wantsPattern && !isScreenerFilter && !isChatQuestion && (cleaned === hits[0].match || OPEN_STOCK_RE.test(t))) {
-    return make(context, { kind: 'text', text: `${uniqueHits.length} shares mile:\n${uniqueHits.map(h => h.symbol).join(', ')}\n\nInme se kisi ek ka naam/symbol likho (jaise "${uniqueHits[0].symbol} weekly chart").` });
-  }
-
-  const sym = uniqueHits[0] ?? null;
-  const bare = Boolean(sym && cleaned === sym.match);
-  const ticker = /^[A-Z][A-Z0-9&-]{1,19}$/.test(t) && !RUN.test(t) && !(isScreenerFilter && !sym);
-  const conversationalStock = Boolean(sym && uniqueHits.length === 1 && !wantsPattern && !isScreenerFilter && !isChatQuestion && (bare || SHOW.test(t) || explicitTf || explicitYears || OPEN_STOCK_RE.test(t) || wordCount <= 10));
-
-  if ((bare || ticker || conversationalStock) && !wantsPattern) {
-    const clearPattern = SHOW.test(t) || Boolean(explicitTf) || Boolean(explicitYears) || (!bare && !ticker && OPEN_STOCK_RE.test(t));
-    const q = { ...onStock(context, sym ? sym.symbol : t.replace(/-EQ$/, ''), sym?.exchange ?? context.exchange, metas, explicitTf), years: explicitYears ?? context.years, pattern: clearPattern ? undefined : context.pattern };
-    return make(q, { kind: 'stock', query: q });
-  }
-  if (sym && !wantsPattern && (SHOW.test(t) || explicitTf || explicitYears)) {
-    const q = { ...onStock(context, sym.symbol, sym.exchange ?? context.exchange, metas, explicitTf), years: explicitYears ?? context.years, pattern: undefined };
-    return make(q, { kind: 'stock', query: q });
-  }
-
-  const p = parseQuery(t, context, known);
-  let q = p.query;
-  if (explicitTf) q = { ...q, timeframe: explicitTf };
-  if (explicitYears) q = { ...q, years: explicitYears };
-  if (q.symbol !== context.symbol) q = onStock(q, q.symbol, q.exchange, metas, explicitTf);
-  const notes = [...new Set(p.assumptions)];
-  const warnings = looksLikePatternAttempt ? p.questions : p.questions.filter(w => !/measurable rules|Rule Builder/i.test(w));
-  const changed = JSON.stringify(q.pattern) !== JSON.stringify(context.pattern);
-  const understood = p.changes.length > 0;
-  const mentionedCtxSym = Boolean(context.symbol && new RegExp(`\\b${escapeRe(context.symbol)}\\b`, 'i').test(t));
-
-  if (!wantsPattern && !isScreenerFilter && !isChatQuestion && ((q.symbol && q.symbol !== context.symbol) || mentionedCtxSym) && (SHOW.test(t) || OPEN_STOCK_RE.test(t) || wordCount <= 10)) {
-    const sq = { ...q, pattern: undefined };
-    return make(sq, { kind: 'stock', query: sq, warnings: warnings.length ? warnings : undefined });
-  }
-  if (!understood) {
-    if (SHOW.test(t) && q.symbol && !wantsPattern) return make({ ...q, pattern: undefined }, { kind: 'stock', query: { ...q, pattern: undefined } });
-    return make(context, { kind: 'text', warnings: warnings.length ? warnings : undefined, askAI: t });
-  }
-  if (!q.pattern?.setup.length || (SHOW.test(t) && !wantsPattern)) {
-    if (q.symbol) return make({ ...q, pattern: undefined }, { kind: 'stock', query: { ...q, pattern: undefined }, warnings: warnings.length ? warnings : undefined });
-    return make(context, { kind: 'text', text: p.changes.join(' · ') + '. Ab stock ka naam ya pattern batayiye.', warnings: warnings.length ? warnings : undefined });
-  }
-  const modified = p.changes.some(c => c.startsWith('Changed'));
-  if (!hasRun || (changed && !modified) || !q.symbol) return make(q, { kind: 'rules', query: q, notes, warnings, text: q.symbol ? undefined : 'Stock ka naam bhi batayiye.' });
-  return make(q, { kind: 'result', query: q, notes, warnings });
-}
-
-export const titleFor = (q: Query, text: string) => q.symbol ? `${q.symbol} ${q.pattern ? '· ' + shortPattern(q.pattern) : '· ' + TF_LABEL[q.timeframe]}` : text.slice(0, 40);
+  const seenSyms = new
