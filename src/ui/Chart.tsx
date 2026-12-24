@@ -102,6 +102,7 @@ export function Chart({ candles, show, theme, symbol }: {
   const [stMult, setStMult] = useState(1.5);
   const [exchange, setExchange] = useState<'NSE' | 'BSE'>('NSE');
   const [reloadKey, setReloadKey] = useState(0);
+  const [mode, setMode] = useState<'local' | 'tv'>('local');
 
   const showSt = show.st ?? stOn;
   const tvTheme = theme === 'light' ? 'light' : 'dark';
@@ -114,6 +115,39 @@ export function Chart({ candles, show, theme, symbol }: {
     () => (showSt ? calcSupertrend(candles, stPeriod, stMult) : null),
     [candles, showSt, stPeriod, stMult]
   );
+
+  const visibleCandles = useMemo(() => (candles || []).slice(-120), [candles]);
+  const localChart = useMemo(() => {
+    if (!visibleCandles.length) return null;
+    const minL = Math.min(...visibleCandles.map(c => c.l));
+    const maxH = Math.max(...visibleCandles.map(c => c.h));
+    const span = Math.max(1e-6, maxH - minL);
+    const w = 640;
+    const h = 320;
+    const pad = 16;
+    const step = (w - pad * 2) / visibleCandles.length;
+    const yOf = (p: number) => pad + (1 - (p - minL) / span) * (h - pad * 2);
+    const bars = visibleCandles.map((c, i) => {
+      const x = pad + i * step + step * 0.5;
+      const bw = Math.max(2, step * 0.62);
+      const up = c.c >= c.o;
+      const color = up ? '#22c55e' : '#ef4444';
+      return {
+        key: `${c.t}-${i}`,
+        x,
+        bw,
+        color,
+        yH: yOf(c.h),
+        yL: yOf(c.l),
+        yO: yOf(c.o),
+        yC: yOf(c.c),
+      };
+    });
+    const stPts = stResult
+      ? visibleCandles.map((c, i) => `${pad + i * step + step * 0.5},${yOf(stResult.value)}`).join(' ')
+      : '';
+    return { w, h, minL, maxH, bars, stPts };
+  }, [visibleCandles, stResult]);
 
   const params = new URLSearchParams({
     symbol: tvSymbol,
@@ -134,17 +168,68 @@ export function Chart({ candles, show, theme, symbol }: {
 
   return (
     <div className={full ? 'chartbox full' : 'chartbox'}>
-      <iframe
-        key={`${tvSymbol}-${tvTheme}-${reloadKey}`}
-        src={src}
-        title={`TradingView ${tvSymbol}`}
-        loading="eager"
-        allow="fullscreen"
-        referrerPolicy="no-referrer-when-downgrade"
-        style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
-        allowFullScreen
-      />
+      {mode === 'local' && localChart ? (
+        <div
+          style={{
+            width: '100%',
+            height: full ? '84vh' : 420,
+            borderRadius: 10,
+            background: tvTheme === 'dark' ? '#131722' : '#fff',
+            border: '1px solid var(--line)',
+            padding: 8,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, opacity: 0.85 }}>
+            <b>{tvSymbol} · Local Candles ({visibleCandles.length})</b>
+            <span>H: ₹{localChart.maxH.toFixed(2)} · L: ₹{localChart.minL.toFixed(2)}</span>
+          </div>
+          <svg
+            key={`${tvSymbol}-${reloadKey}`}
+            viewBox={`0 0 ${localChart.w} ${localChart.h}`}
+            style={{ width: '100%', height: '92%', display: 'block' }}
+          >
+            {localChart.bars.map(b => (
+              <g key={b.key}>
+                <line x1={b.x} x2={b.x} y1={b.yH} y2={b.yL} stroke={b.color} strokeWidth={1.2} />
+                <rect
+                  x={b.x - b.bw / 2}
+                  y={Math.min(b.yO, b.yC)}
+                  width={b.bw}
+                  height={Math.max(2, Math.abs(b.yC - b.yO))}
+                  fill={b.color}
+                />
+              </g>
+            ))}
+            {showSt && localChart.stPts && (
+              <polyline
+                fill="none"
+                stroke={stResult?.trend === 'BULLISH' ? '#22c55e' : '#ef4444'}
+                strokeWidth={2}
+                strokeDasharray="5 3"
+                points={localChart.stPts}
+              />
+            )}
+          </svg>
+        </div>
+      ) : (
+        <iframe
+          key={`${tvSymbol}-${tvTheme}-${reloadKey}`}
+          src={src}
+          title={`TradingView ${tvSymbol}`}
+          loading="eager"
+          allow="fullscreen"
+          referrerPolicy="no-referrer-when-downgrade"
+          style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
+          allowFullScreen
+        />
+      )}
       <div className="chartbtns" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <button type="button" onClick={() => setMode(m => (m === 'local' ? 'tv' : 'local'))}>
+          {mode === 'local' ? 'TV Widget' : 'Local Chart'}
+        </button>
         <button
           type="button"
           onClick={() => setExchange(ex => (ex === 'NSE' ? 'BSE' : 'NSE'))}
