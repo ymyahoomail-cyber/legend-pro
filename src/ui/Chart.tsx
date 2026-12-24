@@ -132,6 +132,7 @@ export function Chart({ candles, show, theme, symbol }: {
   const [stMult, setStMult] = useState(1.5);
   const [exchange, setExchange] = useState<'NSE' | 'BSE'>('NSE');
   const [reloadKey, setReloadKey] = useState(0);
+  const [tvMode, setTvMode] = useState<'embed' | 'script'>('embed');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const containerId = useMemo(() => `tv_chart_${Math.random().toString(36).slice(2, 9)}`, []);
 
@@ -147,7 +148,24 @@ export function Chart({ candles, show, theme, symbol }: {
     [candles, showSt, stPeriod, stMult]
   );
 
+  const params = new URLSearchParams({
+    symbol: tvSymbol,
+    interval: 'D',
+    timezone: 'Asia/Kolkata',
+    theme: tvTheme,
+    style: '1',
+    locale: 'en',
+    withdateranges: '1',
+    hide_side_toolbar: '0',
+    allow_symbol_change: '1',
+    saveimage: '0',
+    toolbarbg: tvTheme === 'dark' ? '#131722' : '#f1f3f6',
+  });
+  const embedSrc = `https://s.tradingview.com/widgetembed/?${params.toString()}`;
+  const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
+
   useEffect(() => {
+    if (tvMode !== 'script') return;
     let active = true;
     const host = containerRef.current;
     if (!host) return;
@@ -178,24 +196,42 @@ export function Chart({ candles, show, theme, symbol }: {
       active = false;
       if (containerRef.current) containerRef.current.innerHTML = '';
     };
-  }, [containerId, tvSymbol, tvTheme, showSt, reloadKey]);
-
-  const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
+  }, [tvMode, containerId, tvSymbol, tvTheme, showSt, reloadKey]);
 
   return (
     <div className={full ? 'chartbox full' : 'chartbox'}>
-      <div
-        style={{
-          width: '100%',
-          height: full ? '84vh' : 420,
-          borderRadius: 10,
-          overflow: 'hidden',
-          background: tvTheme === 'dark' ? '#131722' : '#fff',
-        }}
-      >
-        <div id={containerId} ref={containerRef} style={{ width: '100%', height: '100%' }} />
-      </div>
+      {tvMode === 'script' ? (
+        <div
+          style={{
+            width: '100%',
+            height: full ? '84vh' : 420,
+            borderRadius: 10,
+            overflow: 'hidden',
+            background: tvTheme === 'dark' ? '#131722' : '#fff',
+          }}
+        >
+          <div id={containerId} ref={containerRef} style={{ width: '100%', height: '100%' }} />
+        </div>
+      ) : (
+        <iframe
+          key={`${tvSymbol}-${tvTheme}-${reloadKey}`}
+          src={embedSrc}
+          title={`TradingView ${tvSymbol}`}
+          loading="eager"
+          allow="fullscreen"
+          referrerPolicy="no-referrer-when-downgrade"
+          style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
+          allowFullScreen
+        />
+      )}
       <div className="chartbtns" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <button
+          type="button"
+          onClick={() => setTvMode(m => (m === 'embed' ? 'script' : 'embed'))}
+          title="Switch TradingView embed mode"
+        >
+          {tvMode === 'embed' ? 'TV Script' : 'TV Embed'}
+        </button>
         <button
           type="button"
           onClick={() => setExchange(ex => (ex === 'NSE' ? 'BSE' : 'NSE'))}
