@@ -33,6 +33,10 @@ export function createApp(env = process.env) {
     llmUrl: (env.LLM_BASE_URL || '').trim().replace(/\/chat\/completions\/?$/, '').replace(/\/$/, ''),
     llmKey: (env.LLM_API_KEY || '').trim(),
     llmModel: (env.LLM_MODEL || '').trim(),
+    geminiKey: (env.GEMINI_API_KEY || '').trim(),
+    geminiModel: (env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
+    groqKey: (env.GROQ_API_KEY || '').trim(),
+    groqModel: (env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim(),
     renderOrigin: (env.RENDER_ORIGIN || '').trim().replace(/\/$/, ''),
     appDir: env.APP_DIR || join(HERE, '..', 'dist'), sessionFile: env.SESSION_FILE || join(HERE, '.session.enc'), secure: env.INSECURE_COOKIE !== '1',
     gap: Number(env.REQUEST_GAP_MS ?? 400),
@@ -40,6 +44,13 @@ export function createApp(env = process.env) {
   if (cfg.password.length < 12) throw new Error('APP_PASSWORD must be set and at least 12 characters.');
   const key = createHash('sha256').update('legend-pro|' + cfg.password + '|' + cfg.apiKey).digest();
   const configured = () => !!(cfg.apiKey && cfg.clientCode);
+  const aiProviders = () => {
+    const list = [];
+    if (cfg.geminiKey) list.push({ name: 'Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', key: cfg.geminiKey, model: cfg.geminiModel });
+    if (cfg.groqKey) list.push({ name: 'Groq', url: 'https://api.groq.com/openai/v1', key: cfg.groqKey, model: cfg.groqModel });
+    if (cfg.llmUrl && cfg.llmKey && cfg.llmModel) list.push({ name: 'CustomLLM', url: cfg.llmUrl, key: cfg.llmKey, model: cfg.llmModel });
+    return list;
+  };
   // Free, unofficial Yahoo Finance chart/search endpoints. No broker login or API key.
   const publicData = true;
 
@@ -402,7 +413,7 @@ export function createApp(env = process.env) {
 
     if (path === '/api/status') {
       const u = unlocked(req), a = active();
-      return json(res, 200, { server: true, unlocked: u, ...(u ? { configured: configured(), connected: !!a, marketData: publicData, provider: 'Yahoo Finance (unofficial)', expiresAt: a?.expiresAt ?? null, client: a?.client ?? null, expired: !!session && !a, ai: !!(cfg.llmUrl && cfg.llmKey && cfg.llmModel), feed: feed.state } : {}) });
+      return json(res, 200, { server: true, unlocked: u, ...(u ? { configured: configured(), connected: !!a, marketData: publicData, provider: 'Yahoo Finance (unofficial)', expiresAt: a?.expiresAt ?? null, client: a?.client ?? null, expired: !!session && !a, ai: aiProviders().length > 0, feed: feed.state } : {}) });
     }
     if (path === '/api/unlock' && req.method === 'POST') {
       fails = fails.filter(t => Date.now() - t < 900000);
@@ -459,38 +470,43 @@ export function createApp(env = process.env) {
       return;
     }
     if (path === '/api/ai' && req.method === 'POST') {
-      if (!(cfg.llmUrl && cfg.llmKey && cfg.llmModel)) throw fail(503, 'No AI model is configured on the server.');
+      const providers = aiProviders();
+      if (!providers.length) throw fail(503, 'No AI model is configured on the server.');
       const { system, user } = await body(req);
       const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), 45000);
+      const timer = setTimeout(() => abort.abort(), 50000);
       res.on('close', () => { clearTimeout(timer); abort.abort(); });
-      let up;
-      try {
-        up = await fetch(cfg.llmUrl + '/chat/completions', {
-          method: 'POST',
-          signal: abort.signal,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.llmKey },
-          body: JSON.stringify({
-            model: cfg.llmModel,
-            stream: true,
-            temperature: 0.2,
-            max_tokens: 700,
-            messages: [
-              { role: 'system', content: String(system).slice(0, 6000) },
-              { role: 'user', content: String(user).slice(0, 12000) },
-            ],
-          }),
-        });
-      } catch (e) {
-        clearTimeout(timer);
-        console.error('AI fetch error:', e?.message || e);
-        throw fail(502, `AI upstream unreachable: ${e?.message || 'timeout'}`);
+      let up = null, lastErr = 'All AI providers failed';
+      for (const p of providers) {
+        try {
+          const r = await fetch(p.url + '/chat/completions', {
+            method: 'POST',
+            signal: abort.signal,
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + p.key },
+            body: JSON.stringify({
+              model: p.model,
+              stream: true,
+              temperature: 0.3,
+              max_tokens: 2048,
+              messages: [
+                { role: 'system', content: String(system).slice(0, 6000) },
+                { role: 'user', content: String(user).slice(0, 12000) },
+              ],
+            }),
+          });
+          if (r.ok && r.body) { up = r; break; }
+          const errTxt = await r.text().catch(() => '');
+          lastErr = `${p.name} ${r.status}: ${errTxt.slice(0, 180)}`;
+          console.error('AI fallback skip:', lastErr);
+        } catch (e) {
+          lastErr = `${p.name}: ${e?.message || 'timeout'}`;
+          console.error('AI fallback skip:', lastErr);
+          if (abort.signal.aborted) break;
+        }
       }
-      if (!up.ok || !up.body) {
+      if (!up || !up.body) {
         clearTimeout(timer);
-        const errTxt = await up.text().catch(() => '');
-        console.error('AI provider error:', up.status, errTxt.slice(0, 300));
-        throw fail(502, `AI provider error ${up.status}: ${errTxt.slice(0, 300)}`);
+        throw fail(502, `AI unavailable (${lastErr})`);
       }
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       const reader = up.body.getReader();
