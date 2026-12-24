@@ -21,10 +21,8 @@ const SCREENER_FILTER_RE = /\b(kitne|kaun|konsa|kaunsa|top|gainers?|losers?|brea
 const CHAT_QUESTION_RE = /\b(rsi|ema|sma|macd|vwap|supertrend|news|fundamental|dividend|result|earnings|bonus|split|pe\s+ratio|p\/e|market\s*cap|target|tgt|support|resistance|stop\s*loss|sl|tsl|rr|r:r|bo|bd|vol|volume|cmp|btst|eod|oi|iv|buy|sell|hold|kharid|bech|kaisa\s+hai|kyu|kyun|why|compare|versus|vs|sector\s+ke\s+stocks|profit|loss|revenue|debt|ipo|impact|weekly|daily)\b/i;
 const ALL_STOCKS_RE = /\b(all|sab|sabhi|saare|list)\b/i;
 
-/** Detects Daily/Weekly Futures Supertrend target / news / volume calculation questions. */
 const FUT_TARGET_RE = /\b(entry|entri|target|targets|tgt|ctc|avr|avg|average|perform\w*|1\s*:\s*1|1\s*:\s*1\/4|1\/4|0\.25|1\s*ratio\s*1|supertrend\s*green|st\s*green|green\s*hua|green\s*flip|kitna\s+uper|kitna\s+point|next\s+day|news|impact|7\s*days?|weekly|1w|1wk)\b/i;
 
-/** Shared Trading Short Language + News Traffic Light + 7-Day Impact instructions. */
 const TRADING_AI_SYSTEM = [
   'You are Legend Pro assistant. Reply in simple Hindi/English hybrid plain text without markdown symbols (no ** or `).',
   'Understand trading short language automatically: SL=Stop Loss, TSL=Trailing SL, TGT=Target, CTC=Cost to Cost, BE=Break Even, R:R=Risk Reward, BO=Breakout, BD=Breakdown, ST=Supertrend, VOL=Volume, CMP=Current Market Price, H/L=High/Low, MKT=Market, ATH=All Time High, 52W=52-Week, CE/PE=Call/Put Option, OI=Open Interest, IV=Implied Volatility, EOD=End of Day, BTST=Buy Today Sell Tomorrow.',
@@ -116,9 +114,6 @@ function onStock(q: Query, symbol: string, exchange: Query['exchange'], metas: D
   return { ...q, symbol, exchange: ex, timeframe };
 }
 
-/* =========================
- * D: Daily/Weekly Futures Target, Volume, News Risk & 7-Day Impact Calculator
- * ========================= */
 type BtCandle = { t: string; o: number; h: number; l: number; c: number; v: number };
 
 function isFuturesTargetCalcQuery(text: string): boolean {
@@ -210,7 +205,6 @@ function calcSupertrendSMA(candles: BtCandle[], period = 6, mult = 1) {
   return candles.map((c, i) => ({ ...c, dir: trend[i], valid: atr[i] !== null })).filter(r => r.valid);
 }
 
-/** Fetches optional news risk from AI endpoint so News-Based Target & 7-Day Impact are always populated. */
 async function fetchNewsSignalForStock(sym: string, tfLabel: string, baseEntry: number, estVolPts: number, signal?: AbortSignal): Promise<{
   dot: string;
   label: string;
@@ -284,9 +278,9 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
     const mults: number[] = [];
     const maxPtsArr: number[] = [];
     const maxPctArr: number[] = [];
-    let qtrHits = 0; // 1:1/4 (0.25x)
-    let ctcHits = 0; // 0.50x
-    let t11Hits = 0; // 1:1 (1.00x)
+    let qtrHits = 0;
+    let ctcHits = 0;
+    let t11Hits = 0;
     let totalValid = 0;
     let invalidCount = 0;
 
@@ -383,7 +377,6 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
     const ctcRate = ((ctcHits / totalValid) * 100).toFixed(1);
     const t11Rate = ((t11Hits / totalValid) * 100).toFixed(1);
 
-    // Volume-Based Estimate (20-bar avg volume & range)
     const volSlice = stRows.slice(-21, -1);
     const avgVol20 = volSlice.length ? volSlice.reduce((a, b) => a + (b.v || 0), 0) / volSlice.length : 0;
     const lastVol = lastBar.v || 0;
@@ -395,7 +388,6 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
     const estVolPct = baseEntry > 0 ? (estVolPts / baseEntry) * 100 : 0;
     const volLabel = volRatio >= 1.5 ? 'High VOL Spike' : volRatio >= 1.1 ? 'Above Avg VOL' : volRatio >= 0.8 ? 'Normal VOL' : 'Low VOL';
 
-    // News-Based Estimate & 7-Day Impact
     const news = await fetchNewsSignalForStock(sym, tfLabel, baseEntry, estVolPts, signal);
     const newsTargetPrice = baseEntry + news.newsPts;
     const newsSign = news.newsPts >= 0 ? '+' : '';
@@ -447,9 +439,6 @@ async function runFuturesTargetAnalysis(rawQuery: string, signal?: AbortSignal):
   }
 }
 
-/* =========================
- * C: Chat CSV Analyzer Engine (Local Exact Parsing + Filter + Math + AI Insight)
- * ========================= */
 type CsvColType = 'number' | 'date' | 'text';
 
 export interface CsvColStat {
@@ -1159,9 +1148,6 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
   return { localText, aiPrompt, needsAI, chips: makeChartChips(matchedSyms.length ? matchedSyms : shownSyms, !wantsOverview), matchedSymbols: matchedSyms.length ? matchedSyms : shownSyms };
 }
 
-/* =========================
- * B: Live AI Screener Logic
- * ========================= */
 export type ScreenItem = { symbol: string; date: string; o: number; h: number; l: number; c: number; prevClose: number; changePct: number; fromDayHighPct: number; nearDayHigh?: boolean; high3m?: number; drawdown3mPct?: number; brokePrevHigh: boolean; brokePrevLow: boolean; breakout20d: boolean; breakdown20d: boolean; patterns: string[]; };
 export type ScreenPayload = { cached?: boolean; updatedAt?: string; window?: string; count: number; items: ScreenItem[]; };
 export type BrainResult = { mode: 'screen' | 'chat'; query: string; matched: ScreenItem[]; totalCount: number; updatedAt: string; summary: string; promptForAI: string; };
@@ -1278,7 +1264,6 @@ async function streamAiText(systemPrompt: string, userPrompt: string, opts: Resp
 export async function askAIScreener(query: string, opts: RespondOptions = {}): Promise<string> {
   const cleanQuery = String(query || '').trim();
 
-  // D: Daily/Weekly Futures Target, Volume, News Risk & 7-Day Impact Calculator
   if (isFuturesTargetCalcQuery(cleanQuery)) {
     opts.onChunk?.('Live historical performance, volume, news risk & 7-day impact calculate kar raha hoon...');
     const targetReport = await runFuturesTargetAnalysis(cleanQuery, opts.signal);
@@ -1288,7 +1273,6 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
     }
   }
 
-  // C: Active CSV mode
   const activeCsv = opts.chatId ? getActiveChatCsv(opts.chatId) : null;
   if (activeCsv && !isExplicitLiveQuery(cleanQuery)) {
     const res = runCsvQuery(activeCsv, cleanQuery);
@@ -1350,9 +1334,6 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
   }
 }
 
-/* =========================
- * A: Original Local Charts & Pattern Brain
- * ========================= */
 export function respond(input: string, context: Query, hasRun: boolean, metas: DatasetMeta[], chatId?: string): Reply {
   const t = input.trim(), known = [...new Set(metas.map(d => d.symbol))];
   known.forEach(s => { if (s) lastKnownSymbols.add(s.toUpperCase()); });
@@ -1368,7 +1349,6 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
 
   if (HELP.test(t)) return make(context, { kind: 'help' });
 
-  // Route Daily/Weekly Futures Supertrend target, news & 7-day impact calculation directly to AI calculator
   if (isFuturesTargetCalcQuery(t)) {
     return make(context, { kind: 'text', text: '', askAI: t });
   }
@@ -1398,4 +1378,52 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
   }
 
   const hits = findSymbols(t, known);
-  const seenSyms = new
+  const seenSyms = new Set<string>();
+  const uniqHits = hits.filter(h => {
+    const k = h.symbol.toUpperCase();
+    if (seenSyms.has(k)) return false;
+    seenSyms.add(k);
+    return true;
+  });
+
+  if (uniqHits.length >= 1 && !wantsPattern && !isScreenerFilter && !isChatQuestion) {
+    const h = uniqHits[0];
+    const q = { ...onStock(context, h.symbol, h.exchange, metas, explicitTf), years: explicitYears ?? context.years, pattern: undefined };
+    return make(q, { kind: 'stock', query: q });
+  }
+
+  if (uniqHits.length >= 1 && SHOW.test(t) && !wantsPattern && !isScreenerFilter) {
+    const h = uniqHits[0];
+    const q = { ...onStock(context, h.symbol, h.exchange, metas, explicitTf), years: explicitYears ?? context.years, pattern: undefined };
+    return make(q, { kind: 'stock', query: q });
+  }
+
+  if (looksLikePatternAttempt) {
+    const parsed = parseQuery(t, known, context);
+    if (parsed.pattern?.setup.length) {
+      const q = {
+        ...context,
+        ...parsed,
+        timeframe: explicitTf ?? parsed.timeframe ?? context.timeframe,
+        years: explicitYears ?? parsed.years ?? context.years,
+      };
+      return make(q, {
+        kind: 'result',
+        query: q,
+        text: `Pattern ready: ${shortPattern(q.pattern!)}${q.symbol ? ` on ${q.symbol} (${TF_LABEL[q.timeframe]})` : ''}`,
+      });
+    }
+  }
+
+  if (OPEN_STOCK_RE.test(t) && uniqHits.length >= 1 && !isScreenerFilter && !isChatQuestion) {
+    const h = uniqHits[0];
+    const q = { ...onStock(context, h.symbol, h.exchange, metas, explicitTf), years: explicitYears ?? context.years, pattern: undefined };
+    return make(q, { kind: 'stock', query: q });
+  }
+
+  if (isScreenerFilter || isChatQuestion || wordCount >= 2) {
+    return make(context, { kind: 'text', text: '', askAI: t });
+  }
+
+  return make(context, { kind: 'text', text: '', askAI: t });
+}
