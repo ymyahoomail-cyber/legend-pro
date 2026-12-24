@@ -36,7 +36,7 @@ export function createApp(env = process.env) {
     geminiKey: (env.GEMINI_API_KEY || '').trim(),
     geminiModel: (env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
     groqKey: (env.GROQ_API_KEY || '').trim(),
-    groqModel: (env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim(),
+    groqModel: (env.GROQ_MODEL || 'llama-3.1-8b-instant').trim(),
     renderOrigin: (env.RENDER_ORIGIN || '').trim().replace(/\/$/, ''),
     appDir: env.APP_DIR || join(HERE, '..', 'dist'), sessionFile: env.SESSION_FILE || join(HERE, '.session.enc'), secure: env.INSECURE_COOKIE !== '1',
     gap: Number(env.REQUEST_GAP_MS ?? 400),
