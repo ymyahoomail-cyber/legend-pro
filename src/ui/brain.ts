@@ -1453,3 +1453,6 @@ export function titleFor(text: string): string {
   if (!clean) return 'New Chat';
   return clean.length > 36 ? clean.slice(0, 36).trim() + '…' : clean;
 }
+export function deleteChatFromList<T extends { id: string }>(chats: T[], chatId: string): T[] {
+  return chats.filter(chat => chat.id !== chatId);
+}
