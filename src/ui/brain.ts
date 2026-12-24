@@ -66,6 +66,12 @@ const TICKER_STOPWORDS = new Set([
   'WEEKLY', 'IMPACT', 'DAYS', 'BATAO',
 ]);
 
+function normalizeChartSymbol(sym: string): string {
+  const clean = String(sym || '').trim().toUpperCase().replace(/^(NSE|BSE):/, '');
+  if (clean === 'RELIANC') return 'RELIANCE';
+  return clean || 'RELIANCE';
+}
+
 function extractMentionedStockChips(text: string): string {
   if (!text || /\[\[📈/.test(text)) return '';
   const pool = new Set<string>(FALLBACK_CORE_SYMBOLS);
@@ -77,7 +83,7 @@ function extractMentionedStockChips(text: string): string {
   const seen = new Set<string>();
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
-    const sym = m[1];
+    const sym = normalizeChartSymbol(m[1]);
     if (seen.has(sym) || TICKER_STOPWORDS.has(sym) || !pool.has(sym)) continue;
     seen.add(sym);
     found.push(sym);
@@ -112,12 +118,13 @@ function detectYears(t: string): number | null {
 }
 
 function onStock(q: Query, symbol: string, exchange: Query['exchange'], metas: DatasetMeta[], forceTf?: Timeframe | null): Query {
-  const have = metas.filter(d => d.symbol === symbol);
+  const normalizedSymbol = normalizeChartSymbol(symbol);
+  const have = metas.filter(d => d.symbol === normalizedSymbol);
   const ex = have.some(d => d.exchange === exchange) || !have.length ? exchange : have[0].exchange;
   const usable = have.filter(d => d.exchange === ex);
   const targetTf = forceTf ?? q.timeframe;
   const timeframe = usable.length && !usable.some(d => canDerive(d.base, targetTf)) ? usable[0].base : targetTf;
-  return { ...q, symbol, exchange: ex, timeframe };
+  return { ...q, symbol: normalizedSymbol, exchange: ex, timeframe };
 }
 
 type BtCandle = { t: string; o: number; h: number; l: number; c: number; v: number };
@@ -138,14 +145,16 @@ function extractCandidateTicker(text: string): string | null {
 
   const upperTokens = text.toUpperCase().match(/[A-Z][A-Z0-9&-]{1,19}/g) || [];
   for (const tok of upperTokens) {
-    if (TICKER_STOPWORDS.has(tok)) continue;
-    if (pool.has(tok)) return tok;
+    const norm = normalizeChartSymbol(tok);
+    if (TICKER_STOPWORDS.has(norm)) continue;
+    if (pool.has(norm)) return norm;
   }
   const hits = findSymbols(text, [...pool]);
-  if (hits.length) return hits[0].symbol.toUpperCase();
+  if (hits.length) return normalizeChartSymbol(hits[0].symbol);
   for (const tok of upperTokens) {
-    if (!TICKER_STOPWORDS.has(tok) && /^[A-Z][A-Z0-9&-]{2,14}$/.test(tok)) {
-      return tok;
+    const norm = normalizeChartSymbol(tok);
+    if (!TICKER_STOPWORDS.has(norm) && /^[A-Z][A-Z0-9&-]{2,14}$/.test(norm)) {
+      return norm;
     }
   }
   return null;
@@ -557,7 +566,7 @@ function normColName(s: string): string {
   return String(s || '').replace(/^\uFEFF/, '').toLowerCase().replace(/[_/\-]+/g, ' ').replace(/[^a-z0-9%\s]/g, '').replace(/\s+/g, ' ').trim();
 }
 function cleanCsvSym(s: string): string {
-  return String(s || '').replace(/^\uFEFF/, '').trim().replace(/\.(NS|BO)$/i, '').replace(/-(EQ|BE)$/i, '').toUpperCase();
+  return normalizeChartSymbol(String(s || '').replace(/^\uFEFF/, '').trim().replace(/\.(NS|BO)$/i, '').replace(/-(EQ|BE)$/i, ''));
 }
 function toCsvNum(raw: string): number {
   const s = String(raw || '').trim().replace(/[₹$,%\s]/g, '').replace(/^\+/, '').replace(/^\u2212/, '-');
@@ -1400,7 +1409,7 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
   const hits = findSymbols(t, known);
   const seenSyms = new Set<string>();
   const uniqHits = hits.filter(h => {
-    const k = h.symbol.toUpperCase();
+    const k = normalizeChartSymbol(h.symbol);
     if (seenSyms.has(k)) return false;
     seenSyms.add(k);
     return true;
@@ -1424,6 +1433,7 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
       const q = {
         ...context,
         ...parsed,
+        symbol: parsed.symbol ? normalizeChartSymbol(parsed.symbol) : context.symbol,
         timeframe: explicitTf ?? parsed.timeframe ?? context.timeframe,
         years: explicitYears ?? parsed.years ?? context.years,
       };
@@ -1453,6 +1463,7 @@ export function titleFor(text: string): string {
   if (!clean) return 'New Chat';
   return clean.length > 36 ? clean.slice(0, 36).trim() + '…' : clean;
 }
+
 export function deleteChatFromList<T extends { id: string }>(chats: T[], chatId: string): T[] {
   return chats.filter(chat => chat.id !== chatId);
 }
