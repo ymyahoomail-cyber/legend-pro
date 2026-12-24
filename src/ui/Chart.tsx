@@ -102,7 +102,7 @@ export function Chart({ candles, show, theme, symbol }: {
   const [stMult, setStMult] = useState(1.5);
   const [exchange, setExchange] = useState<'NSE' | 'BSE'>('NSE');
   const [reloadKey, setReloadKey] = useState(0);
-  const [mode, setMode] = useState<'local' | 'tv'>('local');
+  const [mode, setMode] = useState<'tv' | 'local'>('tv');
   const [tvFailed, setTvFailed] = useState(false);
 
   const showSt = show.st ?? stOn;
@@ -260,10 +260,10 @@ export function Chart({ candles, show, theme, symbol }: {
           type="button"
           onClick={() => {
             setTvFailed(false);
-            setMode(m => (m === 'local' ? 'tv' : 'local'));
+            setMode(m => (m === 'tv' ? 'local' : 'tv'));
           }}
         >
-          {mode === 'local' ? 'TV Widget' : 'Local Chart'}
+          {mode === 'tv' ? 'Local Chart' : 'TV Widget'}
         </button>
         <button
           type="button"
