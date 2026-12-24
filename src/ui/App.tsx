@@ -10,6 +10,8 @@ import { NewsDot } from './NewsDot';
 const page = (name: 'ChatHistory'|'Saved'|'Angel'|'MarketData'|'Settings') => lazy(() => import('./pages').then(m => ({ default: m[name] as React.ComponentType<any> })));
 const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('Angel'), MarketData = page('MarketData'), SettingsPage = page('Settings');
 type AppView = Page | 'backtest' | 'futures' | 'invest' | 'invest_future' | 'signal';
+export type AiMode = 'assistant' | 'stock';
+
 const NAV: [AppView|'new', string, string][] = [
   ['new', '＋', 'New Chat'],
   ['invest', '💼', 'Invest'],
@@ -27,6 +29,7 @@ const BACKTEST_URL = './backtest/';
 const FUTURES_BACKTEST_URL = './futures-backtest/';
 const INVEST_URL = './invest/';
 const INVEST_FUTURE_URL = './invest-future/';
+const AI_MODE_KEY = 'legend_pro_mode';
 
 const newChat = (s: AppSettings, from?: Query): ChatT => ({ id: uid(), title: 'New chat', updatedAt: Date.now(), hasRun: false, messages: [], context: from ?? { ...defaultQuery(), settings: { horizon: s.horizon, sidewaysPct: s.sidewaysPct, overlap: s.overlap } } });
 
@@ -389,6 +392,11 @@ export default function App() {
   const hash = /#angel=([\w-]+)/.exec(location.hash)?.[1] ?? '';
   const [view, setView] = useState<AppView>(hash ? 'angel' : 'chat');
   const [menu, setMenu] = useState(false);
+  const [modeMenu, setModeMenu] = useState(false);
+  const [aiMode, setAiModeState] = useState<AiMode>(() => {
+    try { return localStorage.getItem(AI_MODE_KEY) === 'assistant' ? 'assistant' : 'stock'; }
+    catch { return 'stock'; }
+  });
   const [settings, setSettingsState] = useState<AppSettings>(defaultSettings);
   const [metas, setMetas] = useState<DatasetMeta[]>([]);
   const [chats, setChats] = useState<ChatT[]>([]);
@@ -397,6 +405,22 @@ export default function App() {
   const [error, setError] = useState(''), [update, setUpdate] = useState<ServiceWorker|null>(null);
   const [theme, setTheme] = useState<'dark'|'light'>(() => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
   const timer = useRef(0), pending = useRef<ChatT|null>(null);
+  const modeRef = useRef<HTMLDivElement|null>(null);
+
+  const setAiMode = useCallback((m: AiMode) => {
+    setAiModeState(m);
+    setModeMenu(false);
+    try { localStorage.setItem(AI_MODE_KEY, m); } catch { /* optional */ }
+  }, []);
+
+  useEffect(() => {
+    if (!modeMenu) return;
+    const onDown = (e: MouseEvent) => {
+      if (modeRef.current && !modeRef.current.contains(e.target as Node)) setModeMenu(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [modeMenu]);
 
   const refreshData = useCallback(async () => setMetas(await db.metas()), []);
   const refreshStatus = useCallback(async () => { const s = await getStatus(); setStatus(s); return s; }, []);
@@ -458,7 +482,7 @@ export default function App() {
     setChats(list => list.some(x => x.id === c.id) ? list.map(x => x.id === c.id ? c : x) : [c, ...list]);
   }, [flush]);
 
-  const go = useCallback((p: AppView) => { setView(p); setMenu(false); }, []);
+  const go = useCallback((p: AppView) => { setView(p); setMenu(false); setModeMenu(false); }, []);
   const startChat = (from?: Query) => { flush(); setChat(newChat(settings, from)); go('chat'); };
   const open = (id: string) => { flush(); const c = chats.find(x => x.id === id); if (c) setChat(c); go('chat'); };
   const reopen = (h: HistoryItem) => { flush(); const c = { ...newChat(settings, h.query), title: `${h.symbol} · ${h.description}`, hasRun: true, messages: [{ id: uid(), role: 'ai' as const, kind: 'result' as const, query: h.query }] }; changeChat(c); go('chat'); };
@@ -526,12 +550,126 @@ export default function App() {
               <button className="icon" id="menu" aria-label="Open menu" onClick={() => setMenu(true)}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 9h16M4 15h11" /></svg>
               </button>
-              <button className="brand-btn" onClick={() => go('angel')} aria-label="Legend Pro data source">
-                <span>Legend Pro</span>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-                {status.connected && <i className="dot on" title="Angel One connected" />}
-                {!status.connected && status.expired && <i className="dot warn" title="Angel One expired" />}
-              </button>
+
+              <div ref={modeRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                <button
+                  className="brand-btn"
+                  onClick={() => setModeMenu(v => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={modeMenu}
+                  aria-label="Legend Pro mode switch"
+                >
+                  <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.05 }}>
+                    <span style={{ fontWeight: 700 }}>Legend Pro</span>
+                    <small style={{ fontSize: 9.5, fontWeight: 500, opacity: 0.78, letterSpacing: '0.01em' }}>
+                      {aiMode === 'assistant' ? 'AI Assistant' : 'Stock Market'}
+                    </small>
+                  </span>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+                  {status.connected && <i className="dot on" title="Angel One connected" />}
+                  {!status.connected && status.expired && <i className="dot warn" title="Angel One expired" />}
+                </button>
+
+                {modeMenu && (
+                  <div
+                    role="menu"
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 8px)',
+                      left: 0,
+                      minWidth: 230,
+                      background: theme === 'light' ? '#ffffff' : 'rgba(28, 12, 18, 0.96)',
+                      border: '1px solid var(--line-strong, var(--line))',
+                      borderRadius: 14,
+                      padding: 6,
+                      boxShadow: '0 14px 36px rgba(0,0,0,0.45)',
+                      backdropFilter: 'blur(18px)',
+                      WebkitBackdropFilter: 'blur(18px)',
+                      zIndex: 999,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setAiMode('assistant')}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        padding: '9px 11px',
+                        borderRadius: 10,
+                        border: aiMode === 'assistant' ? '1px solid var(--acc)' : '1px solid transparent',
+                        background: aiMode === 'assistant' ? 'rgba(232,69,107,0.16)' : 'transparent',
+                        color: 'inherit',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <b style={{ fontSize: 13 }}>Legend Pro</b>
+                        <small style={{ fontSize: 11, opacity: 0.75 }}>AI Assistant · Coding, Games, General</small>
+                      </span>
+                      {aiMode === 'assistant' && <span style={{ color: 'var(--acc)', fontWeight: 700 }}>✓</span>}
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setAiMode('stock')}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        padding: '9px 11px',
+                        borderRadius: 10,
+                        border: aiMode === 'stock' ? '1px solid var(--acc)' : '1px solid transparent',
+                        background: aiMode === 'stock' ? 'rgba(232,69,107,0.16)' : 'transparent',
+                        color: 'inherit',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <b style={{ fontSize: 13 }}>Legend Pro</b>
+                        <small style={{ fontSize: 11, opacity: 0.75 }}>Stock Market · Targets, Boxy Data, News</small>
+                      </span>
+                      {aiMode === 'stock' && <span style={{ color: 'var(--acc)', fontWeight: 700 }}>✓</span>}
+                    </button>
+
+                    <div style={{ height: 1, background: 'var(--line)', margin: '3px 4px' }} />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => go('angel')}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '7px 11px',
+                        borderRadius: 9,
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'inherit',
+                        cursor: 'pointer',
+                        fontSize: 12,
+                        opacity: 0.85,
+                      }}
+                    >
+                      <span>🔗 Data Source (Angel One)</span>
+                      <span style={{ fontSize: 10.5, opacity: 0.75 }}>
+                        {status.connected ? '● On' : status.expired ? '● Exp' : 'Off'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="spacer" />
               <button className="icon" id="newchat" aria-label="New chat" onClick={() => startChat()}>
                 <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
