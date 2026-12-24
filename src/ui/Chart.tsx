@@ -100,12 +100,15 @@ export function Chart({ candles, show, theme, symbol }: {
   const [stOn, setStOn] = useState(true);
   const [stPeriod, setStPeriod] = useState(6);
   const [stMult, setStMult] = useState(1.5);
+  const [exchange, setExchange] = useState<'NSE' | 'BSE'>('NSE');
   const [reloadKey, setReloadKey] = useState(0);
 
   const showSt = show.st ?? stOn;
   const tvTheme = theme === 'light' ? 'light' : 'dark';
-  const clean = symbol ? symbol.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '').trim().toUpperCase() : 'RELIANCE';
-  const tvSymbol = clean.includes(':') ? clean : `BSE:${clean}`;
+  const clean = symbol
+    ? symbol.replace(/\.NS$/i, '').replace(/\.BO$/i, '').replace(/^NSE:/i, '').replace(/^BSE:/i, '').trim().toUpperCase()
+    : 'RELIANCE';
+  const tvSymbol = clean.includes(':') ? clean : `${exchange}:${clean}`;
 
   const stResult = useMemo(
     () => (showSt ? calcSupertrend(candles, stPeriod, stMult) : null),
@@ -123,9 +126,11 @@ export function Chart({ candles, show, theme, symbol }: {
     hide_side_toolbar: '0',
     allow_symbol_change: '1',
     saveimage: '0',
+    toolbarbg: tvTheme === 'dark' ? '#131722' : '#f1f3f6',
   });
 
-  const src = `https://www.tradingview.com/widgetembed/?${params.toString()}`;
+  const src = `https://s.tradingview.com/widgetembed/?${params.toString()}`;
+  const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
 
   return (
     <div className={full ? 'chartbox full' : 'chartbox'}>
@@ -133,10 +138,20 @@ export function Chart({ candles, show, theme, symbol }: {
         key={`${tvSymbol}-${tvTheme}-${reloadKey}`}
         src={src}
         title={`TradingView ${tvSymbol}`}
+        loading="eager"
+        allow="fullscreen"
+        referrerPolicy="no-referrer-when-downgrade"
         style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
         allowFullScreen
       />
       <div className="chartbtns" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <button
+          type="button"
+          onClick={() => setExchange(ex => (ex === 'NSE' ? 'BSE' : 'NSE'))}
+          title="Switch between NSE and BSE chart"
+        >
+          {exchange === 'NSE' ? 'NSE → BSE' : 'BSE → NSE'}
+        </button>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, padding: '2px 7px', border: '1px solid var(--line)', borderRadius: 6, cursor: 'pointer' }}>
           <input type="checkbox" checked={showSt} onChange={() => setStOn(!stOn)} />
           ST ({stPeriod},{stMult})
@@ -169,8 +184,16 @@ export function Chart({ candles, show, theme, symbol }: {
             </label>
           </>
         )}
-        <button onClick={() => setReloadKey(k => k + 1)}>↻ Reload</button>
-        <button onClick={() => { setFull(!full); full ? document.exitFullscreen?.().catch(() => {}) : document.documentElement.requestFullscreen?.().catch(() => {}); }}>
+        <button type="button" onClick={() => setReloadKey(k => k + 1)}>↻ Reload</button>
+        <a
+          href={externalUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ display: 'inline-flex', alignItems: 'center', fontSize: 11.5, padding: '4px 8px', border: '1px solid var(--line)', borderRadius: 6, color: 'inherit', textDecoration: 'none' }}
+        >
+          ↗ TradingView
+        </a>
+        <button type="button" onClick={() => { setFull(!full); full ? document.exitFullscreen?.().catch(() => {}) : document.documentElement.requestFullscreen?.().catch(() => {}); }}>
           {full ? '✕ Exit' : '⛶ Full'}
         </button>
       </div>
