@@ -103,6 +103,7 @@ export function Chart({ candles, show, theme, symbol }: {
   const [exchange, setExchange] = useState<'NSE' | 'BSE'>('NSE');
   const [reloadKey, setReloadKey] = useState(0);
   const [mode, setMode] = useState<'local' | 'tv'>('local');
+  const [tvFailed, setTvFailed] = useState(false);
 
   const showSt = show.st ?? stOn;
   const tvTheme = theme === 'light' ? 'light' : 'dark';
@@ -166,9 +167,9 @@ export function Chart({ candles, show, theme, symbol }: {
   const src = `https://s.tradingview.com/widgetembed/?${params.toString()}`;
   const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`;
 
-  return (
-    <div className={full ? 'chartbox full' : 'chartbox'}>
-      {mode === 'local' && localChart ? (
+  const renderLocalChart = () => {
+    if (!localChart) {
+      return (
         <div
           style={{
             width: '100%',
@@ -176,44 +177,71 @@ export function Chart({ candles, show, theme, symbol }: {
             borderRadius: 10,
             background: tvTheme === 'dark' ? '#131722' : '#fff',
             border: '1px solid var(--line)',
-            padding: 8,
             display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 12.5,
+            opacity: 0.85,
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, opacity: 0.85 }}>
-            <b>{tvSymbol} · Local Candles ({visibleCandles.length})</b>
-            <span>H: ₹{localChart.maxH.toFixed(2)} · L: ₹{localChart.minL.toFixed(2)}</span>
-          </div>
-          <svg
-            key={`${tvSymbol}-${reloadKey}`}
-            viewBox={`0 0 ${localChart.w} ${localChart.h}`}
-            style={{ width: '100%', height: '92%', display: 'block' }}
-          >
-            {localChart.bars.map(b => (
-              <g key={b.key}>
-                <line x1={b.x} x2={b.x} y1={b.yH} y2={b.yL} stroke={b.color} strokeWidth={1.2} />
-                <rect
-                  x={b.x - b.bw / 2}
-                  y={Math.min(b.yO, b.yC)}
-                  width={b.bw}
-                  height={Math.max(2, Math.abs(b.yC - b.yO))}
-                  fill={b.color}
-                />
-              </g>
-            ))}
-            {showSt && localChart.stPts && (
-              <polyline
-                fill="none"
-                stroke={stResult?.trend === 'BULLISH' ? '#22c55e' : '#ef4444'}
-                strokeWidth={2}
-                strokeDasharray="5 3"
-                points={localChart.stPts}
-              />
-            )}
-          </svg>
+          {tvSymbol} · Local candles data not loaded yet
         </div>
+      );
+    }
+
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: full ? '84vh' : 420,
+          borderRadius: 10,
+          background: tvTheme === 'dark' ? '#131722' : '#fff',
+          border: '1px solid var(--line)',
+          padding: 8,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, opacity: 0.85 }}>
+          <b>{tvSymbol} · Local Candles ({visibleCandles.length})</b>
+          <span>H: ₹{localChart.maxH.toFixed(2)} · L: ₹{localChart.minL.toFixed(2)}</span>
+        </div>
+        <svg
+          key={`${tvSymbol}-${reloadKey}`}
+          viewBox={`0 0 ${localChart.w} ${localChart.h}`}
+          style={{ width: '100%', height: '92%', display: 'block' }}
+        >
+          {localChart.bars.map(b => (
+            <g key={b.key}>
+              <line x1={b.x} x2={b.x} y1={b.yH} y2={b.yL} stroke={b.color} strokeWidth={1.2} />
+              <rect
+                x={b.x - b.bw / 2}
+                y={Math.min(b.yO, b.yC)}
+                width={b.bw}
+                height={Math.max(2, Math.abs(b.yC - b.yO))}
+                fill={b.color}
+              />
+            </g>
+          ))}
+          {showSt && localChart.stPts && (
+            <polyline
+              fill="none"
+              stroke={stResult?.trend === 'BULLISH' ? '#22c55e' : '#ef4444'}
+              strokeWidth={2}
+              strokeDasharray="5 3"
+              points={localChart.stPts}
+            />
+          )}
+        </svg>
+      </div>
+    );
+  };
+
+  return (
+    <div className={full ? 'chartbox full' : 'chartbox'}>
+      {mode === 'local' || tvFailed ? (
+        renderLocalChart()
       ) : (
         <iframe
           key={`${tvSymbol}-${tvTheme}-${reloadKey}`}
@@ -222,17 +250,27 @@ export function Chart({ candles, show, theme, symbol }: {
           loading="eager"
           allow="fullscreen"
           referrerPolicy="no-referrer-when-downgrade"
+          onError={() => setTvFailed(true)}
           style={{ width: '100%', height: full ? '84vh' : 420, border: 'none', borderRadius: 10, background: tvTheme === 'dark' ? '#131722' : '#fff' }}
           allowFullScreen
         />
       )}
       <div className="chartbtns" style={{ flexWrap: 'wrap', gap: 6 }}>
-        <button type="button" onClick={() => setMode(m => (m === 'local' ? 'tv' : 'local'))}>
+        <button
+          type="button"
+          onClick={() => {
+            setTvFailed(false);
+            setMode(m => (m === 'local' ? 'tv' : 'local'));
+          }}
+        >
           {mode === 'local' ? 'TV Widget' : 'Local Chart'}
         </button>
         <button
           type="button"
-          onClick={() => setExchange(ex => (ex === 'NSE' ? 'BSE' : 'NSE'))}
+          onClick={() => {
+            setTvFailed(false);
+            setExchange(ex => (ex === 'NSE' ? 'BSE' : 'NSE'));
+          }}
           title="Switch between NSE and BSE chart"
         >
           {exchange === 'NSE' ? 'NSE → BSE' : 'BSE → NSE'}
@@ -269,7 +307,15 @@ export function Chart({ candles, show, theme, symbol }: {
             </label>
           </>
         )}
-        <button type="button" onClick={() => setReloadKey(k => k + 1)}>↻ Reload</button>
+        <button
+          type="button"
+          onClick={() => {
+            setTvFailed(false);
+            setReloadKey(k => k + 1);
+          }}
+        >
+          ↻ Reload
+        </button>
         <a
           href={externalUrl}
           target="_blank"
