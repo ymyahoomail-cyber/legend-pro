@@ -1427,3 +1427,9 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
 
   return make(context, { kind: 'text', text: '', askAI: t });
 }
+
+export function titleFor(text: string): string {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'New Chat';
+  return clean.length > 36 ? clean.slice(0, 36).trim() + '…' : clean;
+}
