@@ -23,13 +23,19 @@ const ALL_STOCKS_RE = /\b(all|sab|sabhi|saare|list)\b/i;
 
 const FUT_TARGET_RE = /\b(entry|entri|target|targets|tgt|ctc|avr|avg|average|perform\w*|1\s*:\s*1|1\s*:\s*1\/4|1\/4|0\.25|1\s*ratio\s*1|supertrend\s*green|st\s*green|green\s*hua|green\s*flip|kitna\s+uper|kitna\s+point|next\s+day|news|impact|7\s*days?|weekly|1w|1wk)\b/i;
 
+const CODING_OR_GENERAL_RE = /\b(code|coding|function|script|javascript|js|typescript|ts|python|html|css|react|node|kotlin|java|sql|json|api|bug|error|fix|syntax|weather|mausam|joke|story|essay|email|translate|summarize|summary\s+likho)\b/i;
+
 const TRADING_AI_SYSTEM = [
-  'You are Legend Pro assistant. Reply in simple Hindi/English hybrid plain text without markdown symbols (no ** or `).',
+  'You are Legend Pro AI Assistant.',
+  'Reply in clear, helpful Hindi/English hybrid (Hinglish).',
+  'When the user asks for code, scripts, HTML, CSS, JavaScript, Python, TypeScript, JSON, or commands, ALWAYS put the complete copy-ready code inside proper fenced markdown code blocks (e.g. ```javascript ... ```).',
+  'When sharing URLs or links, write them as full clickable https:// links.',
   'Understand trading short language automatically: SL=Stop Loss, TSL=Trailing SL, TGT=Target, CTC=Cost to Cost, BE=Break Even, R:R=Risk Reward, BO=Breakout, BD=Breakdown, ST=Supertrend, VOL=Volume, CMP=Current Market Price, H/L=High/Low, MKT=Market, ATH=All Time High, 52W=52-Week, CE/PE=Call/Put Option, OI=Open Interest, IV=Implied Volatility, EOD=End of Day, BTST=Buy Today Sell Tomorrow.',
-  'When discussing any stock or news, ALWAYS include:',
+  'ONLY when the user specifically asks about a stock or market news, include:',
   '1) News Signal Dot: 🟢 Green (positive / no negative news), 🟡 Yellow (moderate risk / mixed), or 🔴 Red (negative news / high risk).',
-  '2) Kya news hai (exact headline/summary in short) aur Next 7 days mein kya impact dal sakta hai.',
-  '3) End with one crisp helpful trade line.',
+  '2) Kya news hai (short summary) aur Next 7 days impact.',
+  '3) One crisp helpful trade line.',
+  'For general, weather, or coding questions, answer directly and cleanly without forcing stock lists or trade lines.',
 ].join(' ');
 
 const lastKnownSymbols = new Set<string>();
@@ -118,6 +124,7 @@ type BtCandle = { t: string; o: number; h: number; l: number; c: number; v: numb
 
 function isFuturesTargetCalcQuery(text: string): boolean {
   const t = text.trim();
+  if (CODING_OR_GENERAL_RE.test(t)) return false;
   if (!FUT_TARGET_RE.test(t)) return false;
   const hasStock = extractCandidateTicker(t) !== null;
   const hasPrice = /\b\d+(?:\.\d+)?\b/.test(t);
@@ -1043,7 +1050,7 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
       }
     }
     const localText = lines.join('\n');
-    return { localText, aiPrompt: `CSV Overview Question: ${q}\nFile: ${ds.name}\n${localText.slice(0, 8500)}\nReply briefly in simple Hindi/English plain text (no ** or \`):`, needsAI: wantsAIReason, chips: makeChartChips(sampleSyms), matchedSymbols: sampleSyms };
+    return { localText, aiPrompt: `CSV Overview Question: ${q}\nFile: ${ds.name}\n${localText.slice(0, 8500)}\nReply briefly in simple Hindi/English.`, needsAI: wantsAIReason, chips: makeChartChips(sampleSyms), matchedSymbols: sampleSyms };
   }
   if (wantsCompare && matchedSyms.length >= 2 && ds.symCol !== -1) {
     const blocks: string[] = [`⚖ Compare (${ds.name}): ${matchedSyms.slice(0, 5).join(' vs ')}`];
@@ -1055,7 +1062,7 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
       else { const sub = summarizeTradeSubset(ds, idxs); blocks.push(`\n${sym} (${idxs.length} rows):\n` + (sub.length ? sub.join('\n') : formatCompactRow(ds, idxs[0]))); }
     }
     const localText = blocks.join('\n');
-    return { localText, aiPrompt: `Compare strictly from CSV (${ds.name}):\n${localText.slice(0, 8500)}\nUser asked: ${q}\nGive a short Hindi/English verdict (plain text, no ** or \`):`, needsAI: true, chips: makeChartChips(matchedSyms, true), matchedSymbols: matchedSyms };
+    return { localText, aiPrompt: `Compare strictly from CSV (${ds.name}):\n${localText.slice(0, 8500)}\nUser asked: ${q}\nGive a short Hindi/English verdict.`, needsAI: true, chips: makeChartChips(matchedSyms, true), matchedSymbols: matchedSyms };
   }
 
   const symSet = matchedSyms.length ? new Set(matchedSyms) : null;
@@ -1074,7 +1081,7 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
   if (matchedSyms.length >= 1 && indices.length === 1 && !wantsGroup) {
     const sym = ds.symCol !== -1 ? cleanCsvSym(ds.rows[indices[0]][ds.symCol]) : matchedSyms[0];
     const localText = `🔎 ${sym} (${ds.name}):\n${formatFullRowCard(ds, indices[0])}`;
-    return { localText, aiPrompt: `Answer strictly from this CSV row (${ds.name}):\n${localText}\nQuestion: ${q}\nReply concisely in simple Hindi/English plain text (no ** or \`):`, needsAI: wantsAIReason, chips: makeChartChips([sym], true), matchedSymbols: [sym] };
+    return { localText, aiPrompt: `Answer strictly from this CSV row (${ds.name}):\n${localText}\nQuestion: ${q}\nReply concisely in simple Hindi/English.`, needsAI: wantsAIReason, chips: makeChartChips([sym], true), matchedSymbols: [sym] };
   }
   if (wantsGroup) {
     const colCandidates = [resolveCol(ds, q, false), ds.resultCol, ds.exitReasonCol, ds.ctcHitCol, ds.symCol].filter((c, i, a) => c !== -1 && a.indexOf(c) === i);
@@ -1144,7 +1151,7 @@ export function runCsvQuery(ds: ChatCsvDataset, rawQuery: string): CsvQueryResul
     for (let ci = 0; ci < Math.min(ds.headers.length, 10); ci++) obj[ds.headers[ci]] = ds.rows[ri][ci];
     return obj;
   });
-  const aiPrompt = [`File: ${ds.name} (${ds.rowCount} rows, ${indices.length} matched)`, `Columns: ${ds.headers.join(', ')}`, `Computed exact summary:\n${localText.slice(0, 3000)}`, `Sample matched rows JSON:\n${JSON.stringify(compactSample).slice(0, 5200)}`, `User question: ${q}`, 'Answer strictly using the exact CSV data above in simple Hindi/English hybrid plain text (no ** or `). Do not invent numbers.'].join('\n').slice(0, 10500);
+  const aiPrompt = [`File: ${ds.name} (${ds.rowCount} rows, ${indices.length} matched)`, `Columns: ${ds.headers.join(', ')}`, `Computed exact summary:\n${localText.slice(0, 3000)}`, `Sample matched rows JSON:\n${JSON.stringify(compactSample).slice(0, 5200)}`, `User question: ${q}`, 'Answer strictly using the exact CSV data above in simple Hindi/English hybrid. Do not invent numbers.'].join('\n').slice(0, 10500);
   return { localText, aiPrompt, needsAI, chips: makeChartChips(matchedSyms.length ? matchedSyms : shownSyms, !wantsOverview), matchedSymbols: matchedSyms.length ? matchedSyms : shownSyms };
 }
 
@@ -1153,7 +1160,7 @@ export type ScreenPayload = { cached?: boolean; updatedAt?: string; window?: str
 export type BrainResult = { mode: 'screen' | 'chat'; query: string; matched: ScreenItem[]; totalCount: number; updatedAt: string; summary: string; promptForAI: string; };
 export type RespondOptions = { system?: string; user?: string; signal?: AbortSignal; refresh?: boolean; chatId?: string; onChunk?: (text: string) => void; };
 
-const STRICT_SCREEN_KEYWORDS = ['stocks', 'kitne', 'kaun', 'konsa', 'kaunsa', 'list', 'sector', 'high', 'low', 'top', 'gainer', 'loser', 'breakout', 'breakdown', 'hammer', 'doji', 'shooting', 'star', 'marubozu', 'green', 'red', 'pattern', 'candle', 'screen', 'screener', 'scan', 'aaj', 'badha', 'gir', 'gira', 'fall', 'drop', 'drawdown', 'friday', 'monday', 'tuesday', 'wednesday', 'thursday', '%'];
+const STRICT_SCREEN_KEYWORDS = ['stocks', 'kitne', 'kaun', 'konsa', 'kaunsa', 'sector', 'gainer', 'loser', 'breakout', 'breakdown', 'hammer', 'doji', 'shooting', 'marubozu', 'screener', 'scan', 'badha', 'gira', 'drawdown', 'friday', 'monday', 'tuesday', 'wednesday', 'thursday', '%'];
 const SECTOR_RULES: [RegExp, string[]][] = [
   [/\b(it\s+sector|it\s+stocks?|software|tech\s+stocks?)\b/i, ['TCS', 'INFY', 'WIPRO', 'HCLTECH', 'TECHM']],
   [/\b(bank\s+sector|banks?|banking)\b/i, ['SBIN', 'HDFCBANK', 'ICICIBANK', 'AXISBANK', 'KOTAKBANK', 'INDUSINDBK', 'PNB', 'BANKBARODA', 'YESBANK']],
@@ -1166,7 +1173,10 @@ const MARKET_WIDE_RE = /\b(konsa|kaunsa|kaun\s*sa|kitne|top\s+gainer|top\s+loser
 
 export function isScreenerQuery(text: string): boolean {
   const q = text.toLowerCase();
-  return SCREENER_FILTER_RE.test(q) || MARKET_WIDE_RE.test(q) || STRICT_SCREEN_KEYWORDS.some(k => q.includes(k));
+  if (CODING_OR_GENERAL_RE.test(q) && !/\b(screener|gainers?|losers?|breakout|breakdown|stocks?)\b/i.test(q)) {
+    return false;
+  }
+  return MARKET_WIDE_RE.test(q) || STRICT_SCREEN_KEYWORDS.some(k => q.includes(k));
 }
 
 export function filterScreenItems(items: ScreenItem[], query: string): { label: string; rows: ScreenItem[] } {
@@ -1231,8 +1241,8 @@ export async function runBrainQuery(userQuery: string, options?: { refresh?: boo
   const compactRows = rows.slice(0, 30).map(r => ({ sym: r.symbol, dt: r.date, c: r.c, chg: r.changePct, fromHigh: r.fromDayHighPct, dd3m: r.drawdown3mPct, prevHi: r.brokePrevHigh, bo20: r.breakout20d, pat: r.patterns }));
   const isUnfiltered = label === 'All screened stocks' && !ALL_STOCKS_RE.test(cleanQuery);
   const promptForAI = isUnfiltered
-    ? [`User question: ${cleanQuery}`, `Note: Live screener cache currently has ${items.length} stocks (${items.map(r => r.symbol).join(', ')}). Do NOT dump all ${items.length} stocks if the user asked about a specific stock not listed here.`, `Data: ${JSON.stringify(compactRows)}`, 'Reply in simple Hindi/English hybrid plain text (no ** or `). Answer directly and concisely.'].join('\n')
-    : [`User question: ${cleanQuery}`, `Filter: ${label} | Date: ${items[0]?.date || 'latest'} | Matched: ${rows.length}/${items.length}`, `Data: ${JSON.stringify(compactRows)}`, 'Reply in simple Hindi/English hybrid plain text (no ** or `). Always list exact stock names and count first.'].join('\n');
+    ? [`User question: ${cleanQuery}`, `Note: Live screener cache currently has ${items.length} stocks (${items.map(r => r.symbol).join(', ')}). Do NOT dump all ${items.length} stocks if the user asked about a specific stock not listed here.`, `Data: ${JSON.stringify(compactRows)}`, 'Reply in simple Hindi/English hybrid. Answer directly and concisely.'].join('\n')
+    : [`User question: ${cleanQuery}`, `Filter: ${label} | Date: ${items[0]?.date || 'latest'} | Matched: ${rows.length}/${items.length}`, `Data: ${JSON.stringify(compactRows)}`, 'Reply in simple Hindi/English hybrid. Always list exact stock names and count first.'].join('\n');
   return { mode: 'screen', query: cleanQuery, matched: rows, totalCount: items.length, updatedAt, summary: isUnfiltered ? `Screener mein abhi ${items.length} stocks cached hain.` : summary, promptForAI };
 }
 
@@ -1284,7 +1294,8 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
   }
 
   let finalUserPrompt = opts.user || cleanQuery, fallbackSummary = '', matchedChips = '';
-  if (isScreenerQuery(cleanQuery)) {
+  const isScreen = isScreenerQuery(cleanQuery);
+  if (isScreen) {
     try {
       const brain = await runBrainQuery(cleanQuery, { refresh: opts.refresh });
       fallbackSummary = brain.summary; finalUserPrompt = brain.promptForAI;
@@ -1295,14 +1306,18 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
     } catch (err) { fallbackSummary = `Screener error: ${err instanceof Error ? err.message : String(err)}`; }
   }
 
-  const systemPrompt = opts.system || `${TRADING_AI_SYSTEM} Always start screener/stock-list replies with: "Hello, main Legend Pro assistant hoon." followed by the data date and exact count. Format matched stocks as a clean numbered list (1. SYMBOL (change: X percent)). End with: "Total count N stocks ka hai. Agar aapko kisi aur stock ke baare mein janna hai jo is list mein nahi hai, toh aap pooch sakte hain." Never dump all stocks when a specific stock is missing from the screener cache.`;
+  const systemPrompt = opts.system || (
+    isScreen
+      ? `${TRADING_AI_SYSTEM} Always start screener/stock-list replies with: "Hello, main Legend Pro assistant hoon." followed by the data date and exact count. Format matched stocks as a clean numbered list (1. SYMBOL (change: X percent)). End with: "Total count N stocks ka hai. Agar aapko kisi aur stock ke baare mein janna hai jo is list mein nahi hai, toh aap pooch sakte hain." Never dump all stocks when a specific stock is missing from the screener cache.`
+      : TRADING_AI_SYSTEM
+  );
 
   try {
     const res = await fetch('/api/ai', { method: 'POST', signal: opts.signal, headers: { 'Content-Type': 'application/json', 'x-legend-pro': '1' }, body: JSON.stringify({ system: systemPrompt, user: finalUserPrompt }) });
     if (!res.ok) return (fallbackSummary || `AI request failed (${res.status}).`) + matchedChips;
     if (!res.body) {
       const raw = (await res.text()) || fallbackSummary;
-      const finalChips = matchedChips || extractMentionedStockChips(raw);
+      const finalChips = isScreen ? (matchedChips || extractMentionedStockChips(raw)) : '';
       const out = raw + finalChips;
       if (finalChips && !matchedChips) opts.onChunk?.(out);
       return out;
@@ -1324,7 +1339,7 @@ export async function askAIScreener(query: string, opts: RespondOptions = {}): P
       }
     }
     const baseText = fullText.trim() || fallbackSummary;
-    const finalChips = matchedChips || extractMentionedStockChips(baseText);
+    const finalChips = isScreen ? (matchedChips || extractMentionedStockChips(baseText)) : '';
     const finalOutput = baseText + finalChips;
     if (finalChips && !matchedChips) opts.onChunk?.(finalOutput);
     return finalOutput;
@@ -1345,9 +1360,14 @@ export function respond(input: string, context: Query, hasRun: boolean, metas: D
   const looksLikePatternAttempt = wantsPattern || PATTERN_ATTEMPT_RE.test(t);
   const isScreenerFilter = SCREENER_FILTER_RE.test(t);
   const isChatQuestion = CHAT_QUESTION_RE.test(t);
+  const isCodingOrGeneral = CODING_OR_GENERAL_RE.test(t);
   const wordCount = t.split(/\s+/).filter(Boolean).length;
 
   if (HELP.test(t)) return make(context, { kind: 'help' });
+
+  if (isCodingOrGeneral) {
+    return make(context, { kind: 'text', text: '', askAI: t });
+  }
 
   if (isFuturesTargetCalcQuery(t)) {
     return make(context, { kind: 'text', text: '', askAI: t });
