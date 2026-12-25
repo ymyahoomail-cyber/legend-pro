@@ -543,7 +543,44 @@ export default function App() {
                 )}
               </button>
             ))}
-            {!!chats.length && <div className="recent"><small>Recent</small>{chats.slice(0, 8).map(c => <button key={c.id} className={c.id === chat.id && view === 'chat' ? 'on' : ''} onClick={() => open(c.id)}>{c.title}</button>)}</div>}
+            {!!chats.length && (
+              <div className="recent">
+                <small>Recent</small>
+                {chats.slice(0, 8).map(c => (
+                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      className={c.id === chat.id && view === 'chat' ? 'on' : ''}
+                      style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }}
+                      onClick={() => open(c.id)}
+                    >
+                      {c.title}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${c.title}`}
+                      title="Delete chat"
+                      onClick={e => {
+                        e.stopPropagation();
+                        if (window.confirm(`"${c.title}" delete karni hai?`)) remove(c.id);
+                      }}
+                      style={{
+                        flex: '0 0 auto',
+                        padding: '4px 7px',
+                        minWidth: 28,
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#ef4444',
+                        cursor: 'pointer',
+                        fontSize: 13,
+                      }}
+                    >
+                      🗑
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </aside>
           <div className="main">
             <header className="gem-header">
