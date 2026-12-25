@@ -37,6 +37,7 @@
     .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     h1 { font-size: 16px; margin: 0; }
     .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
+    .badge.top { background: rgba(52,211,153,.18); border-color: var(--up); color: var(--up); font-weight: 700; }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
     button, select, input {
       font: inherit; color: var(--text); background: var(--soft);
@@ -54,6 +55,14 @@
     .stat { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px; }
     .stat dt { font-size: 10px; color: var(--muted); }
     .stat dd { margin: 2px 0 0; font-size: 15px; font-weight: 700; }
+    .rank-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
+    .rank-card {
+      background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .rank-card.best { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.35); }
+    .rank-card .rk-top { display: flex; justify-content: space-between; align-items: center; }
+    .rank-card .rk-meta { font-size: 11.5px; color: var(--muted); }
     .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); }
     .chartwrap { height: 340px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #0d1117; }
     .chartwrap iframe { width: 100%; height: 100%; border: 0; }
@@ -81,6 +90,7 @@
 
       <div class="chips" id="tfChips">
         <button data-tf="1" data-label="1m">1m</button>
+        <button data-tf="3" data-label="3m">3m</button>
         <button data-tf="5" data-label="5m">5m</button>
         <button data-tf="15" data-label="15m" class="on">15m</button>
         <button data-tf="D" data-label="Daily">Daily</button>
@@ -93,6 +103,13 @@
           <select id="mode">
             <option value="fut">Futures (Long/Short)</option>
             <option value="opt">Options (Call/Put)</option>
+          </select>
+        </label>
+        <label>Side Filter
+          <select id="sideFilter">
+            <option value="both">Both (Call + Put)</option>
+            <option value="call">Call / Long Only</option>
+            <option value="put">Put / Short Only</option>
           </select>
         </label>
         <label>ST Period
@@ -111,6 +128,18 @@
           <button id="runBtn" class="primary">Apply &amp; Backtest</button>
         </label>
       </div>
+    </div>
+
+    <!-- NAYA SECTION: Breakout Candle Ranker -->
+    <div class="card">
+      <div class="head">
+        <strong>🏆 Breakout Candle Ranker (Call &amp; Put)</strong>
+        <span class="badge" id="rankBadge">Best → 2nd / 3rd / 4th / 5th+</span>
+      </div>
+      <div class="muted" style="margin-top:2px;">
+        Supertrend flip candle ke High (Call) ya Low (Put) ko kis candle ne break kiya — sabse zyada Win Rate wala sabse upar (#1):
+      </div>
+      <div class="rank-grid" id="rankGrid"></div>
     </div>
 
     <div class="card">
@@ -132,7 +161,7 @@
       </div>
       <div class="stats" id="stats"></div>
       <div class="muted" id="note">
-        Note: BTCUSD &amp; ETHUSD ke liye live public Binance candles load karne ki koshish hogi; XAUUSD ya offline mode mein apna CSV (Date,Open,High,Low,Close) upload karke exact backtest run kar sakte ho.
+        Note: BTCUSD &amp; ETHUSD ke liye Binance live candles load karne ki koshish hogi; XAUUSD ya exact backtest ke liye apna CSV (Date,Open,High,Low,Close) upload kar sakte ho.
       </div>
     </div>
 
@@ -144,11 +173,13 @@
             <tr>
               <th>Date / Time</th>
               <th>Side</th>
+              <th>Break</th>
               <th>Entry</th>
               <th>SL</th>
               <th>Target</th>
               <th>Exit</th>
               <th>Result</th>
+              <th>Move ($)</th>
               <th>P&amp;L %</th>
             </tr>
           </thead>
@@ -160,7 +191,6 @@
 
   <script>
     const state = { sym: 'XAUUSD', tv: 'OANDA:XAUUSD', tf: '15', tfLabel: '15m', csvCandles: null };
-
     const $ = id => document.getElementById(id);
 
     function updateChart() {
@@ -171,10 +201,10 @@
       $('tvFrame').src = url;
     }
 
-    function genDemoCandles(sym, tf, count = 260) {
+    function genDemoCandles(sym, tf, count = 360) {
       let price = sym === 'XAUUSD' ? 2720 : sym === 'BTCUSD' ? 96500 : 3450;
-      const vol = tf === '1' ? 0.0012 : tf === '5' ? 0.0022 : tf === '15' ? 0.0035 : tf === 'D' ? 0.015 : tf === 'W' ? 0.032 : 0.06;
-      const stepMs = tf === '1' ? 60000 : tf === '5' ? 300000 : tf === '15' ? 900000 : tf === 'D' ? 86400000 : tf === 'W' ? 604800000 : 2592000000;
+      const vol = tf === '1' ? 0.0012 : tf === '3' ? 0.0018 : tf === '5' ? 0.0022 : tf === '15' ? 0.0035 : tf === 'D' ? 0.015 : tf === 'W' ? 0.032 : 0.06;
+      const stepMs = tf === '1' ? 60000 : tf === '3' ? 180000 : tf === '5' ? 300000 : tf === '15' ? 900000 : tf === 'D' ? 86400000 : tf === 'W' ? 604800000 : 2592000000;
       const now = Date.now();
       const out = [];
       let seed = (sym.charCodeAt(0) * 31 + tf.charCodeAt(0) * 17) % 997;
@@ -194,10 +224,10 @@
     async function fetchBinance(sym, tf) {
       const pair = sym === 'BTCUSD' ? 'BTCUSDT' : sym === 'ETHUSD' ? 'ETHUSDT' : null;
       if (!pair) return null;
-      const map = { '1': '1m', '5': '5m', '15': '15m', 'D': '1d', 'W': '1w', 'M': '1M' };
+      const map = { '1': '1m', '3': '3m', '5': '5m', '15': '15m', 'D': '1d', 'W': '1w', 'M': '1M' };
       const interval = map[tf] || '15m';
       try {
-        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${interval}&limit=300`);
+        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${interval}&limit=500`);
         if (!res.ok) return null;
         const rows = await res.json();
         return rows.map(r => ({
@@ -243,6 +273,7 @@
       const rr = Math.max(0.5, parseFloat($('rr').value) || 1.0);
       const ctcMult = Math.max(0.1, parseFloat($('ctc').value) || 0.5);
       const mode = $('mode').value;
+      const sideFilter = $('sideFilter').value;
       const dir = computeSupertrend(candles, period, mult);
       const trades = [];
 
@@ -250,17 +281,37 @@
         const flipUp = dir[i - 1] === -1 && dir[i] === 1;
         const flipDn = dir[i - 1] === 1 && dir[i] === -1;
         if (!flipUp && !flipDn) continue;
+        if (sideFilter === 'call' && !flipUp) continue;
+        if (sideFilter === 'put' && !flipDn) continue;
 
         const sig = candles[i];
         const entry = flipUp ? sig.h : sig.l;
-        const risk = Math.max(sig.h - sig.l, entry * 0.0005);
         const sl = flipUp ? sig.l : sig.h;
+        const risk = Math.max(sig.h - sig.l, entry * 0.0005);
         const target = flipUp ? entry + risk * rr : entry - risk * rr;
         const ctcLvl = flipUp ? entry + risk * ctcMult : entry - risk * ctcMult;
-        let result = 'OPEN', exit = candles[candles.length - 1].c, hitCtc = false;
 
-        for (let j = i + 1; j < candles.length; j++) {
+        // Find WHICH candle broke the High (Call) or Low (Put): 2nd = i+1, 3rd = i+2, 4th = i+3, etc.
+        let breakIdx = -1;
+        for (let k = i + 1; k < Math.min(candles.length, i + 12); k++) {
+          if (dir[k] !== dir[i]) break; // trend flipped before break
+          if ((flipUp && candles[k].h > sig.h) || (flipDn && candles[k].l < sig.l)) {
+            breakIdx = k;
+            break;
+          }
+        }
+        if (breakIdx === -1) continue;
+        const breakCandleNum = (breakIdx - i) + 1; // 2 = 2nd candle, 3 = 3rd candle...
+        const bucket = breakCandleNum === 2 ? '2nd' : breakCandleNum === 3 ? '3rd' : breakCandleNum === 4 ? '4th' : '5th+';
+
+        let result = 'OPEN', exit = candles[candles.length - 1].c, hitCtc = false;
+        let maxFav = 0;
+
+        for (let j = breakIdx; j < candles.length; j++) {
           const b = candles[j];
+          const fav = flipUp ? Math.max(0, b.h - entry) : Math.max(0, entry - b.l);
+          if (fav > maxFav) maxFav = fav;
+
           if (flipUp) {
             if (b.h >= ctcLvl) hitCtc = true;
             if (b.h >= target) { result = 'WIN'; exit = target; break; }
@@ -272,10 +323,47 @@
           }
         }
         const rawPct = ((flipUp ? exit - entry : entry - exit) / entry) * 100;
+        const moveDollar = flipUp ? exit - entry : entry - exit;
         const side = mode === 'opt' ? (flipUp ? 'CALL' : 'PUT') : (flipUp ? 'LONG' : 'SHORT');
-        trades.push({ t: sig.t, side, entry, sl, target, exit, result, pct: rawPct });
+        trades.push({ t: sig.t, side, bucket, entry, sl, target, exit, result, moveDollar, maxFav, risk, pct: rawPct });
       }
+      renderRanker(trades);
       renderResults(trades);
+    }
+
+    function renderRanker(trades) {
+      const buckets = ['2nd', '3rd', '4th', '5th+'];
+      const fmt = n => state.sym === 'XAUUSD' ? n.toFixed(2) : n.toFixed(1);
+
+      const rows = buckets.map(b => {
+        const list = trades.filter(t => t.bucket === b && t.result !== 'OPEN');
+        const total = list.length;
+        const win = list.filter(t => t.result === 'WIN').length;
+        const loss = list.filter(t => t.result === 'LOSS').length;
+        const ctc = list.filter(t => t.result === 'CTC').length;
+        const wr = total ? (win / total) * 100 : 0;
+        const avgFav = total ? list.reduce((a, x) => a + x.maxFav, 0) / total : 0;
+        const avgSL = total ? list.reduce((a, x) => a + x.risk, 0) / total : 0;
+        return { b, total, win, loss, ctc, wr, avgFav, avgSL };
+      });
+
+      rows.sort((a, b) => (b.wr - a.wr) || (b.total - a.total));
+      const labelMap = { '2nd': '2nd Candle Break', '3rd': '3rd Candle Break', '4th': '4th Candle Break', '5th+': '5th+ Candle Break' };
+
+      $('rankGrid').innerHTML = rows.map((r, idx) => `
+        <div class="rank-card ${idx === 0 && r.total > 0 ? 'best' : ''}">
+          <div class="rk-top">
+            <strong>#${idx + 1} ${labelMap[r.b]}</strong>
+            <span class="badge ${idx === 0 && r.total > 0 ? 'top' : ''}">${r.wr.toFixed(1)}% Win</span>
+          </div>
+          <div class="rk-meta">
+            Total: <b>${r.total}</b> · <span class="up">W:${r.win}</span> · <span class="down">L:${r.loss}</span> · <span class="warn">CTC:${r.ctc}</span>
+          </div>
+          <div class="rk-meta">
+            Avg Target Move: <b class="up">$${fmt(r.avgFav)}</b> · Avg SL: <b class="down">$${fmt(r.avgSL)}</b>
+          </div>
+        </div>
+      `).join('');
     }
 
     function renderResults(trades) {
@@ -302,14 +390,16 @@
         return `<tr>
           <td>${t.t}</td>
           <td><b>${t.side}</b></td>
+          <td>${t.bucket}</td>
           <td>${fmt(t.entry)}</td>
           <td>${fmt(t.sl)}</td>
           <td>${fmt(t.target)}</td>
           <td>${fmt(t.exit)}</td>
           <td class="${cls}"><b>${t.result}</b></td>
+          <td class="${t.moveDollar >= 0 ? 'up' : 'down'}">${t.moveDollar >= 0 ? '+' : ''}${fmt(t.moveDollar)}</td>
           <td class="${t.pct >= 0 ? 'up' : 'down'}">${t.pct >= 0 ? '+' : ''}${t.pct.toFixed(2)}%</td>
         </tr>`;
-      }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);">No signals found for current settings.</td></tr>';
+      }).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);">No signals found for current settings.</td></tr>';
     }
 
     async function refreshAll() {
