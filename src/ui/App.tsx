@@ -9,7 +9,7 @@ import { NewsDot } from './NewsDot';
 
 const page = (name: 'ChatHistory'|'Saved'|'Angel'|'MarketData'|'Settings') => lazy(() => import('./pages').then(m => ({ default: m[name] as React.ComponentType<any> })));
 const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('Angel'), MarketData = page('MarketData'), SettingsPage = page('Settings');
-type AppView = Page | 'backtest' | 'futures' | 'invest' | 'invest_future' | 'signal';
+type AppView = Page | 'backtest' | 'futures' | 'forex' | 'invest' | 'invest_future' | 'signal';
 export type AiMode = 'assistant' | 'stock';
 
 const NAV: [AppView|'new', string, string][] = [
@@ -18,6 +18,7 @@ const NAV: [AppView|'new', string, string][] = [
   ['invest_future', '🎯', 'Invest Future'],
   ['backtest', '📈', 'Supertrend Backtest'],
   ['futures', '⚡', 'Supertrend Futures Backtest'],
+  ['forex', '🌍', 'Forex Backtest'],
   ['signal', '🚦', 'Signal'],
   ['history', '💬', 'Chat History'],
   ['saved', '★', 'Saved Analyses'],
@@ -27,6 +28,7 @@ const NAV: [AppView|'new', string, string][] = [
 ];
 const BACKTEST_URL = './backtest/';
 const FUTURES_BACKTEST_URL = './futures-backtest/';
+const FOREX_BACKTEST_URL = './forex-backtest/';
 const INVEST_URL = './invest/';
 const INVEST_FUTURE_URL = './invest-future/';
 const AI_MODE_KEY = 'legend_pro_mode';
@@ -538,7 +540,7 @@ export default function App() {
               <button key={k} data-nav={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}>
                 <i aria-hidden="true">{icon}</i>
                 <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
-                {(k === 'invest' || k === 'invest_future' || k === 'backtest' || k === 'futures' || k === 'signal') && (
+                {(k === 'invest' || k === 'invest_future' || k === 'backtest' || k === 'futures' || k === 'forex' || k === 'signal') && (
                   <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={6} />
                 )}
               </button>
@@ -725,6 +727,7 @@ export default function App() {
               : view === 'invest_future' ? renderFrame('invest_future', 'Invest Future — Call / Put Live Tracker', INVEST_FUTURE_URL)
               : view === 'backtest' ? renderFrame('backtest', 'Supertrend Backtest Viewer', BACKTEST_URL)
               : view === 'futures' ? renderFrame('futures', 'Supertrend Futures Backtest (218 FUT · ST 6, 1)', FUTURES_BACKTEST_URL)
+              : view === 'forex' ? renderFrame('forex', 'Forex Backtest (XAUUSD · BTC · ETH)', FOREX_BACKTEST_URL)
               : view === 'signal' ? <SignalBuilder metas={metas} onBack={() => go('chat')} />
               : <main className="page" key={view}><Suspense fallback={<div className="skeleton tall" />}>
                 {view === 'history' && <ChatHistory chats={[...chats].sort((a, b) => b.updatedAt - a.updatedAt)} current={chat.id} open={open} rename={rename} remove={remove} />}
