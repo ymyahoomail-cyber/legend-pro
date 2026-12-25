@@ -191,3 +191,24 @@ tr.sel{background:color-mix(in srgb,var(--acc) 16%,transparent)}tbody tr{cursor:
   .grid { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
   .canvaswrap { height: 60dvh; }
 }
+
+/* Chat Delete Button Polish */
+aside .recent > div { display: flex; align-items: center; gap: 4px; width: 100%; }
+aside .recent > div > button:first-child { flex: 1; min-width: 0; width: auto; }
+aside .recent > div > button[title="Delete chat"] {
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: #ef4444;
+}
+aside .recent > div > button[title="Delete chat"]:hover {
+  background: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(239, 68, 68, 0.4) !important;
+}
