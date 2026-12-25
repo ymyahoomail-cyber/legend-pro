@@ -10,15 +10,31 @@ import { useApp } from './ctx';
 
 export function ChatHistory({ chats, current, open, rename, remove }: { chats: Chat[]; current: string; open: (id: string) => void; rename: (id: string, title: string) => void; remove: (id: string) => void }) {
   const [editing, setEditing] = useState(''), [name, setName] = useState(''), [q, setQ] = useState('');
-  const list = chats.filter(c => c.messages.length && c.title.toLowerCase().includes(q.toLowerCase()));
-  return <section><h2>Chat History</h2>
+  const allWithMsgs = chats.filter(c => c.messages.length);
+  const list = allWithMsgs.filter(c => c.title.toLowerCase().includes(q.toLowerCase()));
+  return <section>
+    <div className="stockhead" style={{ marginBottom: 8 }}>
+      <h2 style={{ margin: 0 }}>Chat History</h2>
+      {allWithMsgs.length > 0 && (
+        <button
+          type="button"
+          style={{ color: '#ef4444', borderColor: '#ef4444' }}
+          onClick={() => {
+            if (!confirm(`Delete ALL ${allWithMsgs.length} chats?`)) return;
+            allWithMsgs.forEach(c => remove(c.id));
+          }}
+        >
+          🗑 Delete all ({allWithMsgs.length})
+        </button>
+      )}
+    </div>
     <input className="full" placeholder="Search chats" value={q} onChange={e => setQ(e.target.value)} />
     {!list.length && <p className="muted">No chats yet.</p>}
     {list.map(c => <div className="item chatitem" key={c.id}>
       {editing === c.id
         ? <form className="row" onSubmit={e => { e.preventDefault(); if (name.trim()) rename(c.id, name.trim()); setEditing(''); }}><input autoFocus className="grow" value={name} onChange={e => setName(e.target.value)} /><button className="primary">Save</button><button type="button" onClick={() => setEditing('')}>Cancel</button></form>
         : <><button className="link" onClick={() => open(c.id)}><b>{c.title}</b>{c.id === current ? ' (open)' : ''}<br /><small className="muted">{new Date(c.updatedAt).toLocaleString('en-IN')} · {c.messages.length} messages</small></button>
-          <div className="row"><button onClick={() => { setEditing(c.id); setName(c.title); }}>Rename</button><button onClick={() => { if (confirm(`Delete chat "${c.title}"?`)) remove(c.id); }}>Delete</button></div></>}
+          <div className="row"><button onClick={() => { setEditing(c.id); setName(c.title); }}>Rename</button><button style={{ color: '#ef4444' }} onClick={() => { if (confirm(`Delete chat "${c.title}"?`)) remove(c.id); }}>Delete</button></div></>}
     </div>)}
   </section>;
 }
