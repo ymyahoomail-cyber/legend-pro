@@ -58,7 +58,35 @@ function WhenVisible({ children, eager }: { children: React.ReactNode; eager: bo
 }
 
 const Message = memo(function Message({ m, last, act }: { m: Msg; last: boolean; act: React.MutableRefObject<Actions> }) {
-  if (m.role === 'user') return <div className="msg user"><div className="bubble">{m.text}</div></div>;
+  const delBtn = (
+    <button
+      type="button"
+      aria-label="Delete message"
+      title="Delete message"
+      onClick={() => act.current.removeMsg(m.id)}
+      style={{
+        background: 'transparent',
+        border: 'none',
+        color: 'var(--muted, #888)',
+        fontSize: 12,
+        padding: '2px 5px',
+        cursor: 'pointer',
+        opacity: 0.7,
+        alignSelf: 'center',
+      }}
+    >
+      🗑
+    </button>
+  );
+
+  if (m.role === 'user') {
+    return (
+      <div className="msg user" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+        {delBtn}
+        <div className="bubble">{m.text}</div>
+      </div>
+    );
+  }
   const props = {
     msg: m,
     update: (p: Partial<Msg>) => act.current.update(m.id, p),
@@ -132,12 +160,14 @@ const Message = memo(function Message({ m, last, act }: { m: Msg; last: boolean;
         )}
         {(m.kind === 'stock' || m.kind === 'result') && m.warnings?.map(w => <div className="note warn" key={w}>❓ {w}</div>)}
       </div>
+      {delBtn}
     </div>
   );
 });
 
 interface Actions {
   update: (id: string, p: Partial<Msg>) => void;
+  removeMsg: (id: string) => void;
   setContext: (q: Query) => void;
   reply: (m: Omit<Msg, 'id'|'role'>) => void;
   context: () => Query;
@@ -155,6 +185,10 @@ export function Chat({ chat, onChange }: { chat: ChatT; onChange: (c: ChatT) => 
   const act = useRef<Actions>(null!);
   act.current = {
     update: (id, p) => save({ ...latest.current, messages: latest.current.messages.map(m => m.id === id ? { ...m, ...p } : m) }),
+    removeMsg: (id) => {
+      attached.delete(id);
+      save({ ...latest.current, updatedAt: Date.now(), messages: latest.current.messages.filter(m => m.id !== id) });
+    },
     setContext: q => { if (JSON.stringify(q) !== JSON.stringify(latest.current.context)) save({ ...latest.current, context: q }); },
     reply: m => {
       save({
@@ -169,6 +203,23 @@ export function Chat({ chat, onChange }: { chat: ChatT; onChange: (c: ChatT) => 
     context: () => latest.current.context,
     send: (t: string) => send(t),
   };
+
+  function clearCurrentChat() {
+    if (!latest.current.messages.length) return;
+    if (!window.confirm('Is chat ke saare messages delete karne hain?')) return;
+    const chatId = latest.current.id;
+    latest.current.messages.forEach(m => attached.delete(m.id));
+    clearChatCsvs(chatId);
+    lastRawChatFiles.delete(chatId);
+    setCsvRev(n => n + 1);
+    save({
+      ...latest.current,
+      title: 'New chat',
+      updatedAt: Date.now(),
+      hasRun: false,
+      messages: [],
+    });
+  }
 
   useEffect(() => () => { try { recRef.current?.stop(); } catch { /* ignore */ } }, []);
 
@@ -424,6 +475,17 @@ export function Chat({ chat, onChange }: { chat: ChatT; onChange: (c: ChatT) => 
           {QUICK_SHARES.map(s => (
             <button key={s} className={c.symbol === s ? 'on' : ''} onClick={() => send(s)} disabled={thinking}>{s}</button>
           ))}
+          {chat.messages.length > 0 && (
+            <button
+              type="button"
+              onClick={clearCurrentChat}
+              disabled={thinking}
+              style={{ color: '#ef4444', borderColor: '#ef4444' }}
+              title="Delete all messages in this chat"
+            >
+              🗑 Clear Chat
+            </button>
+          )}
         </div>
         {(c.symbol || c.pattern) && (
           <div className="context">
