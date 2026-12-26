@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Forex Strategy Entry — AI Khoj Engine</title>
+  <style>
+    :root {
+      --bg: #16070c;
+      --bg-glow: radial-gradient(circle at 15% 10%, rgba(232,69,107,.22), transparent 40%), linear-gradient(155deg, #18070d, #240a14 55%, #14050a);
+      --card: rgba(48, 16, 28, 0.72);
+      --card-solid: #18070d;
+      --soft: rgba(74, 26, 42, 0.62);
+      --line: rgba(255, 190, 210, 0.16);
+      --line-strong: rgba(255, 190, 210, 0.28);
+      --text: #f7eef1;
+      --muted: #c49ca9;
+      --acc: #e8456b;
+      --acc-2: #ff6b8d;
+      --up: #34d399;
+      --down: #fb7185;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--bg); background-image: var(--bg-glow); background-attachment: fixed;
+      color: var(--text);
+      font: 13.5px/1.45 "Inter", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 10px 10px 44px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 12px; margin-bottom: 10px;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    h1 { font-size: 16px; margin: 0; }
+    .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
+    .badge.t80 { background: rgba(52,211,153,.20); border-color: var(--up); color: var(--up); font-weight: 700; }
+    .badge.t75 { background: rgba(251,191,36,.18); border-color: var(--warn); color: var(--warn); font-weight: 700; }
+    .badge.t70 { background: rgba(96,165,250,.18); border-color: #60a5fa; color: #93c5fd; font-weight: 700; }
+    .badge.noq { background: rgba(251,113,133,.15); border-color: var(--down); color: var(--down); font-weight: 700; }
+    .badge.live { background: rgba(52,211,153,.15); border-color: var(--up); color: var(--up); font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+    button, select, input {
+      font: inherit; color: var(--text); background: var(--soft);
+      border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; min-height: 36px; font-size: 12.5px;
+    }
+    button { cursor: pointer; transition: .15s; }
+    button:hover { border-color: var(--line-strong); }
+    button.on, button.primary {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255,255,255,.22); color: #fff; font-weight: 600;
+    }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-top: 8px; }
+    label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
+    .live-bar {
+      margin-top: 8px; padding: 7px 10px; border-radius: 10px;
+      background: rgba(52,211,153,.08); border: 1px solid rgba(52,211,153,.28);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+      font-size: 11.5px;
+    }
+    .pager {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+      margin: 6px 0 10px; padding: 8px 10px; border-radius: 10px;
+      background: rgba(0,0,0,.22); border: 1px solid var(--line);
+    }
+    .pager-nums { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .pager-nums button { min-height: 30px; min-width: 32px; padding: 3px 8px; font-size: 12px; }
+    .trade-list { display: flex; flex-direction: column; gap: 10px; }
+    .trade-card {
+      background: linear-gradient(135deg, rgba(52,211,153,.10), rgba(232,69,107,.10));
+      border: 1px solid var(--line-strong); border-radius: 14px; padding: 13px;
+    }
+    .trade-card.t80-card { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.3); }
+    .trade-card.t75-card { border-color: var(--warn); }
+    .final-title { font-size: 14.5px; font-weight: 800; margin-bottom: 4px; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 7px; margin: 9px 0;
+    }
+    .kpi {
+      background: rgba(0,0,0,.26); border: 1px solid var(--line);
+      border-radius: 9px; padding: 7px 9px;
+    }
+    .kpi .k-lbl { font-size: 10px; color: var(--muted); }
+    .kpi .k-val { font-size: 13px; font-weight: 700; margin-top: 2px; }
+    .logic-box {
+      background: rgba(0,0,0,.28); border: 1px solid var(--line-strong);
+      border-radius: 10px; padding: 9px 11px; font-size: 12px; line-height: 1.5; margin-top: 6px;
+    }
+    .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+    th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .muted { color: var(--muted); font-size: 11px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="head">
+        <h1>🧠 Forex Strategy Entry — AI Khoj Engine</h1>
+        <span class="badge live" id="statusBadge"><span class="dot"></span> Taiyaar Hai</span>
+      </div>
+
+      <div class="chips" id="assetChips">
+        <button data-sym="XAUUSD" class="on">🥇 Gold (XAUUSD)</button>
+        <button data-sym="BTCUSD">₿ Bitcoin (BTCUSD)</button>
+        <button data-sym="ETHUSD">Ξ Ethereum (ETHUSD)</button>
+      </div>
+
+      <div class="controls">
+        <label>Risk : Reward Ratio
+          <input id="targetRR" type="number" min="0.5" max="4" step="0.1" value="1.0" />
+        </label>
+        <label>Spread + Slippage (%)
+          <input id="costPct" type="number" min="0" max="0.5" step="0.01" value="0.02" />
+        </label>
+        <label>Minimum Trades (Proof)
+          <input id="minTrades" type="number" min="5" max="300" value="10" />
+        </label>
+        <label>Data Depth (Candles)
+          <select id="scanDepth">
+            <option value="2000">2,000 Candles (Fast)</option>
+            <option value="4000" selected>4,000 Candles (Deep)</option>
+            <option value="6000">6,000 Candles (Max)</option>
+          </select>
+        </label>
+        <label style="justify-content:flex-end;">
+          <button id="scanBtn" class="primary">All Trades Dhundo</button>
+        </label>
+      </div>
+
+      <div class="live-bar">
+        <span><span class="dot"></span> <b>Live Rate (IST):</b> <span id="liveInfo">Sync ho raha hai...</span></span>
+        <span class="muted" style="margin:0;">Har page par 5 trades (Slider) • 80% / 75% / 70% ranking</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>🔥 AI Discovered Trades (Har Page par 5 Trades + Logic)</strong>
+        <span class="badge" id="foundBadge">0 setups</span>
+      </div>
+
+      <div class="pager" id="pagerBar">
+        <button type="button" id="prevPageBtn">◀ Pichhla Page</button>
+        <div class="pager-nums" id="pageNums"></div>
+        <button type="button" id="nextPageBtn">Agla Page ▶</button>
+      </div>
+
+      <div class="trade-list" id="tradeSliderList">
+        <div class="trade-card">
+          <div class="final-title">⏳ AI sabhi Timeframes ko mila kar 15+ strategies scan kar raha hai...</div>
+          <div class="muted" style="margin:0;">Koi fake accuracy nahi — sirf asli historical backtesting proof (Spread & Slippage samet).</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head" style="margin-bottom:6px;">
+        <strong>📊 Poora Backtesting Proof Table (Highest Win Rate Upar)</strong>
+        <span class="badge" id="comboCount">0 tested</span>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th># Strategy & Merged TFs</th>
+              <th>Side</th>
+              <th>Total</th>
+              <th>W / L</th>
+              <th>Win Rate</th>
+              <th>OOS %</th>
+              <th>Walk-Fwd %</th>
+              <th>Max DD</th>
+              <th>Category</th>
+            </tr>
+          </thead>
+          <tbody id="comboBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function applyLegendProTheme() {
+      try {
+        const hex = localStorage.getItem('legend_pro_accent');
+        const bg = localStorage.getItem('legend_pro_bg');
+        if (!hex) return;
+        const h = hex.replace('#', '');
+        const r = parseInt(h.slice(0, 2), 16) || 232;
+        const g = parseInt(h.slice(2, 4), 16) || 69;
+        const b = parseInt(h.slice(4, 6), 16) || 107;
+        const isPureBlack = bg === '#050507';
+        const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+        const glow = isPureBlack
+          ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+          : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+        const rt = document.documentElement;
+        rt.style.setProperty('--acc', hex);
+        rt.style.setProperty('--acc-2', hex);
+        rt.style.setProperty('--bg', baseBg);
+        rt.style.setProperty('--bg-glow', glow);
+        rt.style.setProperty('--card', isPureBlack ? 'rgba(18, 18, 22, 0.92)' : `rgba(${Math.round(r * 0.2)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.88)`);
+        rt.style.setProperty('--card-solid', baseBg);
+        rt.style.setProperty('--soft', isPureBlack ? 'rgba(28, 28, 34, 0.88)' : `rgba(${Math.round(r * 0.28)}, ${Math.round(g * 0.16)}, ${Math.round(b * 0.22)}, 0.82)`);
+        rt.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.24)`);
+        rt.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.38)`);
+        document.body.style.backgroundColor = baseBg;
+        document.body.style.backgroundImage = glow;
+      } catch (e) {}
+    }
+    applyLegendProTheme();
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
+    });
+
+    const PER_PAGE = 5;
+    const state = { sym: 'XAUUSD', results: [], page: 1, rr: 1.0, costPct: 0.02 };
+    const $ = id => document.getElementById(id);
+
+    function getISTParts(ts) {
+      const d = new Date(ts);
+      const parts = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(d);
+      const map = {};
+      for (const p of parts) map[p.type] = p.value;
+      return map;
+    }
+    function isWeekendIST(ts) {
+      const day = getISTParts(ts).weekday;
+      return day === 'Sat' || day === 'Sun';
+    }
+    function fmtDateIST(ts) {
+      const p = getISTParts(ts);
+      return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute} IST`;
+    }
+    function fmtPrice(n) {
+      return state.sym === 'XAUUSD' ? Number(n).toFixed(2) : Number(n).toFixed(1);
+    }
+
+    async function fetchTF(sym, tf, target) {
+      const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
+      let all = [], endTime = null;
+      const batches = Math.ceil(target / 1000);
+      for (let b = 0; b < batches; b++) {
+        const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000` + (endTime ? `&endTime=${endTime}` : '');
+        const res = await fetch(url);
+        if (!res.ok) break;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length) break;
+        let batch = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+        if (sym === 'XAUUSD') batch = batch.filter(x => !isWeekendIST(x.ts));
+        all = batch.concat(all);
+        if (rows.length < 1000) break;
+        endTime = rows[0][0] - 1;
+      }
+      return all;
+    }
+
+    function calcEMA(closes, len) {
+      const k = 2 / (len + 1), out = new Array(closes.length);
+      out[0] = closes[0];
+      for (let i = 1; i < closes.length; i++) out[i] = closes[i] * k + out[i - 1] * (1 - k);
+      return out;
+    }
+    function calcRSI(closes, len = 14) {
+      const out = new Array(closes.length).fill(50);
+      let g = 0, l = 0;
+      for (let i = 1; i < closes.length; i++) {
+        const d = closes[i] - closes[i - 1];
+        const up = Math.max(0, d), dn = Math.max(0, -d);
+        if (i <= len) { g += up / len; l += dn / len; }
+        else { g = (g * (len - 1) + up) / len; l = (l * (len - 1) + dn) / len; }
+        out[i] = l === 0 ? 100 : 100 - (100 / (1 + g / l));
+      }
+      return out;
+    }
+
+    function buildBiasLookup(bars) {
+      const closes = bars.map(x => x.c);
+      const ema20 = calcEMA(closes, Math.min(20, Math.max(5, closes.length - 1)));
+      const ema50 = calcEMA(closes, Math.min(50, Math.max(10, closes.length - 1)));
+      const rsi = calcRSI(closes, 14);
+      return bars.map((b, i) => {
+        const prev = i > 0 ? bars[i - 1] : b;
+        const body = Math.abs(b.c - b.o), rng = b.h - b.l || 1;
+        const lw = Math.min(b.o, b.c) - b.l, uw = b.h - Math.max(b.o, b.c);
+        return {
+          ts: b.ts,
+          bullTrend: b.c >= ema20[i] && ema20[i] >= ema50[i],
+          bearTrend: b.c <= ema20[i] && ema20[i] <= ema50[i],
+          bullPat: (prev.c < prev.o && b.c > b.o && b.c >= prev.o) || (lw > body * 1.6 && uw < body * 0.9),
+          bearPat: (prev.c > prev.o && b.c < b.o && b.c <= prev.o) || (uw > body * 1.6 && lw < body * 0.9),
+          bullMom: b.c > b.o && body / rng >= 0.4 && rsi[i] >= 48,
+          bearMom: b.c < b.o && body / rng >= 0.4 && rsi[i] <= 52,
+          any: true
+        };
+      });
+    }
+
+    function latestBefore(lookup, ts) {
+      let lo = 0, hi = lookup.length - 1, ans = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (lookup[mid].ts <= ts) { ans = mid; lo = mid + 1; }
+        else hi = mid - 1;
+      }
+      return ans >= 0 ? lookup[ans] : null;
+    }
+
+    function evalMergedChain(entryBars, htfLookup, midLookup, cfg, rr, costPct) {
+      const closes = entryBars.map(x => x.c);
+      const ema20 = calcEMA(closes, 20);
+      const rsi14 = calcRSI(closes, 14);
+      const splitOOS = Math.floor(entryBars.length * 0.7);
+      const wfStart = Math.floor(entryBars.length * 0.5);
+      let total = 0, wins = 0, losses = 0, oosT = 0, oosW = 0, wfT = 0, wfW = 0;
+      let eq = 0, peak = 0, maxDD = 0;
+      let lastTrade = null;
+
+      for (let i = 22; i < entryBars.length - 2; i++) {
+        const b = entryBars[i];
+        const hs = latestBefore(htfLookup, b.ts);
+        const ms = latestBefore(midLookup, b.ts);
+        if (!hs || !ms) continue;
+        if (!cfg.htfCheck(hs) || !cfg.midCheck(ms) || !cfg.entryCheck(entryBars, i, ema20, rsi14)) continue;
+
+        const baseEntry = cfg.side === 'BUY' ? b.h : b.l;
+        const slip = baseEntry * (costPct / 100);
+        const entry = cfg.side === 'BUY' ? baseEntry + slip : baseEntry - slip;
+        const sl = cfg.side === 'BUY' ? b.l : b.h;
+        const risk = Math.max(Math.abs(entry - sl), entry * 0.0005);
+        const tp = cfg.side === 'BUY' ? entry + risk * rr : entry - risk * rr;
+
+        let res = null;
+        for (let j = i + 1; j < Math.min(entryBars.length, i + 90); j++) {
+          const nb = entryBars[j];
+          if (cfg.side === 'BUY') {
+            if (nb.h >= tp) { res = 1; break; }
+            if (nb.l <= sl) { res = 0; break; }
+          } else {
+            if (nb.l <= tp) { res = 1; break; }
+            if (nb.h >= sl) { res = 0; break; }
+          }
+        }
+        if (res === null) continue;
+        total++;
+        if (res === 1) { wins++; eq += rr; } else { losses++; eq -= 1; }
+        if (eq > peak) peak = eq;
+        if (peak - eq > maxDD) maxDD = peak - eq;
+        if (i >= splitOOS) { oosT++; oosW += res; }
+        if (i >= wfStart) { wfT++; wfW += res; }
+        lastTrade = { entry, sl, tp, risk, ts: b.ts };
+      }
+      if (!total) return null;
+      return {
+        ...cfg,
+        total, wins, losses,
+        winRate: (wins / total) * 100,
+        oosWR: oosT ? (oosW / oosT) * 100 : (wins / total) * 100,
+        wfWR: wfT ? (wfW / wfT) * 100 : (wins / total) * 100,
+        maxDD: maxDD.toFixed(1) + 'R',
+        lastTrade
+      };
+    }
+
+    const bullBreak = (c, i) => { let m = -Infinity; for (let k = i - 15; k < i; k++) if (c[k].h > m) m = c[k].h; return c[i].c > m; };
+    const bearBreak = (c, i) => { let m = Infinity; for (let k = i - 15; k < i; k++) if (c[k].l < m) m = c[k].l; return c[i].c < m; };
+    const bullEng = (c, i) => c[i - 1].c < c[i - 1].o && c[i].c > c[i].o && c[i].c >= c[i - 1].o;
+    const bearEng = (c, i) => c[i - 1].c > c[i - 1].o && c[i].c < c[i].o && c[i].c <= c[i - 1].o;
+    const emaPullBuy = (c, i, ema) => c[i - 1].l <= ema[i - 1] && c[i].c > ema[i] && c[i].c > c[i].o;
+    const emaPullSell = (c, i, ema) => c[i - 1].h >= ema[i - 1] && c[i].c < ema[i] && c[i].c < c[i].o;
+    const rsiBounceBuy = (c, i, ema, rsi) => rsi[i - 1] < 35 && rsi[i] >= 35 && c[i].c > c[i].o;
+    const rsiDropSell = (c, i, ema, rsi) => rsi[i - 1] > 65 && rsi[i] <= 65 && c[i].c < c[i].o;
+    const hammerBuy = (c, i) => { const b = c[i], body = Math.abs(b.c - b.o), lw = Math.min(b.o, b.c) - b.l, uw = b.h - Math.max(b.o, b.c); return b.c > b.o && lw > body * 1.8 && uw < body * 0.8; };
+    const starSell = (c, i) => { const b = c[i], body = Math.abs(b.c - b.o), uw = b.h - Math.max(b.o, b.c), lw = Math.min(b.o, b.c) - b.l; return b.c < b.o && uw > body * 1.8 && lw < body * 0.8; };
+    const bullFvg = (c, i) => c[i].l > c[i - 2].h && c[i].c > c[i].o;
+    const bearFvg = (c, i) => c[i].h < c[i - 2].l && c[i].c < c[i].o;
+    const insideBuy = (c, i) => c[i - 1].h < c[i - 2].h && c[i - 1].l > c[i - 2].l && c[i].c > c[i - 1].h;
+    const insideSell = (c, i) => c[i - 1].h < c[i - 2].h && c[i - 1].l > c[i - 2].l && c[i].c < c[i - 1].l;
+
+    function getCategoryBadge(wr) {
+      if (wr >= 80) return { cls: 't80', text: '80%+ High Prob', cardCls: 't80-card' };
+      if (wr >= 75) return { cls: 't75', text: '75%+ Good Prob', cardCls: 't75-card' };
+      if (wr >= 70) return { cls: 't70', text: '70%+ Acceptable', cardCls: '' };
+      return { cls: 'noq', text: '70% se kam', cardCls: '' };
+    }
+
+    function renderSliderPage() {
+      const list = state.results;
+      const totalPages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+
+      const start = (state.page - 1) * PER_PAGE;
+      const slice = list.slice(start, start + PER_PAGE);
+
+      $('prevPageBtn').disabled = state.page <= 1;
+      $('nextPageBtn').disabled = state.page >= totalPages;
+      $('pageNums').innerHTML = Array.from({ length: totalPages }, (_, idx) => {
+        const p = idx + 1;
+        return `<button type="button" class="${p === state.page ? 'on' : ''}" onclick="goPage(${p})">Page ${p}</button>`;
+      }).join('');
+
+      if (!slice.length) {
+        $('tradeSliderList').innerHTML = `<div class="trade-card"><div class="final-title">⚠️ Abhi koi qualified trade nahi mila</div><div class="muted">Minimum Trades kam karo ya Data Depth badhao.</div></div>`;
+        return;
+      }
+
+      $('tradeSliderList').innerHTML = slice.map((s, i) => {
+        const rank = start + i + 1;
+        const cat = getCategoryBadge(s.winRate);
+        return `<div class="trade-card ${cat.cardCls}">
+          <div class="head" style="margin-bottom:6px;">
+            <div class="final-title">#${rank} ${s.title} (${s.side})</div>
+            <span class="badge ${cat.cls}">${cat.text} (${s.winRate.toFixed(1)}%)</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="k-lbl">Instrument</div><div class="k-val">${state.sym}</div></div>
+            <div class="kpi"><div class="k-lbl">Direction</div><div class="k-val ${s.side === 'BUY' ? 'up' : 'down'}">${s.side}</div></div>
+            <div class="kpi"><div class="k-lbl">Entry Price</div><div class="k-val">${s.lastTrade ? fmtPrice(s.lastTrade.entry) : '-'}</div></div>
+            <div class="kpi"><div class="k-lbl">Stop Loss</div><div class="k-val down">${s.lastTrade ? fmtPrice(s.lastTrade.sl) : '-'}</div></div>
+            <div class="kpi"><div class="k-lbl">Take Profit (1:${state.rr})</div><div class="k-val up">${s.lastTrade ? fmtPrice(s.lastTrade.tp) : '-'}</div></div>
+            <div class="kpi"><div class="k-lbl">Win Rate</div><div class="k-val ${s.winRate >= 70 ? 'up' : 'warn'}">${s.winRate.toFixed(1)}%</div></div>
+            <div class="kpi"><div class="k-lbl">Trades (W/L)</div><div class="k-val">${s.total} (${s.wins}/${s.losses})</div></div>
+            <div class="kpi"><div class="k-lbl">OOS / Walk-Fwd</div><div class="k-val">${s.oosWR.toFixed(1)}% / ${s.wfWR.toFixed(1)}%</div></div>
+          </div>
+          <div class="logic-box">
+            <b>💡 Trade Logic (Ye trade kyun select hua):</b><br>
+            ${s.why}<br>
+            <b>• Timeframes:</b> ${s.tfs} | <b>Indicators:</b> ${s.inds} | <b>Max DD:</b> ${s.maxDD}<br>
+            <b>• Cost Check:</b> ${state.costPct}% spread/slippage kaat kar | <b>Last Trigger:</b> ${s.lastTrade ? fmtDateIST(s.lastTrade.ts) : '-'}
+          </div>
+        </div>`;
+      }).join('');
+    }
+    window.goPage = (p) => { state.page = p; renderSliderPage(); };
+
+    async function runAutonomousAI() {
+      state.rr = Math.max(0.5, parseFloat($('targetRR').value) || 1.0);
+      state.costPct = Math.max(0, parseFloat($('costPct').value) || 0.02);
+      const minTrades = Math.max(5, parseInt($('minTrades').value) || 10);
+      const depth = parseInt($('scanDepth').value) || 4000;
+
+      $('statusBadge').innerHTML = `<span class="dot"></span> Data Load ho raha...`;
+      const [b1w, b1d, b4h, b1h, b15m, b5m] = await Promise.all([
+        fetchTF(state.sym, '1w', 500),
+        fetchTF(state.sym, '1d', 1000),
+        fetchTF(state.sym, '4h', 2000),
+        fetchTF(state.sym, '1h', depth),
+        fetchTF(state.sym, '15m', depth),
+        fetchTF(state.sym, '5m', depth)
+      ]);
+
+      if (b5m.length) {
+        const last = b5m[b5m.length - 1];
+        $('liveInfo').innerHTML = `<b class="up">$${fmtPrice(last.c)}</b> (${fmtDateIST(last.ts)})`;
+      }
+
+      const l1w = buildBiasLookup(b1w);
+      const l1d = buildBiasLookup(b1d);
+      const l4h = buildBiasLookup(b4h);
+      const l1h = buildBiasLookup(b1h);
+
+      $('statusBadge').innerHTML = `<span class="dot"></span> 15+ Strategies Scan...`;
+
+      const specs = [
+        { bars: b15m, hl: l1w, ml: l1d, side: 'BUY', tfs: '1W + 1D + 15m', inds: 'EMA 20/50 + RSI(14) + Breakout', title: '1W Uptrend + 1D Momentum → 15m Breakout', why: 'Weekly uptrend aur Daily RSI 48+ momentum ke baad 15m high breakout mila.', htfCheck: h => h.bullTrend, midCheck: m => m.bullMom, entryCheck: bullBreak },
+        { bars: b15m, hl: l1w, ml: l1d, side: 'SELL', tfs: '1W + 1D + 15m', inds: 'EMA 20/50 + RSI(14) + Breakdown', title: '1W Downtrend + 1D Momentum → 15m Breakdown', why: 'Weekly downtrend aur Daily selling pressure ke saath 15m low breakdown mila.', htfCheck: h => h.bearTrend, midCheck: m => m.bearMom, entryCheck: bearBreak },
+        { bars: b15m, hl: l1d, ml: l4h, side: 'BUY', tfs: '1D + 4H + 15m', inds: 'EMA 20 Pullback + HTF Trend', title: '1D Bullish + 4H Trend → 15m EMA20 Pullback', why: 'Daily aur 4H uptrend mein price EMA20 ko chhukar green bounce kar raha hai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: emaPullBuy },
+        { bars: b15m, hl: l1d, ml: l4h, side: 'SELL', tfs: '1D + 4H + 15m', inds: 'EMA 20 Pullback + HTF Trend', title: '1D Bearish + 4H Trend → 15m EMA20 Rejection', why: 'Daily aur 4H downtrend mein price EMA20 se reject hokar neeche gira.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: emaPullSell },
+        { bars: b5m, hl: l1d, ml: l4h, side: 'BUY', tfs: '1D + 4H + 5m', inds: 'EMA 20 Pullback + Momentum', title: '1D Bullish + 4H Momentum → 5m EMA20 Bounce', why: 'Higher timeframe bullish hone par 5m EMA20 pullback chhote SL ke saath achha risk-reward deta hai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullMom, entryCheck: emaPullBuy },
+        { bars: b5m, hl: l1d, ml: l4h, side: 'SELL', tfs: '1D + 4H + 5m', inds: 'EMA 20 Pullback + Momentum', title: '1D Bearish + 4H Momentum → 5m EMA20 Drop', why: 'Bearish trend mein 5m EMA20 rejection se safe short entry milti hai.', htfCheck: h => h.bearTrend, midCheck: m => m.bearMom, entryCheck: emaPullSell },
+        { bars: b15m, hl: l1d, ml: l1h, side: 'BUY', tfs: '1D + 1H + 15m', inds: 'RSI(14) Oversold + Reversal', title: '1D Uptrend + 1H Support → 15m RSI Bounce', why: 'Uptrend mein RSI 35 se upar nikalne par oversold dip-buying rebound milta hai.', htfCheck: h => h.bullTrend, midCheck: m => m.any, entryCheck: rsiBounceBuy },
+        { bars: b15m, hl: l1d, ml: l1h, side: 'SELL', tfs: '1D + 1H + 15m', inds: 'RSI(14) Overbought + Drop', title: '1D Downtrend + 1H Res → 15m RSI Rejection', why: 'Downtrend mein RSI 65 ke upar se wapas neeche mudne par selling pressure badhta hai.', htfCheck: h => h.bearTrend, midCheck: m => m.any, entryCheck: rsiDropSell },
+        { bars: b15m, hl: l4h, ml: l1h, side: 'BUY', tfs: '4H + 1H + 15m', inds: 'Hammer Reversal + EMA Trend', title: '4H Bullish + 1H Trend → 15m Hammer', why: 'Long lower wick wale Hammer candle ne neeche buyers ki strong presence dikhai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: hammerBuy },
+        { bars: b15m, hl: l4h, ml: l1h, side: 'SELL', tfs: '4H + 1H + 15m', inds: 'Shooting Star + EMA Trend', title: '4H Bearish + 1H Trend → 15m Shooting Star', why: 'Long upper wick wale Shooting Star ne upar sellers ka rejection confirm kiya.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: starSell },
+        { bars: b15m, hl: l1d, ml: l4h, side: 'BUY', tfs: '1D + 4H + 15m', inds: 'FVG Imbalance (3-Candle)', title: '1D Bullish + 4H Trend → 15m Bullish FVG', why: '3-candle bullish Fair Value Gap se strong institutional buying momentum dikha.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: bullFvg },
+        { bars: b15m, hl: l1d, ml: l4h, side: 'SELL', tfs: '1D + 4H + 15m', inds: 'FVG Imbalance (3-Candle)', title: '1D Bearish + 4H Trend → 15m Bearish FVG', why: '3-candle bearish Fair Value Gap ne tez downward displacement confirm kiya.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: bearFvg },
+        { bars: b5m, hl: l4h, ml: l1h, side: 'BUY', tfs: '4H + 1H + 5m', inds: 'Inside-Bar Breakout', title: '4H Bullish + 1H Trend → 5m Inside-Bar Break', why: 'Tight consolidation (Inside Bar) ke baad upside breakout se fast move milta hai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: insideBuy },
+        { bars: b5m, hl: l4h, ml: l1h, side: 'SELL', tfs: '4H + 1H + 5m', inds: 'Inside-Bar Breakdown', title: '4H Bearish + 1H Trend → 5m Inside-Bar Drop', why: 'Inside Bar consolidation tootne par sellers ne control liya.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: insideSell },
+        { bars: b15m, hl: l1d, ml: l1h, side: 'BUY', tfs: '1D + 1H + 15m', inds: 'Bullish Engulfing + Pattern', title: '1D Bullish Pattern + 1H → 15m Engulfing', why: 'Daily bullish pattern aur 1H trend ke saath 15m Bullish Engulfing confirmation mila.', htfCheck: h => h.bullPat, midCheck: m => m.bullTrend, entryCheck: bullEng },
+        { bars: b15m, hl: l1d, ml: l1h, side: 'SELL', tfs: '1D + 1H + 15m', inds: 'Bearish Engulfing + Pattern', title: '1D Bearish Pattern + 1H → 15m Engulfing', why: 'Daily bearish rejection aur 1H trend ke saath 15m Bearish Engulfing confirm hua.', htfCheck: h => h.bearPat, midCheck: m => m.bearTrend, entryCheck: bearEng }
+      ];
+
+      state.results = specs.map(s => evalMergedChain(s.bars, s.hl, s.ml, s, state.rr, state.costPct))
+        .filter(x => x && x.total >= minTrades)
+        .sort((a, b) => (b.winRate - a.winRate) || (b.oosWR - a.oosWR) || (b.total - a.total));
+      state.page = 1;
+
+      $('statusBadge').innerHTML = `<span class="dot"></span> Poora Hua`;
+      $('foundBadge').textContent = `${state.results.length} setups (${Math.ceil(state.results.length / PER_PAGE)} pages)`;
+      $('comboCount').textContent = `${state.results.length} verified`;
+
+      renderSliderPage();
+
+      $('comboBody').innerHTML = state.results.map((c, idx) => {
+        const cb = getCategoryBadge(c.winRate);
+        return `<tr>
+          <td><b>#${idx + 1} ${c.title}</b><br><span class="muted">${c.tfs} · ${c.inds}</span></td>
+          <td><b class="${c.side === 'BUY' ? 'up' : 'down'}">${c.side}</b></td>
+          <td>${c.total}</td>
+          <td><span class="up">${c.wins}</span> / <span class="down">${c.losses}</span></td>
+          <td><b>${c.winRate.toFixed(1)}%</b></td>
+          <td>${c.oosWR.toFixed(1)}%</td>
+          <td>${c.wfWR.toFixed(1)}%</td>
+          <td>${c.maxDD}</td>
+          <td><span class="badge ${cb.cls}">${cb.text}</span></td>
+        </tr>`;
+      }).join('');
+    }
+
+    $('prevPageBtn').addEventListener('click', () => { state.page--; renderSliderPage(); });
+    $('nextPageBtn').addEventListener('click', () => { state.page++; renderSliderPage(); });
+    $('assetChips').addEventListener('click', e => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      document.querySelectorAll('#assetChips button').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on'); state.sym = btn.dataset.sym;
+      runAutonomousAI();
+    });
+    $('scanBtn').addEventListener('click', runAutonomousAI);
+
+    runAutonomousAI();
+  </script>
+</body>
+</html>

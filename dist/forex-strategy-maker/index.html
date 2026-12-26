@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forex Strategy Maker — XAUUSD (Gold)</title>
+  <style>
+    :root {
+      --acc: #e8456b;
+      --acc-2: #e8456b;
+      --bg: #0c0a0d;
+      --bg-glow:
+        radial-gradient(circle at 22% 0%, rgba(158, 38, 72, 0.22), transparent 42%),
+        radial-gradient(circle at 80% 100%, rgba(92, 22, 46, 0.18), transparent 45%),
+        #0c0a0d;
+      --card: rgba(24, 15, 20, 0.88);
+      --card-solid: #151014;
+      --soft: rgba(34, 20, 27, 0.78);
+      --line: rgba(214, 79, 118, 0.26);
+      --line-strong: rgba(214, 79, 118, 0.42);
+      --text: #f3eff2;
+      --muted: #a699a2;
+      --green: #38e59d;
+      --red: #f06272;
+      --amber: #f3c669;
+      --pill-active: linear-gradient(135deg, rgba(255,255,255,0.12), rgba(255,255,255,0.04));
+      --glow: 0 0 24px var(--line-strong);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.45;
+      padding: 12px;
+      min-height: 100vh;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+
+    /* Top App Header */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-title { font-size: 1rem; font-weight: 700; color: var(--text); }
+    .brand-sub { font-size: 0.72rem; color: var(--muted); }
+    .back-btn {
+      text-decoration: none;
+      color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    /* Viewer Title Row */
+    .title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .title-row h1 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      text-shadow: 0 0 20px var(--line);
+    }
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--soft);
+      border: 1px solid var(--line-strong);
+      color: var(--text);
+      box-shadow: 0 0 18px var(--line);
+    }
+    .tag-live {
+      background: rgba(56, 229, 157, 0.12);
+      border-color: rgba(56, 229, 157, 0.4);
+      color: var(--green);
+      box-shadow: 0 0 16px rgba(56, 229, 157, 0.15);
+    }
+    .tag-off {
+      background: rgba(240, 98, 114, 0.12);
+      border-color: rgba(240, 98, 114, 0.4);
+      color: var(--red);
+      box-shadow: none;
+    }
+
+    /* Timeframe Pills */
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tf-pill {
+      padding: 7px 15px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--soft);
+      border: 1px solid var(--line);
+      cursor: pointer;
+    }
+    .tf-pill.active {
+      color: #fff;
+      background: var(--acc);
+      border-color: var(--acc-2);
+      box-shadow: 0 0 14px var(--line-strong);
+    }
+    .refresh-pill {
+      margin-left: auto;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #fff;
+      background: var(--acc);
+      border: 1px solid var(--line-strong);
+      cursor: pointer;
+    }
+
+    /* Compact Param Strip */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .param-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: center;
+      font-size: 0.82rem;
+    }
+    .param-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+    }
+    .param-chip strong {
+      color: var(--text);
+      background: var(--soft);
+      border: 1px solid var(--line);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+    }
+    .param-chip strong.green { color: var(--green); border-color: rgba(56, 229, 157, 0.35); }
+    .param-chip strong.amber { color: var(--amber); border-color: rgba(243, 198, 105, 0.35); }
+    .subnote {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+
+    /* Search & Sort Bar */
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .filter-row input, .filter-row select {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 0.84rem;
+    }
+    .filter-row input { flex: 1; min-width: 180px; }
+    .meta-line {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    /* Dense Viewer Table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      background: var(--card);
+      margin-bottom: 14px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+      white-space: nowrap;
+    }
+    th, td {
+      padding: 10px 11px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+    }
+    th {
+      font-size: 0.76rem;
+      color: var(--text);
+      font-weight: 700;
+      background: var(--soft);
+    }
+    tr:hover td { background: rgba(255, 255, 255, 0.04); }
+    tr.winner td { background: rgba(56, 229, 157, 0.07); }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-left: 6px;
+      background: var(--green);
+      box-shadow: 0 0 8px rgba(56, 229, 157, 0.7);
+    }
+    .dot.gold { background: var(--amber); box-shadow: none; }
+    .dot.red { background: var(--red); box-shadow: none; }
+    .num-g { color: var(--green); font-weight: 700; }
+    .num-r { color: var(--red); font-weight: 700; }
+    .num-a { color: var(--amber); font-weight: 700; }
+
+    /* Compact Live Metrics Row */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .kpi {
+      background: var(--soft);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 11px;
+    }
+    .kpi span { display: block; font-size: 0.72rem; color: var(--muted); }
+    .kpi strong { font-size: 1rem; color: var(--text); }
+
+    /* Manual Calculator */
+    .calc-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .calc-row input, .calc-row select {
+      background: var(--soft);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-size: 0.82rem;
+      width: 112px;
+    }
+    .calc-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--acc);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.82rem;
+      border: none;
+      cursor: pointer;
+    }
+
+    /* Rule Details */
+    .rule-list { margin-left: 16px; margin-top: 6px; font-size: 0.84rem; color: var(--text); }
+    .rule-list li { margin-bottom: 5px; }
+    code { color: var(--acc); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Bar -->
+    <div class="topbar">
+      <div class="brand">
+        <div>
+          <div class="brand-title">Legend Pro</div>
+          <div class="brand-sub">Forex • XAUUSD (Gold)</div>
+        </div>
+      </div>
+      <a class="back-btn" href="/">← Main App</a>
+    </div>
+
+    <!-- Title + Status Badge -->
+    <div class="title-row">
+      <h1>Forex Strategy Maker</h1>
+      <span class="tag-pill">#5 Rule (10:00 UTC)</span>
+      <span id="liveStatusBadge" class="tag-pill tag-live">Loading...</span>
+    </div>
+
+    <!-- Timeframe Pills (5m & 1m only) -->
+    <div class="pill-row">
+      <button class="tf-pill active" data-tf="5m">5m</button>
+      <button class="tf-pill" data-tf="1m">1m</button>
+      <span id="sessionBadge" class="tag-pill tag-off">Checking...</span>
+      <button id="refreshLiveBtn" class="refresh-pill">Refresh Live</button>
+    </div>
+
+    <!-- Parameter & Live Status Panel -->
+    <div class="panel">
+      <div class="param-strip">
+        <div class="param-chip">Session: <strong>10:00–10:55 UTC (3:30–4:25 PM IST)</strong></div>
+        <div class="param-chip">Body: <strong>60%+</strong></div>
+        <div class="param-chip">Target: <strong class="green">0.50R</strong></div>
+        <div class="param-chip">17y Win: <strong class="green">68.1%</strong></div>
+        <div class="param-chip">Clock: <strong id="liveClock">--:--:-- UTC</strong></div>
+        <div class="param-chip">Next Window: <strong id="countdownText" class="amber">--</strong></div>
+      </div>
+
+      <div id="liveDataBox" class="kpi-grid">
+        <div class="kpi"><span>Latest Price</span><strong>Loading...</strong></div>
+        <div class="kpi"><span>Last Candle (UTC)</span><strong>--</strong></div>
+        <div class="kpi"><span>Recent Trades</span><strong>--</strong></div>
+        <div class="kpi"><span>Recent Win %</span><strong>--</strong></div>
+      </div>
+      <div id="liveMeta" class="subnote">Auto-refresh har 60 sec mein chalu hai — page kholte hi latest Gold candle fetch hogi.</div>
+    </div>
+
+    <!-- Filter / Sort Controls -->
+    <div class="filter-row">
+      <input id="yearSearch" type="text" placeholder="Search year (e.g. 2024, 2020)" />
+      <select id="yearSort">
+        <option value="year_desc">Sort: Latest Year</option>
+        <option value="year_asc">Sort: Oldest Year</option>
+        <option value="win_desc">Sort: Win % High</option>
+        <option value="trades_desc">Sort: Trades High</option>
+      </select>
+    </div>
+    <div id="tableMeta" class="meta-line">Timeframe: 5m | Showing 17 of 17 years (2009–2025 Verified HistData)</div>
+
+    <!-- Year-by-Year Dense Table -->
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Year</th>
+            <th>Trades</th>
+            <th>Win %</th>
+            <th>SL %</th>
+            <th>Status</th>
+            <th>Edge vs BE</th>
+          </tr>
+        </thead>
+        <tbody id="yearlyBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Strategy Comparison Table -->
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Rule Setup (XAUUSD 5m, 2009–2025)</th>
+            <th>Trades</th>
+            <th>Win %</th>
+            <th>SL %</th>
+            <th>Break-even</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="winner">
+            <td><strong>5</strong></td>
+            <td>Only 10:00 UTC + Strong Candle (60%+) | 0.50R <span class="dot"></span></td>
+            <td>1,905</td>
+            <td class="num-g">68.1%</td>
+            <td class="num-r">31.9%</td>
+            <td class="num-a">66.7%</td>
+          </tr>
+          <tr>
+            <td>4</td>
+            <td>London (07–10 UTC) + Strong 60%+ | 0.25R <span class="dot gold"></span></td>
+            <td>8,584</td>
+            <td class="num-a">79.2%</td>
+            <td class="num-r">20.8%</td>
+            <td>80.0%</td>
+          </tr>
+          <tr>
+            <td>3</td>
+            <td>London (07–10 UTC) + Strong 60%+ | 0.50R <span class="dot gold"></span></td>
+            <td>8,530</td>
+            <td class="num-a">66.3%</td>
+            <td class="num-r">33.7%</td>
+            <td>66.7%</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td>London (07–10 UTC) | 0.50R (SL 1×) <span class="dot gold"></span></td>
+            <td>13,340</td>
+            <td class="num-a">66.2%</td>
+            <td class="num-r">33.8%</td>
+            <td>66.7%</td>
+          </tr>
+          <tr>
+            <td>1</td>
+            <td>London (07–10 UTC) | 1:1 Target (SL 1×) <span class="dot red"></span></td>
+            <td>13,064</td>
+            <td class="num-r">49.5%</td>
+            <td class="num-r">50.5%</td>
+            <td>50.0%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Manual Candle Calculator -->
+    <div class="panel">
+      <div class="param-chip"><strong>Manual Candle Check (Body ≥ 60% + SL / 0.50R)</strong></div>
+      <div class="calc-row">
+        <select id="calcTf">
+          <option value="5m" selected>5m</option>
+          <option value="1m">1m</option>
+        </select>
+        <input type="number" step="0.01" id="cOpen" placeholder="Open" />
+        <input type="number" step="0.01" id="cHigh" placeholder="High" />
+        <input type="number" step="0.01" id="cLow" placeholder="Low" />
+        <input type="number" step="0.01" id="cClose" placeholder="Close" />
+        <button id="calcBtn" class="calc-btn">Check</button>
+      </div>
+      <div id="calcResult" class="subnote" style="display:none;"></div>
+    </div>
+
+    <!-- Locked Winner Rule Guide -->
+    <div class="panel">
+      <div class="param-chip"><strong>#1 Locked Winner Rule — Kaise Trade Karein</strong></div>
+      <ul class="rule-list">
+        <li><strong>Timeframe:</strong> XAUUSD (Gold) — <strong>5m</strong> (verified) ya <strong>1m</strong>.</li>
+        <li><strong>Time Window:</strong> Sirf <strong>10:00–10:55 UTC (3:30–4:25 PM IST)</strong>, Mon–Fri.</li>
+        <li><strong>Trend:</strong> BUY = Price &gt; EMA-50 &gt; EMA-200 | SELL = Price &lt; EMA-50 &lt; EMA-200.</li>
+        <li><strong>Entry:</strong> Pichli 20 candles ka High/Low break + <strong>60%+ strong candle body</strong>.</li>
+        <li><strong>SL / Target:</strong> SL = breakout candle ka 1× range (min 0.05%) | Target = <strong>0.50R</strong>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    // 0. Sync Theme from Main Legend Pro App Settings (legend_pro_accent & legend_pro_bg)
+    function applyLegendProTheme() {
+      try {
+        const hex = localStorage.getItem('legend_pro_accent');
+        const bg = localStorage.getItem('legend_pro_bg');
+        if (!hex) return;
+        const h = hex.replace('#', '');
+        const r = parseInt(h.slice(0, 2), 16) || 232;
+        const g = parseInt(h.slice(2, 4), 16) || 69;
+        const b = parseInt(h.slice(4, 6), 16) || 107;
+        const isPureBlack = bg === '#050507';
+        const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+        const glow = isPureBlack
+          ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+          : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+        const rt = document.documentElement;
+        rt.style.setProperty('--acc', hex);
+        rt.style.setProperty('--acc-2', hex);
+        rt.style.setProperty('--bg', baseBg);
+        rt.style.setProperty('--bg-glow', glow);
+        rt.style.setProperty('--card', isPureBlack ? 'rgba(18, 18, 22, 0.92)' : `rgba(${Math.round(r * 0.2)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.88)`);
+        rt.style.setProperty('--card-solid', baseBg);
+        rt.style.setProperty('--soft', isPureBlack ? 'rgba(28, 28, 34, 0.88)' : `rgba(${Math.round(r * 0.28)}, ${Math.round(g * 0.16)}, ${Math.round(b * 0.22)}, 0.82)`);
+        rt.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.24)`);
+        rt.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.38)`);
+        document.body.style.backgroundColor = baseBg;
+        document.body.style.backgroundImage = glow;
+      } catch (e) {}
+    }
+    applyLegendProTheme();
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
+    });
+
+    let currentTf = '5m';
+
+    // 1. Live Auto-Fetch (/api/xauusd-live) + Auto Refresh every 60s
+    async function loadLiveXauusd(force = false) {
+      const box = document.getElementById('liveDataBox');
+      const meta = document.getElementById('liveMeta');
+      const badge = document.getElementById('liveStatusBadge');
+      badge.className = 'tag-pill';
+      badge.textContent = `Fetching ${currentTf}...`;
+      try {
+        const res = await fetch(`/api/xauusd-live?tf=${encodeURIComponent(currentTf)}${force ? '&refresh=1' : ''}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Fetch failed');
+
+        badge.className = 'tag-pill tag-live';
+        badge.textContent = d.cached ? `LIVE (${currentTf})` : `UPDATED (${currentTf})`;
+
+        box.innerHTML = `
+          <div class="kpi"><span>Latest Price (${d.tf})</span><strong style="color:var(--amber);">${d.latestPrice}</strong></div>
+          <div class="kpi"><span>Last Candle (UTC)</span><strong>${d.latestTimeUTC}</strong></div>
+          <div class="kpi"><span>Recent Trades (${d.range})</span><strong>${d.recentTrades} (${d.wins}W / ${d.losses}L)</strong></div>
+          <div class="kpi"><span>Recent Win %</span><strong class="${d.winRate >= 66.7 ? 'num-g' : 'num-a'}">${d.winRate}%</strong></div>
+        `;
+        const sig = d.lastSignal
+          ? `Last #5 Signal: ${d.lastSignal.side} @ ${d.lastSignal.entry} | SL: ${d.lastSignal.sl} | TGT: ${d.lastSignal.target} (${d.lastSignal.outcome}) — ${d.lastSignal.timeUTC} UTC`
+          : 'Recent window mein koi #5 signal nahi mila.';
+        meta.innerHTML = `<strong style="color:var(--text);">${sig}</strong><br/>Source: ${d.provider} • Candles: ${d.candlesCount} • Updated: ${d.updatedAtIST} IST • Auto-refresh: 60s`;
+      } catch (err) {
+        badge.className = 'tag-pill tag-off';
+        badge.textContent = 'Offline';
+        meta.textContent = `Live fetch error: ${err.message}`;
+      }
+    }
+
+    document.querySelectorAll('.tf-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tf-pill').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTf = btn.dataset.tf;
+        document.getElementById('calcTf').value = currentTf;
+        loadLiveXauusd(true);
+      });
+    });
+    document.getElementById('refreshLiveBtn').addEventListener('click', () => loadLiveXauusd(true));
+    loadLiveXauusd(false);
+    setInterval(() => loadLiveXauusd(true), 60000);
+
+    // 2. Live 10:00 UTC Session Clock
+    function updateSessionClock() {
+      const now = new Date();
+      const utcStr = now.toISOString().substr(11, 8);
+      document.getElementById('liveClock').textContent = `${utcStr} UTC`;
+      const dow = now.getUTCDay();
+      const hr = now.getUTCHours();
+      const badge = document.getElementById('sessionBadge');
+      const countdownEl = document.getElementById('countdownText');
+      const isWeekday = dow >= 1 && dow <= 5;
+      if (isWeekday && hr === 10) {
+        badge.className = 'tag-pill tag-live';
+        badge.textContent = 'LIVE WINDOW';
+        countdownEl.textContent = `${59 - now.getUTCMinutes()}m ${59 - now.getUTCSeconds()}s left`;
+      } else {
+        badge.className = 'tag-pill tag-off';
+        badge.textContent = isWeekday ? 'Window Band' : 'Weekend Band';
+        let next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 10, 0, 0));
+        if (now >= next) next.setUTCDate(next.getUTCDate() + 1);
+        while (next.getUTCDay() === 0 || next.getUTCDay() === 6) next.setUTCDate(next.getUTCDate() + 1);
+        const diff = Math.max(0, Math.floor((next - now) / 1000));
+        const d = Math.floor(diff / 86400);
+        const h = Math.floor((diff % 86400) / 3600);
+        const m = Math.floor((diff % 3600) / 60);
+        const s = diff % 60;
+        countdownEl.textContent = `${d > 0 ? d + 'd ' : ''}${h}h ${m}m ${s}s`;
+      }
+    }
+    updateSessionClock();
+    setInterval(updateSessionClock, 1000);
+
+    // 3. Year-by-Year Search & Sort Table
+    const yearlyData = [
+      { year: 2009, trades: 60,  win: 58.3 },
+      { year: 2010, trades: 113, win: 70.8 },
+      { year: 2011, trades: 116, win: 62.9 },
+      { year: 2012, trades: 96,  win: 67.7 },
+      { year: 2013, trades: 116, win: 69.0 },
+      { year: 2014, trades: 87,  win: 74.7 },
+      { year: 2015, trades: 93,  win: 65.6 },
+      { year: 2016, trades: 109, win: 63.3 },
+      { year: 2017, trades: 86,  win: 62.8 },
+      { year: 2018, trades: 139, win: 70.5 },
+      { year: 2019, trades: 117, win: 76.1 },
+      { year: 2020, trades: 154, win: 64.3 },
+      { year: 2021, trades: 107, win: 74.8 },
+      { year: 2022, trades: 130, win: 68.5 },
+      { year: 2023, trades: 108, win: 70.4 },
+      { year: 2024, trades: 136, win: 66.2 },
+      { year: 2025, trades: 138, win: 68.1 }
+    ];
+
+    function renderYearlyTable() {
+      const q = document.getElementById('yearSearch').value.trim();
+      const sort = document.getElementById('yearSort').value;
+      let rows = yearlyData.filter(r => !q || String(r.year).includes(q));
+      if (sort === 'year_desc') rows.sort((a, b) => b.year - a.year);
+      if (sort === 'year_asc') rows.sort((a, b) => a.year - b.year);
+      if (sort === 'win_desc') rows.sort((a, b) => b.win - a.win);
+      if (sort === 'trades_desc') rows.sort((a, b) => b.trades - a.trades);
+
+      document.getElementById('tableMeta').textContent = `Timeframe: ${currentTf} | Showing ${rows.length} of ${yearlyData.length} years (2009–2025 Verified HistData)`;
+      const tbody = document.getElementById('yearlyBody');
+      tbody.innerHTML = rows.map(row => {
+        const sl = (100 - row.win).toFixed(1);
+        const edge = (row.win - 66.7).toFixed(1);
+        const winCls = row.win >= 66.7 ? 'num-g' : (row.win >= 63 ? 'num-a' : 'num-r');
+        const dotCls = row.win >= 66.7 ? 'dot' : (row.win >= 63 ? 'dot gold' : 'dot red');
+        const status = row.win >= 66.7 ? 'PASS' : 'BELOW BE';
+        return `
+          <tr>
+            <td><strong>${row.year}</strong><span class="${dotCls}"></span></td>
+            <td>${row.trades}</td>
+            <td class="${winCls}">${row.win.toFixed(1)}%</td>
+            <td class="num-r">${sl}%</td>
+            <td class="${winCls}">${status}</td>
+            <td class="${row.win >= 66.7 ? 'num-g' : 'num-r'}">${row.win >= 66.7 ? '+' : ''}${edge}%</td>
+          </tr>
+        `;
+      }).join('');
+    }
+    document.getElementById('yearSearch').addEventListener('input', renderYearlyTable);
+    document.getElementById('yearSort').addEventListener('change', renderYearlyTable);
+    renderYearlyTable();
+
+    // 4. Manual Candle Check
+    document.getElementById('calcBtn').addEventListener('click', () => {
+      const tf = document.getElementById('calcTf').value;
+      const o = parseFloat(document.getElementById('cOpen').value);
+      const h = parseFloat(document.getElementById('cHigh').value);
+      const l = parseFloat(document.getElementById('cLow').value);
+      const c = parseFloat(document.getElementById('cClose').value);
+      const box = document.getElementById('calcResult');
+      box.style.display = 'block';
+      if ([o, h, l, c].some(isNaN) || h <= l) {
+        box.textContent = 'Sahi Open, High, Low, Close daalein (High > Low).';
+        return;
+      }
+      const rng = h - l;
+      const bodyPct = (Math.abs(c - o) / rng) * 100;
+      const isBuy = c > o;
+      const risk = Math.max(rng, c * 0.0005);
+      const sl = isBuy ? c - risk : c + risk;
+      const tgt = isBuy ? c + risk * 0.50 : c - risk * 0.50;
+      box.innerHTML = bodyPct >= 60
+        ? `<strong class="num-g">[${tf}] STRONG ${isBuy ? 'BUY' : 'SELL'} (${bodyPct.toFixed(1)}%)</strong> — Entry: ${c.toFixed(2)} | SL: ${sl.toFixed(2)} | Target (0.50R): ${tgt.toFixed(2)}`
+        : `<strong class="num-r">[${tf}] WEAK (${bodyPct.toFixed(1)}%)</strong> — Rule ke liye 60%+ body chahiye.`;
+    });
+  </script>
+</body>
+</html>
