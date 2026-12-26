@@ -9,6 +9,7 @@
       --bg: #16070c;
       --bg-glow: radial-gradient(circle at 15% 10%, rgba(232,69,107,.22), transparent 40%), linear-gradient(155deg, #18070d, #240a14 55%, #14050a);
       --card: rgba(48, 16, 28, 0.72);
+      --card-solid: #18070d;
       --soft: rgba(74, 26, 42, 0.62);
       --line: rgba(255, 190, 210, 0.16);
       --line-strong: rgba(255, 190, 210, 0.28);
@@ -132,7 +133,7 @@
 
     <!-- AI Summary Box -->
     <div class="card">
-      <div class="ai-box" id="aiSummary">Analysis load ho raha hai...</div>
+      <div class="ai-box" id="aiSummary">Real live market data load ho raha hai...</div>
     </div>
 
     <!-- Ranked Breakdown -->
@@ -171,6 +172,40 @@
   </div>
 
   <script>
+    // Sync Theme from Main Legend Pro App Settings
+    function applyLegendProTheme() {
+      try {
+        const hex = localStorage.getItem('legend_pro_accent');
+        const bg = localStorage.getItem('legend_pro_bg');
+        if (!hex) return;
+        const h = hex.replace('#', '');
+        const r = parseInt(h.slice(0, 2), 16) || 232;
+        const g = parseInt(h.slice(2, 4), 16) || 69;
+        const b = parseInt(h.slice(4, 6), 16) || 107;
+        const isPureBlack = bg === '#050507';
+        const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+        const glow = isPureBlack
+          ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+          : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+        const rt = document.documentElement;
+        rt.style.setProperty('--acc', hex);
+        rt.style.setProperty('--acc-2', hex);
+        rt.style.setProperty('--bg', baseBg);
+        rt.style.setProperty('--bg-glow', glow);
+        rt.style.setProperty('--card', isPureBlack ? 'rgba(18, 18, 22, 0.92)' : `rgba(${Math.round(r * 0.2)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.88)`);
+        rt.style.setProperty('--card-solid', baseBg);
+        rt.style.setProperty('--soft', isPureBlack ? 'rgba(28, 28, 34, 0.88)' : `rgba(${Math.round(r * 0.28)}, ${Math.round(g * 0.16)}, ${Math.round(b * 0.22)}, 0.82)`);
+        rt.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.24)`);
+        rt.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.38)`);
+        document.body.style.backgroundColor = baseBg;
+        document.body.style.backgroundImage = glow;
+      } catch (e) {}
+    }
+    applyLegendProTheme();
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
+    });
+
     const state = { sym: 'XAUUSD', tf: '5m', csvCandles: null };
     const $ = id => document.getElementById(id);
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -184,28 +219,9 @@
       return `${y}-${mo}-${da} (${day}) ${hh}:${mm}`;
     }
 
-    function genDemoCandles(sym, tf, count = 600) {
-      let price = sym === 'XAUUSD' ? 2720 : sym === 'BTCUSD' ? 96500 : 3450;
-      const volMap = { '1m': 0.001, '3m': 0.0016, '5m': 0.0022, '15m': 0.0035, '30m': 0.0048, '1h': 0.0065, '4h': 0.011, '1d': 0.016, '1w': 0.032, '1M': 0.06 };
-      const msMap = { '1m': 60000, '3m': 180000, '5m': 300000, '15m': 900000, '30m': 1800000, '1h': 3600000, '4h': 14400000, '1d': 86400000, '1w': 604800000, '1M': 2592000000 };
-      const vol = volMap[tf] || 0.003, stepMs = msMap[tf] || 300000;
-      const now = Date.now(), out = [];
-      let seed = (sym.charCodeAt(0) * 31 + tf.charCodeAt(0) * 17 + tf.length * 13) % 997;
-      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-      for (let i = count; i >= 1; i--) {
-        const o = price;
-        const ch = (rand() - 0.495) * 2 * vol * o;
-        const c = Math.max(o * 0.5, o + ch);
-        const h = Math.max(o, c) + rand() * vol * 0.65 * o;
-        const l = Math.min(o, c) - rand() * vol * 0.65 * o;
-        out.push({ ts: now - i * stepMs, t: fmtDate(now - i * stepMs, tf), o, h, l, c });
-        price = c;
-      }
-      return out;
-    }
-
+    // Real Live Fetch: PAXGUSDT (1:1 Gold) for XAUUSD, BTCUSDT/ETHUSDT for crypto
     async function fetchBinance(sym, tf) {
-      const pair = sym === 'BTCUSD' ? 'BTCUSDT' : sym === 'ETHUSD' ? 'ETHUSDT' : null;
+      const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : sym === 'ETHUSD' ? 'ETHUSDT' : null;
       if (!pair) return null;
       try {
         const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000`);
@@ -369,13 +385,17 @@
         runAnalysis(state.csvCandles);
         return;
       }
+      $('dataSourceBadge').textContent = `Loading Live...`;
       const live = await fetchBinance(state.sym, state.tf);
       if (live && live.length > 20) {
-        $('dataSourceBadge').textContent = `Binance Live (${live.length} candles)`;
+        const srcName = state.sym === 'XAUUSD' ? 'Live Gold PAXGUSDT' : 'Binance Live';
+        $('dataSourceBadge').textContent = `${srcName} (${live.length} candles)`;
         runAnalysis(live);
       } else {
-        $('dataSourceBadge').textContent = `Demo Data (${state.sym} · ${state.tf})`;
-        runAnalysis(genDemoCandles(state.sym, state.tf));
+        $('dataSourceBadge').textContent = `Live Fetch Error`;
+        $('aiSummary').innerHTML = `⚠️ Real live market data fetch nahi ho paya (<b>${state.sym} · ${state.tf}</b>). Fake/demo data band kar diya gaya hai — Refresh dabayein ya CSV upload karein.`;
+        $('rankGrid').innerHTML = '';
+        $('tradeBody').innerHTML = '';
       }
     }
 
