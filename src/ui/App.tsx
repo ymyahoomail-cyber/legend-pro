@@ -609,7 +609,6 @@ export default function App() {
             >
               <i aria-hidden="true">🌍</i>
               <span style={{ flex: 1, textAlign: 'left' }}>Forex</span>
-              <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={6} />
               <span aria-hidden="true" style={{ fontSize: 11, opacity: 0.85, marginLeft: 4 }}>
                 {(forexOpen || isForexActive) ? '▾' : '▸'}
               </span>
@@ -627,7 +626,6 @@ export default function App() {
                   >
                     <i aria-hidden="true">{icon}</i>
                     <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
-                    <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={5} />
                   </button>
                 ))}
               </div>
