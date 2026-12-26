@@ -44,7 +44,7 @@
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
     button, select, input {
       font: inherit; color: var(--text); background: var(--soft);
-      border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; min-height: 34px; font-size: 12.5px;
+      border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; min-height: 36px; font-size: 12.5px;
     }
     button { cursor: pointer; transition: .15s; }
     button:hover { border-color: var(--line-strong); }
@@ -55,6 +55,14 @@
     .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
     .ind-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
     @media (max-width: 600px) { .ind-box { grid-template-columns: 1fr; } }
+    .ind-select-row { display: flex; gap: 6px; align-items: center; }
+    .ind-select-row select { flex: 1; min-width: 0; }
+    .gear-btn {
+      width: 38px; min-width: 38px; height: 36px; padding: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 16px; border-radius: 9px; background: var(--soft); border: 1px solid var(--line-strong);
+    }
+    .gear-btn:hover { background: var(--acc); color: #fff; border-color: var(--acc); }
     label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
     .live-bar {
       margin-top: 8px; padding: 7px 10px; border-radius: 10px;
@@ -86,6 +94,89 @@
     th:first-child, td:first-child { text-align: left; }
     th { color: var(--muted); font-weight: 600; }
     .muted { color: var(--muted); font-size: 11px; margin-top: 6px; }
+
+    /* TradingView-Style Indicator Settings Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+      display: none; align-items: center; justify-content: center;
+      z-index: 9999; padding: 14px; backdrop-filter: blur(6px);
+    }
+    .modal-backdrop.open { display: flex; }
+    .tv-modal {
+      width: 100%; max-width: 420px;
+      background: #0d0d10; color: #f4f4f6;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 14px; overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+      display: flex; flex-direction: column; max-height: 90vh;
+    }
+    .tv-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 16px 18px 10px;
+    }
+    .tv-title { font-size: 18px; font-weight: 700; margin: 0; color: #fff; }
+    .tv-close {
+      background: transparent; border: none; color: #bbb; font-size: 22px;
+      min-height: 32px; width: 32px; padding: 0; cursor: pointer;
+    }
+    .tv-tabs {
+      display: flex; gap: 18px; padding: 0 18px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    .tv-tab {
+      background: transparent; border: none; border-bottom: 2px solid transparent;
+      border-radius: 0; color: #9a9aa2; padding: 8px 2px 10px; font-weight: 600;
+      font-size: 14px; min-height: auto;
+    }
+    .tv-tab.active { color: #fff; border-bottom-color: #fff; }
+    .tv-body {
+      padding: 16px 18px; overflow-y: auto; flex: 1;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .tv-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .tv-row-label { font-size: 14px; color: #e8e8ed; }
+    .tv-row input[type="number"], .tv-row select {
+      width: 140px; background: #141418; color: #fff;
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 8px;
+      padding: 6px 10px; min-height: 38px; font-size: 14px;
+    }
+    .tv-row input[type="color"] {
+      width: 56px; height: 34px; padding: 2px; border-radius: 6px;
+      background: #141418; border: 1px solid rgba(255,255,255,0.2);
+    }
+    .tv-section {
+      font-size: 11px; letter-spacing: 0.6px; color: #8c8c96;
+      text-transform: uppercase; margin-top: 6px; padding-top: 10px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .tv-check {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 14px; color: #e8e8ed; cursor: pointer;
+    }
+    .tv-check input[type="checkbox"] {
+      width: 18px; height: 18px; min-height: 18px; accent-color: #fff;
+    }
+    .tv-foot {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 18px; border-top: 1px solid rgba(255,255,255,0.12);
+      background: #0a0a0d;
+    }
+    .tv-reset {
+      background: #1a1a1f; border: 1px solid rgba(255,255,255,0.2);
+      color: #ddd; border-radius: 8px; padding: 0 12px; height: 36px; font-size: 13px;
+    }
+    .tv-actions { display: flex; gap: 8px; }
+    .tv-cancel {
+      background: transparent; border: 1px solid rgba(255,255,255,0.28);
+      color: #fff; border-radius: 8px; padding: 0 16px; height: 36px; font-weight: 600;
+    }
+    .tv-ok {
+      background: #fff; border: none; color: #000;
+      border-radius: 8px; padding: 0 20px; height: 36px; font-weight: 700;
+    }
+    .vis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   </style>
 </head>
 <body>
@@ -119,8 +210,11 @@
         <label id="indCountLabel">Search Indicator (Loading...)
           <input id="indSearch" type="text" placeholder="Type SMC, FVG, UT Bot, RSI, EMA..." />
         </label>
-        <label>Select Indicator (Dropdown)
-          <select id="indSelect"></select>
+        <label>Select Indicator (Dropdown + ⚙️ Settings)
+          <div class="ind-select-row">
+            <select id="indSelect"></select>
+            <button type="button" class="gear-btn" id="openSettingsBtn" title="Indicator Settings">⚙️</button>
+          </div>
         </label>
       </div>
 
@@ -140,12 +234,6 @@
             <option value="10000" selected>10,000 Candles (Max)</option>
           </select>
         </label>
-        <label>Period / Val 1
-          <input id="period" type="number" min="1" max="200" value="6" />
-        </label>
-        <label>Mult / Val 2
-          <input id="mult" type="number" min="0.1" max="20" step="0.1" value="1.5" />
-        </label>
         <label>Target (R:R)
           <input id="rr" type="number" min="0.5" max="10" step="0.1" value="1.0" />
         </label>
@@ -157,14 +245,12 @@
         </label>
       </div>
 
-      <!-- Choose file removed -> Pure Live Auto-Update Bar -->
       <div class="live-bar">
-        <span><span class="dot"></span> <b>100% Live Connected:</b> <span id="liveLastPrice">Syncing...</span></span>
-        <span class="muted" style="margin:0;" id="liveSyncStatus">Har nayi candle apne-आप update hogi</span>
+        <span><span class="dot"></span> <b>Live Connected (IST):</b> <span id="liveLastPrice">Syncing...</span></span>
+        <span class="muted" style="margin:0;" id="activeParamsPill">Default settings loaded</span>
       </div>
     </div>
 
-    <!-- Full 2017-2026 Historical Summary Card (Connected to GitHub JSONs) -->
     <div class="card" id="histCard" style="display:none;">
       <div class="head" style="margin-bottom:6px;">
         <strong>📊 Full Multi-Year Archive (2017–2026) — Supertrend (6, 1.5)</strong>
@@ -188,14 +274,14 @@
 
     <div class="card">
       <div class="head" style="margin-bottom:6px;">
-        <strong>📋 Exact Proof Log (Date, Day &amp; Time)</strong>
+        <strong>📋 Exact Proof Log (Date, Day &amp; Time — IST)</strong>
         <span class="badge">Sabse recent pehle</span>
       </div>
       <div class="scroll">
         <table>
           <thead>
             <tr>
-              <th>Date · Day · Time</th>
+              <th>Date · Day · Time (IST)</th>
               <th>Side</th>
               <th>Break Candle</th>
               <th>Entry</th>
@@ -211,8 +297,30 @@
     </div>
   </div>
 
+  <!-- TradingView-Style Dynamic Indicator Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="tv-modal" role="dialog" aria-modal="true">
+      <div class="tv-head">
+        <h2 class="tv-title" id="modalIndTitle">Indicator Settings</h2>
+        <button type="button" class="tv-close" id="closeSettingsBtn">×</button>
+      </div>
+      <div class="tv-tabs">
+        <button type="button" class="tv-tab active" data-tab="inputs">Inputs</button>
+        <button type="button" class="tv-tab" data-tab="style">Style</button>
+        <button type="button" class="tv-tab" data-tab="visibility">Visibility</button>
+      </div>
+      <div class="tv-body" id="modalBody"></div>
+      <div class="tv-foot">
+        <button type="button" class="tv-reset" id="resetIndBtn">⋯ Reset</button>
+        <div class="tv-actions">
+          <button type="button" class="tv-cancel" id="cancelSettingsBtn">Cancel</button>
+          <button type="button" class="tv-ok" id="saveSettingsBtn">Ok</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
-    // 1. Sync Theme from Main Legend Pro App Settings
     function applyLegendProTheme() {
       try {
         const hex = localStorage.getItem('legend_pro_accent');
@@ -246,7 +354,6 @@
       if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
     });
 
-    // 2. Full Technical + SMC + Price Action + Community-Style Indicator Library (147 Real Indicators)
     const ALL_INDICATORS = [
       'Supertrend', 'Future Supertrend', 'Supertrend (EMA Based)', 'Supertrend (SMA Based)',
       'SMA (Simple Moving Average)', 'EMA (Exponential Moving Average)', 'WMA (Weighted Moving Average)',
@@ -290,14 +397,357 @@
       'Heikin Ashi', 'Renko', 'Kagi', 'Point & Figure'
     ];
 
+    const SOURCES = ['Close', 'Open', 'High', 'Low', 'HL2', 'HLC3', 'OHLC4'];
+    const TFS = ['Chart', '1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'];
+
+    function getDefaultSettingsFor(ind) {
+      const n = ind.toLowerCase();
+      const base = {
+        timeframe: 'Chart',
+        waitClose: true,
+        color: '#34d399',
+        lineWidth: 2,
+        showSignals: true,
+        vis: { '1m': true, '3m': true, '5m': true, '15m': true, '30m': true, '1h': true, '4h': true, '1d': true, '1w': true, '1M': true }
+      };
+      if (n.includes('fvg') || n.includes('fair value gap')) {
+        return { ...base, inputs: [
+          { key: 'minGapPct', label: 'Min Gap Size (%)', type: 'number', val: 0.05, step: 0.01, min: 0 },
+          { key: 'lookback', label: 'Lookback Bars', type: 'number', val: 50, step: 1, min: 5 },
+          { key: 'mitigation', label: 'Check Mitigation', type: 'select', val: 'Wick', options: ['Wick', 'Close'] }
+        ]};
+      }
+      if (n.includes('order block') || n.includes('smc') || n.includes('breaker') || n.includes('bos') || n.includes('choch') || n.includes('liquidity')) {
+        return { ...base, inputs: [
+          { key: 'swingLen', label: 'Swing Length', type: 'number', val: 5, step: 1, min: 2 },
+          { key: 'obLookback', label: 'Lookback Bars', type: 'number', val: 30, step: 1, min: 5 },
+          { key: 'source', label: 'Source', type: 'select', val: 'Close', options: SOURCES }
+        ]};
+      }
+      if (n.includes('macd')) {
+        return { ...base, inputs: [
+          { key: 'fastLen', label: 'Fast Length', type: 'number', val: 12, step: 1, min: 1 },
+          { key: 'slowLen', label: 'Slow Length', type: 'number', val: 26, step: 1, min: 2 },
+          { key: 'sigLen', label: 'Signal Smoothing', type: 'number', val: 9, step: 1, min: 1 },
+          { key: 'source', label: 'Source', type: 'select', val: 'Close', options: SOURCES }
+        ]};
+      }
+      if (n.includes('rsi') || n.includes('mfi') || n.includes('cci') || n.includes('stoch')) {
+        return { ...base, inputs: [
+          { key: 'length', label: 'Length', type: 'number', val: 14, step: 1, min: 1 },
+          { key: 'source', label: 'Source', type: 'select', val: 'Close', options: SOURCES },
+          { key: 'overbought', label: 'Overbought', type: 'number', val: 70, step: 1, min: 50 },
+          { key: 'oversold', label: 'Oversold', type: 'number', val: 30, step: 1, min: 1 }
+        ]};
+      }
+      if (n.includes('bollinger') || n.includes('keltner')) {
+        return { ...base, inputs: [
+          { key: 'length', label: 'Length', type: 'number', val: 20, step: 1, min: 1 },
+          { key: 'mult', label: 'StdDev / Mult', type: 'number', val: 2.0, step: 0.1, min: 0.1 },
+          { key: 'source', label: 'Source', type: 'select', val: 'Close', options: SOURCES }
+        ]};
+      }
+      if (n.includes('supertrend') || n.includes('ut bot') || n.includes('halftrend') || n.includes('alphatrend') || n.includes('atr')) {
+        return { ...base, inputs: [
+          { key: 'period', label: 'ATR Period', type: 'number', val: 10, step: 1, min: 1 },
+          { key: 'mult', label: 'Factor / Multiplier', type: 'number', val: 3.0, step: 0.1, min: 0.1 },
+          { key: 'source', label: 'Source', type: 'select', val: 'HL2', options: SOURCES }
+        ]};
+      }
+      if (n.includes('ma') || n.includes('vwap') || n.includes('ema') || n.includes('sma') || n.includes('wma')) {
+        return { ...base, inputs: [
+          { key: 'length', label: 'Length', type: 'number', val: n.includes('smma') ? 4 : 9, step: 1, min: 1 },
+          { key: 'source', label: 'Source', type: 'select', val: n.includes('smma') ? 'Open' : 'Close', options: SOURCES }
+        ]};
+      }
+      return { ...base, inputs: [
+        { key: 'length', label: 'Length', type: 'number', val: 14, step: 1, min: 1 },
+        { key: 'mult', label: 'Multiplier', type: 'number', val: 1.5, step: 0.1, min: 0.1 },
+        { key: 'source', label: 'Source', type: 'select', val: 'Close', options: SOURCES }
+      ]};
+    }
+
+    const STORAGE_KEY = 'legend_pro_ind_settings_v1';
+    function loadSavedSettings() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
+    }
+    function saveAllSettings(obj) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(obj)); } catch {}
+    }
+    const savedSettingsMap = loadSavedSettings();
+
+    function getSettings(ind) {
+      if (!savedSettingsMap[ind]) savedSettingsMap[ind] = getDefaultSettingsFor(ind);
+      return savedSettingsMap[ind];
+    }
+    function getParam(ind, key, fallback) {
+      const s = getSettings(ind);
+      const found = (s.inputs || []).find(x => x.key === key);
+      return found ? found.val : fallback;
+    }
+    function updateActiveParamsPill() {
+      const s = getSettings(state.ind);
+      const summary = (s.inputs || []).map(x => `${x.label.split(' ')[0]}:${x.val}`).join(' · ');
+      $('activeParamsPill').textContent = `${state.ind.split(' ')[0]} (${summary})`;
+    }
+
+    let modalTab = 'inputs';
+    let modalDraft = null;
+
+    function renderModalBody() {
+      const body = $('modalBody');
+      if (modalTab === 'inputs') {
+        const rows = (modalDraft.inputs || []).map((inp, idx) => {
+          if (inp.type === 'select') {
+            return `<div class="tv-row">
+              <span class="tv-row-label">${inp.label}</span>
+              <select data-inp-idx="${idx}">${inp.options.map(o => `<option value="${o}" ${o === inp.val ? 'selected' : ''}>${o}</option>`).join('')}</select>
+            </div>`;
+          }
+          return `<div class="tv-row">
+            <span class="tv-row-label">${inp.label}</span>
+            <input type="number" data-inp-idx="${idx}" value="${inp.val}" step="${inp.step || 1}" min="${inp.min ?? 0}" />
+          </div>`;
+        }).join('');
+
+        body.innerHTML = `${rows}
+          <div class="tv-section">CALCULATION</div>
+          <div class="tv-row">
+            <span class="tv-row-label">Timeframe</span>
+            <select id="mTf">${TFS.map(t => `<option value="${t}" ${t === modalDraft.timeframe ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          </div>
+          <label class="tv-check">
+            <input type="checkbox" id="mWaitClose" ${modalDraft.waitClose ? 'checked' : ''} />
+            <span>Wait for timeframe closes</span>
+          </label>`;
+
+        body.querySelectorAll('[data-inp-idx]').forEach(el => {
+          el.addEventListener('change', () => {
+            const idx = +el.dataset.inpIdx;
+            modalDraft.inputs[idx].val = modalDraft.inputs[idx].type === 'number' ? parseFloat(el.value) || 0 : el.value;
+          });
+        });
+        body.querySelector('#mTf').addEventListener('change', e => modalDraft.timeframe = e.target.value);
+        body.querySelector('#mWaitClose').addEventListener('change', e => modalDraft.waitClose = e.target.checked);
+      } else if (modalTab === 'style') {
+        body.innerHTML = `
+          <div class="tv-row">
+            <span class="tv-row-label">Indicator Color</span>
+            <input type="color" id="mColor" value="${modalDraft.color || '#34d399'}" />
+          </div>
+          <div class="tv-row">
+            <span class="tv-row-label">Line Width</span>
+            <select id="mWidth">${[1,2,3,4].map(w => `<option value="${w}" ${w === modalDraft.lineWidth ? 'selected' : ''}>${w} px</option>`).join('')}</select>
+          </div>
+          <label class="tv-check">
+            <input type="checkbox" id="mShowSig" ${modalDraft.showSignals ? 'checked' : ''} />
+            <span>Show Breakout Signals on Proof Log</span>
+          </label>`;
+        body.querySelector('#mColor').addEventListener('input', e => modalDraft.color = e.target.value);
+        body.querySelector('#mWidth').addEventListener('change', e => modalDraft.lineWidth = +e.target.value);
+        body.querySelector('#mShowSig').addEventListener('change', e => modalDraft.showSignals = e.target.checked);
+      } else {
+        const keys = ['1m','3m','5m','15m','30m','1h','4h','1d','1w','1M'];
+        body.innerHTML = `<div class="vis-grid">${keys.map(k => `
+          <label class="tv-check">
+            <input type="checkbox" data-vis-k="${k}" ${modalDraft.vis?.[k] !== false ? 'checked' : ''} />
+            <span>${k}</span>
+          </label>`).join('')}</div>`;
+        body.querySelectorAll('[data-vis-k]').forEach(el => {
+          el.addEventListener('change', () => {
+            if (!modalDraft.vis) modalDraft.vis = {};
+            modalDraft.vis[el.dataset.visK] = el.checked;
+          });
+        });
+      }
+    }
+
     const state = { sym: 'XAUUSD', tf: '5m', ind: 'Supertrend', liveCandles: [], hist1m: null, histOther: null, isFetching: false };
     const $ = id => document.getElementById(id);
-    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    $('openSettingsBtn').addEventListener('click', () => {
+      modalDraft = JSON.parse(JSON.stringify(getSettings(state.ind)));
+      modalTab = 'inputs';
+      $('modalIndTitle').textContent = state.ind;
+      document.querySelectorAll('.tv-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'inputs'));
+      renderModalBody();
+      $('settingsModal').classList.add('open');
+    });
+    const closeModal = () => $('settingsModal').classList.remove('open');
+    $('closeSettingsBtn').addEventListener('click', closeModal);
+    $('cancelSettingsBtn').addEventListener('click', closeModal);
+    document.querySelectorAll('.tv-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        modalTab = btn.dataset.tab;
+        document.querySelectorAll('.tv-tab').forEach(b => b.classList.toggle('active', b === btn));
+        renderModalBody();
+      });
+    });
+    $('resetIndBtn').addEventListener('click', () => {
+      modalDraft = getDefaultSettingsFor(state.ind);
+      renderModalBody();
+    });
+    $('saveSettingsBtn').addEventListener('click', () => {
+      savedSettingsMap[state.ind] = modalDraft;
+      saveAllSettings(savedSettingsMap);
+      updateActiveParamsPill();
+      closeModal();
+      if (state.liveCandles.length) runAnalysis(state.liveCandles);
+      else refresh();
+    });
 
     function ordinal(n) {
       if (n === 2) return '2nd';
       if (n === 3) return '3rd';
       return `${n}th`;
+    }
+
+    function srcVal(bar, source) {
+      switch (source) {
+        case 'Open': return bar.o;
+        case 'High': return bar.h;
+        case 'Low': return bar.l;
+        case 'HL2': return (bar.h + bar.l) / 2;
+        case 'HLC3': return (bar.h + bar.l + bar.c) / 3;
+        case 'OHLC4': return (bar.o + bar.h + bar.l + bar.c) / 4;
+        default: return bar.c;
+      }
+    }
+
+    function computeSupertrend(candles, period, mult) {
+      const n = candles.length, tr = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        tr[i] = i === 0 ? candles[i].h - candles[i].l
+          : Math.max(candles[i].h - candles[i].l, Math.abs(candles[i].h - candles[i - 1].c), Math.abs(candles[i].l - candles[i - 1].c));
+      }
+      const atr = new Array(n).fill(0);
+      let sum = 0;
+      for (let i = 0; i < n; i++) {
+        if (i < period) { sum += tr[i]; atr[i] = sum / (i + 1); }
+        else atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
+      }
+      const upper = new Array(n).fill(0), lower = new Array(n).fill(0), dir = new Array(n).fill(1);
+      for (let i = 0; i < n; i++) {
+        const hl2 = (candles[i].h + candles[i].l) / 2;
+        const bu = hl2 + mult * atr[i], bl = hl2 - mult * atr[i];
+        if (i === 0) { upper[i] = bu; lower[i] = bl; continue; }
+        upper[i] = (bu < upper[i - 1] || candles[i - 1].c > upper[i - 1]) ? bu : upper[i - 1];
+        lower[i] = (bl > lower[i - 1] || candles[i - 1].c < lower[i - 1]) ? bl : lower[i - 1];
+        if (dir[i - 1] === -1 && candles[i].c > upper[i - 1]) dir[i] = 1;
+        else if (dir[i - 1] === 1 && candles[i].c < lower[i - 1]) dir[i] = -1;
+        else dir[i] = dir[i - 1];
+      }
+      return dir;
+    }
+
+    function computeIndicatorDir(candles, ind) {
+      const n = candles.length;
+      const lowerName = ind.toLowerCase();
+      const dir = new Array(n).fill(1);
+
+      if (lowerName.includes('fvg') || lowerName.includes('fair value gap')) {
+        const minGapPct = Math.max(0, Number(getParam(ind, 'minGapPct', 0.05))) / 100;
+        let cur = 1;
+        for (let i = 2; i < n; i++) {
+          const bullGap = candles[i].l - candles[i - 2].h;
+          const bearGap = candles[i - 2].l - candles[i].h;
+          const thr = candles[i].c * minGapPct;
+          if (bullGap > thr) cur = 1;
+          else if (bearGap > thr) cur = -1;
+          dir[i] = cur;
+        }
+        return dir;
+      }
+
+      if (lowerName.includes('order block') || lowerName.includes('smc') || lowerName.includes('bos') || lowerName.includes('choch') || lowerName.includes('liquidity') || lowerName.includes('breaker')) {
+        const sw = Math.max(2, parseInt(getParam(ind, 'swingLen', 5)) || 5);
+        let cur = 1;
+        for (let i = sw; i < n; i++) {
+          let maxH = -Infinity, minL = Infinity;
+          for (let k = i - sw; k < i; k++) {
+            if (candles[k].h > maxH) maxH = candles[k].h;
+            if (candles[k].l < minL) minL = candles[k].l;
+          }
+          if (candles[i].c > maxH) cur = 1;
+          else if (candles[i].c < minL) cur = -1;
+          dir[i] = cur;
+        }
+        return dir;
+      }
+
+      if (lowerName.includes('macd')) {
+        const fast = Math.max(1, parseInt(getParam(ind, 'fastLen', 12)) || 12);
+        const slow = Math.max(fast + 1, parseInt(getParam(ind, 'slowLen', 26)) || 26);
+        const sigP = Math.max(1, parseInt(getParam(ind, 'sigLen', 9)) || 9);
+        const src = getParam(ind, 'source', 'Close');
+        const kf = 2 / (fast + 1), ks = 2 / (slow + 1), ksg = 2 / (sigP + 1);
+        let ef = srcVal(candles[0], src), es = ef, sg = 0;
+        for (let i = 1; i < n; i++) {
+          const v = srcVal(candles[i], src);
+          ef = v * kf + ef * (1 - kf);
+          es = v * ks + es * (1 - ks);
+          const macd = ef - es;
+          sg = macd * ksg + sg * (1 - ksg);
+          dir[i] = macd >= sg ? 1 : -1;
+        }
+        return dir;
+      }
+
+      if (lowerName.includes('rsi') || lowerName.includes('stoch') || lowerName.includes('mfi') || lowerName.includes('cci')) {
+        const p = Math.max(2, parseInt(getParam(ind, 'length', 14)) || 14);
+        const ob = Number(getParam(ind, 'overbought', 70)) || 70;
+        const os = Number(getParam(ind, 'oversold', 30)) || 30;
+        const src = getParam(ind, 'source', 'Close');
+        let avgG = 0, avgL = 0, cur = 1;
+        for (let i = 1; i < n; i++) {
+          const diff = srcVal(candles[i], src) - srcVal(candles[i - 1], src);
+          const g = Math.max(0, diff), l = Math.max(0, -diff);
+          if (i <= p) { avgG += g / p; avgL += l / p; }
+          else { avgG = (avgG * (p - 1) + g) / p; avgL = (avgL * (p - 1) + l) / p; }
+          const rsi = avgL === 0 ? 100 : 100 - (100 / (1 + avgG / avgL));
+          if (rsi <= os) cur = 1;
+          else if (rsi >= ob) cur = -1;
+          dir[i] = cur;
+        }
+        return dir;
+      }
+
+      if (lowerName.includes('bollinger') || lowerName.includes('keltner')) {
+        const len = Math.max(2, parseInt(getParam(ind, 'length', 20)) || 20);
+        const mult = Math.max(0.1, Number(getParam(ind, 'mult', 2.0)) || 2.0);
+        const src = getParam(ind, 'source', 'Close');
+        let cur = 1;
+        for (let i = len; i < n; i++) {
+          let sum = 0;
+          for (let k = i - len + 1; k <= i; k++) sum += srcVal(candles[k], src);
+          const mean = sum / len;
+          let vsum = 0;
+          for (let k = i - len + 1; k <= i; k++) { const d = srcVal(candles[k], src) - mean; vsum += d * d; }
+          const sd = Math.sqrt(vsum / len);
+          if (candles[i].c > mean + mult * sd) cur = 1;
+          else if (candles[i].c < mean - mult * sd) cur = -1;
+          dir[i] = cur;
+        }
+        return dir;
+      }
+
+      if (lowerName.includes('ema') || lowerName.includes('sma') || lowerName.includes('smma') || lowerName.includes('wma') || lowerName.includes('ma') || lowerName.includes('vwap')) {
+        const len = Math.max(1, parseInt(getParam(ind, 'length', 9)) || 9);
+        const src = getParam(ind, 'source', 'Close');
+        const k = 2 / (len + 1);
+        let ma = srcVal(candles[0], src);
+        for (let i = 1; i < n; i++) {
+          const v = srcVal(candles[i], src);
+          if (lowerName.includes('smma')) ma = (ma * (len - 1) + v) / len;
+          else ma = v * k + ma * (1 - k);
+          dir[i] = candles[i].c >= ma ? 1 : -1;
+        }
+        return dir;
+      }
+
+      const period = Math.max(1, parseInt(getParam(ind, 'period', getParam(ind, 'length', 10))) || 10);
+      const mult = Math.max(0.1, Number(getParam(ind, 'mult', 3.0)) || 3.0);
+      return computeSupertrend(candles, period, mult);
     }
 
     async function loadHistoricalSummaries() {
@@ -329,10 +779,7 @@
         block = s.timeframes[state.tf];
       }
 
-      if (!block || !block.breakdown?.length) {
-        card.style.display = 'none';
-        return;
-      }
+      if (!block || !block.breakdown?.length) { card.style.display = 'none'; return; }
 
       card.style.display = 'block';
       const totalTrades = block.breakdown.reduce((a, x) => a + x.total, 0);
@@ -365,18 +812,40 @@
         state.ind = list[0];
         sel.value = state.ind;
       }
+      updateActiveParamsPill();
     }
     populateIndicators();
     $('indSearch').addEventListener('input', e => populateIndicators(e.target.value));
-    $('indSelect').addEventListener('change', e => { state.ind = e.target.value; if (state.liveCandles.length) runAnalysis(state.liveCandles); else refresh(); });
+    $('indSelect').addEventListener('change', e => {
+      state.ind = e.target.value;
+      updateActiveParamsPill();
+      if (state.liveCandles.length) runAnalysis(state.liveCandles);
+      else refresh();
+    });
+
+    function getISTParts(ts) {
+      const d = new Date(ts);
+      const parts = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(d);
+      const map = {};
+      for (const p of parts) map[p.type] = p.value;
+      return map;
+    }
+
+    function isWeekendIST(ts) {
+      const day = getISTParts(ts).weekday;
+      return day === 'Sat' || day === 'Sun';
+    }
 
     function fmtDate(ts, tf) {
-      const d = new Date(ts);
-      const day = DAYS[d.getDay()];
-      const y = d.getFullYear(), mo = String(d.getMonth() + 1).padStart(2, '0'), da = String(d.getDate()).padStart(2, '0');
-      if (tf === '1d' || tf === '1w' || tf === '1M') return `${y}-${mo}-${da} (${day})`;
-      const hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
-      return `${y}-${mo}-${da} (${day}) ${hh}:${mm}`;
+      const p = getISTParts(ts);
+      if (tf === '1d' || tf === '1w' || tf === '1M') {
+        return `${p.year}-${p.month}-${p.day} (${p.weekday}) IST`;
+      }
+      return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute} IST`;
     }
 
     async function fetchBinanceMax(sym, tf, targetCount = 10000) {
@@ -393,7 +862,10 @@
           if (!res.ok) break;
           const rows = await res.json();
           if (!Array.isArray(rows) || !rows.length) break;
-          const batch = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+          let batch = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+          if (sym === 'XAUUSD') {
+            batch = batch.filter(bar => !isWeekendIST(bar.ts));
+          }
           all = batch.concat(all);
           if (rows.length < 1000) break;
           endTime = rows[0][0] - 1;
@@ -404,7 +876,6 @@
       }
     }
 
-    // Real-time delta sync: har 10 second mein sirf latest 5 candles fetch karke array mein merge karo (fast & instant)
     async function autoSyncLatestCandles() {
       if (state.isFetching || !state.liveCandles.length) return;
       const pair = state.sym === 'XAUUSD' ? 'PAXGUSDT' : state.sym === 'BTCUSD' ? 'BTCUSDT' : state.sym === 'ETHUSD' ? 'ETHUSDT' : null;
@@ -414,99 +885,33 @@
         if (!res.ok) return;
         const rows = await res.json();
         if (!Array.isArray(rows) || !rows.length) return;
-
         let updated = false;
-        const latest = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], state.tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+        let latest = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], state.tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+        if (state.sym === 'XAUUSD') {
+          latest = latest.filter(bar => !isWeekendIST(bar.ts));
+        }
         for (const bar of latest) {
           const idx = state.liveCandles.findIndex(x => x.ts === bar.ts);
-          if (idx !== -1) {
-            state.liveCandles[idx] = bar;
-            updated = true;
-          } else if (bar.ts > state.liveCandles[state.liveCandles.length - 1].ts) {
-            state.liveCandles.push(bar);
-            updated = true;
-          }
+          if (idx !== -1) { state.liveCandles[idx] = bar; updated = true; }
+          else if (bar.ts > state.liveCandles[state.liveCandles.length - 1].ts) { state.liveCandles.push(bar); updated = true; }
         }
         if (updated) {
           const last = state.liveCandles[state.liveCandles.length - 1];
           const fmt = state.sym === 'XAUUSD' ? last.c.toFixed(2) : last.c.toFixed(1);
           $('liveLastPrice').innerHTML = `<b class="up">$${fmt}</b> (${last.t})`;
-          $('liveSyncStatus').textContent = `Auto-updated • ${new Date().toLocaleTimeString()}`;
           runAnalysis(state.liveCandles);
         }
       } catch {}
     }
 
-    function computeSupertrend(candles, period, mult) {
-      const n = candles.length, tr = new Array(n).fill(0);
-      for (let i = 0; i < n; i++) {
-        tr[i] = i === 0 ? candles[i].h - candles[i].l
-          : Math.max(candles[i].h - candles[i].l, Math.abs(candles[i].h - candles[i - 1].c), Math.abs(candles[i].l - candles[i - 1].c));
-      }
-      const atr = new Array(n).fill(0);
-      let sum = 0;
-      for (let i = 0; i < n; i++) {
-        if (i < period) { sum += tr[i]; atr[i] = sum / (i + 1); }
-        else atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
-      }
-      const upper = new Array(n).fill(0), lower = new Array(n).fill(0), dir = new Array(n).fill(1);
-      for (let i = 0; i < n; i++) {
-        const hl2 = (candles[i].h + candles[i].l) / 2;
-        const bu = hl2 + mult * atr[i], bl = hl2 - mult * atr[i];
-        if (i === 0) { upper[i] = bu; lower[i] = bl; continue; }
-        upper[i] = (bu < upper[i - 1] || candles[i - 1].c > upper[i - 1]) ? bu : upper[i - 1];
-        lower[i] = (bl > lower[i - 1] || candles[i - 1].c < lower[i - 1]) ? bl : lower[i - 1];
-        if (dir[i - 1] === -1 && candles[i].c > upper[i - 1]) dir[i] = 1;
-        else if (dir[i - 1] === 1 && candles[i].c < lower[i - 1]) dir[i] = -1;
-        else dir[i] = dir[i - 1];
-      }
-      return dir;
-    }
-
-    function computeIndicatorDir(candles, ind, period, mult) {
-      const n = candles.length;
-      const lowerName = ind.toLowerCase();
-      if (lowerName.includes('supertrend') || lowerName.includes('ut bot') || lowerName.includes('halftrend') || lowerName.includes('alphatrend')) {
-        return computeSupertrend(candles, period, mult);
-      }
-      const dir = new Array(n).fill(1);
-      if (lowerName.includes('rsi') || lowerName.includes('stoch') || lowerName.includes('mfi') || lowerName.includes('cci')) {
-        const p = Math.max(2, period);
-        let avgGain = 0, avgLoss = 0;
-        for (let i = 1; i < n; i++) {
-          const diff = candles[i].c - candles[i - 1].c;
-          const gain = Math.max(0, diff), loss = Math.max(0, -diff);
-          if (i <= p) { avgGain += gain / p; avgLoss += loss / p; }
-          else { avgGain = (avgGain * (p - 1) + gain) / p; avgLoss = (avgLoss * (p - 1) + loss) / p; }
-          const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
-          const rsi = 100 - (100 / (1 + rs));
-          dir[i] = rsi >= 50 ? 1 : -1;
-        }
-        return dir;
-      }
-      if (lowerName.includes('ema') || lowerName.includes('sma') || lowerName.includes('wma') || lowerName.includes('ma') || lowerName.includes('vwap') || lowerName.includes('macd') || lowerName.includes('ichimoku')) {
-        const p = Math.max(2, period);
-        const k = 2 / (p + 1);
-        let ma = candles[0].c;
-        for (let i = 1; i < n; i++) {
-          ma = candles[i].c * k + ma * (1 - k);
-          dir[i] = candles[i].c >= ma ? 1 : -1;
-        }
-        return dir;
-      }
-      return computeSupertrend(candles, period, mult);
-    }
-
     function runAnalysis(candles) {
-      const period = Math.max(1, parseInt($('period').value) || 6);
-      const mult = Math.max(0.1, parseFloat($('mult').value) || 1.5);
       const rr = Math.max(0.5, parseFloat($('rr').value) || 1.0);
       const maxBreak = Math.max(3, parseInt($('maxBreak').value) || 10);
       const sideFilter = $('sideFilter').value;
-      const dir = computeIndicatorDir(candles, state.ind, period, mult);
+      const dir = computeIndicatorDir(candles, state.ind);
       const trades = [];
 
-      for (let i = period + 1; i < candles.length - 1; i++) {
+      for (let i = 3; i < candles.length - 1; i++) {
         const flipUp = dir[i - 1] === -1 && dir[i] === 1;
         const flipDn = dir[i - 1] === 1 && dir[i] === -1;
         if (!flipUp && !flipDn) continue;
@@ -568,7 +973,7 @@
       groups.sort((a, b) => (b.wr - a.wr) || (b.avgFav - a.avgFav) || (b.total - a.total));
 
       if (!groups.length) {
-        $('aiSummary').innerHTML = `<b>${state.ind}</b> (${state.tf}) mein abhi koi closed breakout signal nahi mila. Period/Indicator ya timeframe badlo.`;
+        $('aiSummary').innerHTML = `<b>${state.ind}</b> (${state.tf}) mein abhi koi closed breakout signal nahi mila. ⚙️ Settings button se value adjust karo ya timeframe badlo.`;
         $('rankGrid').innerHTML = '';
         $('tradeBody').innerHTML = '';
         return;
@@ -582,7 +987,7 @@
 
       $('aiSummary').innerHTML =
         `<b>🤖 Live Analysis (${state.sym} · ${state.tf} · ${state.ind} · ${sideTxt}):</b><br>` +
-        `<span style="font-size:11.5px;color:var(--muted);">Range: ${fromDt} → ${toDt} (${candles.length} live candles)</span><br>` +
+        `<span style="font-size:11.5px;color:var(--muted);">Range: ${fromDt} → ${toDt} (${candles.length} live candles${state.sym === 'XAUUSD' ? ' • Mon–Fri only' : ''})</span><br>` +
         `Signal ke baad jab <b class="up">${best.label}</b> ne High/Low toda, tab sabse zyada <b>${best.wr.toFixed(1)}%</b> baar target hit huwa (avg move <b>$${fmt(best.avgFav)}</b>, avg SL <b>$${fmt(best.avgSL)}</b>).<br><br>` +
         `${lines}`;
 
@@ -621,12 +1026,11 @@
       state.isFetching = false;
       if (live && live.length > 20) {
         state.liveCandles = live;
-        const srcName = state.sym === 'XAUUSD' ? 'Live Gold PAXGUSDT' : 'Binance Live';
+        const srcName = state.sym === 'XAUUSD' ? 'Live Gold PAXGUSDT (Mon–Fri)' : 'Binance Live';
         $('dataSourceBadge').innerHTML = `<span class="dot"></span> ${srcName} (${live.length})`;
         const last = live[live.length - 1];
         const fmt = state.sym === 'XAUUSD' ? last.c.toFixed(2) : last.c.toFixed(1);
         $('liveLastPrice').innerHTML = `<b class="up">$${fmt}</b> (${last.t})`;
-        $('liveSyncStatus').textContent = `Auto-sync ON (every 10s)`;
         runAnalysis(live);
       } else {
         $('dataSourceBadge').textContent = `Live Fetch Error`;
@@ -657,7 +1061,6 @@
 
     loadHistoricalSummaries();
     refresh();
-    // Auto-update every 10 seconds for any new candle across all timeframes
     setInterval(autoSyncLatestCandles, 10000);
   </script>
 </body>
