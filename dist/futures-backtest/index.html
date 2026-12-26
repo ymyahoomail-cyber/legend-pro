@@ -208,8 +208,6 @@
     th:first-child { background: #36121e; z-index: 2; }
     tbody tr[data-sym] { cursor: pointer; }
     tbody tr:active td { background: rgba(232, 69, 107, 0.2); }
-
-    /* Fast Single-Color Glossy Symbols & Numbers (Zero Lag) */
     .sym-pill {
       display: inline-flex;
       align-items: center;
@@ -249,7 +247,6 @@
     .num-pill.neg { color: #fda4af; }
     .num-pill.ctc { color: #fde68a; }
     .num-pill.muted { color: var(--muted); }
-
     .pos { color: var(--up); font-weight: 600; }
     .neg { color: var(--down); font-weight: 600; }
     .ctc { color: var(--warn); font-weight: 600; }
@@ -492,7 +489,8 @@
     const FUT_LEGACY_KEY = "legend_pro_fut_symbols_v1";
     const AUTO_LIVE_KEY = "legend_pro_fut_autolive_v1";
     const LIVE_CACHE_PREFIX = "legend_pro_fut_live_v2";
-    const SCAN_GAP_MS = 1150;
+    const SCAN_GAP_MS = 250;
+    const SCAN_BATCH = 3;
 
     const DEFAULT_STARTER_SYMBOLS = [
       "RELIANCE", "TCS", "INFY", "ABCAPITAL", "HDFCBANK", "ICICIBANK",
@@ -767,7 +765,7 @@
 
     async function tryLoadRepoSymbolFile(path) {
       try {
-        const r = await fetchWithTimeout(`${path}?t=${Date.now()}`, 8000);
+        const r = await fetchWithTimeout(`${path}?t=${Date.now()}`, 5000);
         if (!r.ok) return null;
         const txt = await r.text();
         if (/^\s*<!doctype|^\s*<html/i.test(txt)) return null;
@@ -869,7 +867,7 @@
 
       const attempts = [
         ["Render API", async () => {
-          const r = await fetchWithTimeout(`${API_BASE}/api/backtest-candles?${qs}`, 22000);
+          const r = await fetchWithTimeout(`${API_BASE}/api/backtest-candles?${qs}`, 7000);
           const data = await r.json().catch(() => null);
           if (!r.ok) {
             const err = new Error((data && data.error) || `HTTP ${r.status}`);
@@ -880,7 +878,7 @@
           return { _norm: true, candles: data.candles, source: data.provider || "Yahoo Finance (via Render)" };
         }],
         ["AllOrigins", async () => {
-          const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(yahooUrl)}`, 10000);
+          const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(yahooUrl)}`, 5000);
           if (!r.ok) {
             const err = new Error(`HTTP ${r.status}`);
             err.status = r.status;
@@ -1203,7 +1201,7 @@
       savedTradesBySym = new Map();
       savedTradesSource = "";
       try {
-        const r = await fetchWithTimeout(`./${tf}_summary.csv?t=${Date.now()}`, 10000);
+        const r = await fetchWithTimeout(`./${tf}_summary.csv?t=${Date.now()}`, 6000);
         if (r.ok) {
           const txt = await r.text();
           if (!/^\s*<!doctype|^\s*<html/i.test(txt)) {
@@ -1246,7 +1244,7 @@
       if (savedTradesSource === tf) return;
       savedTradesBySym = new Map();
       try {
-        const r = await fetchWithTimeout(`./${tf}_trades.csv?t=${Date.now()}`, 20000);
+        const r = await fetchWithTimeout(`./${tf}_trades.csv?t=${Date.now()}`, 12000);
         if (!r.ok) return;
         const txt = await r.text();
         if (/^\s*<!doctype|^\s*<html/i.test(txt)) return;
@@ -1302,39 +1300,31 @@
 
       let done = 0;
       let fails = 0;
-      for (let i = 0; i < queue.length; i++) {
+      for (let i = 0; i < queue.length; i += SCAN_BATCH) {
         while (modalPriority && myRunId === scanRunId && !scanAbort) {
-          await sleep(400);
+          await sleep(250);
         }
         if (scanAbort || myRunId !== scanRunId) break;
-        const sym = queue[i];
-        progText.textContent = `${isAuto ? "Auto Live" : "Live Scan"} ${tf} (${i + 1}/${queue.length}): ${sym} · OK: ${done} · Fail: ${fails}`;
-        progFill.style.width = `${Math.round(((i + 1) / queue.length) * 100)}%`;
+        const batch = queue.slice(i, i + SCAN_BATCH);
+        progText.textContent = `${isAuto ? "Fast Auto Live" : "Fast Live Scan"} ${tf} (${Math.min(i + batch.length, queue.length)}/${queue.length}): ${batch.join(", ")} · OK: ${done} · Fail: ${fails}`;
+        progFill.style.width = `${Math.round((Math.min(i + batch.length, queue.length) / queue.length) * 100)}%`;
 
         const t0 = Date.now();
-        try {
-          let fetched;
+        await Promise.all(batch.map(async sym => {
+          if (scanAbort || myRunId !== scanRunId) return;
           try {
-            fetched = await fetchCandles(sym, tf, false);
-          } catch (firstErr) {
-            if (firstErr && firstErr.status === 429 && !scanAbort && myRunId === scanRunId) {
-              progText.textContent = `Rate limit pause (5s) before retrying ${sym}...`;
-              await sleep(5000);
-              fetched = await fetchCandles(sym, tf, false);
-            } else {
-              throw firstErr;
-            }
+            const fetched = await fetchCandles(sym, tf, false);
+            if (scanAbort || myRunId !== scanRunId) return;
+            const stRows = calcSupertrendRows(fetched.candles, p, m, atr);
+            const bt = runFuturesBacktest(sym, stRows, slMode);
+            upsertSummaryRow(sym, tf, p, m, atr, slMode, bt.summary, false);
+            done++;
+          } catch {
+            fails++;
           }
-          if (scanAbort || myRunId !== scanRunId) break;
-          const stRows = calcSupertrendRows(fetched.candles, p, m, atr);
-          const bt = runFuturesBacktest(sym, stRows, slMode);
-          upsertSummaryRow(sym, tf, p, m, atr, slMode, bt.summary, false);
-          done++;
-        } catch {
-          fails++;
-        }
+        }));
 
-        if (!scanAbort && myRunId === scanRunId && i < queue.length - 1) {
+        if (!scanAbort && myRunId === scanRunId && i + SCAN_BATCH < queue.length) {
           const wait = Math.max(0, SCAN_GAP_MS - (Date.now() - t0));
           if (wait > 0) await sleep(wait);
         }
