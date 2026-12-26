@@ -462,8 +462,8 @@ export default function App() {
         setChat(c => c.messages.length ? c : list[0] ?? newChat(cfg));
       } catch (e) { setError('Local storage is not available: ' + (e as Error).message); }
     })();
-    refreshStatus();
-    const online = () => refreshStatus();
+    void refreshStatus();
+    const online = () => { void refreshStatus(); };
     window.addEventListener('online', online);
     return () => window.removeEventListener('online', online);
   }, []);
@@ -548,7 +548,7 @@ export default function App() {
 
   const renderFrame = (key: string, title: string, url: string) => (
     <main className="page" key={key} style={{ padding: '58px 0 env(safe-area-inset-bottom) 0', display: 'flex', flexDirection: 'column', flex: 1, height: '100%', overflow: 'hidden' }}>
-      <iframe src={url} title={title} onLoad={syncIframeTheme} style={{ width: '100%', flex: 1, minHeight: 0, border: 'none', background: 'var(--bg)' }} />
+      <iframe src={url} title={title} loading="eager" onLoad={syncIframeTheme} style={{ width: '100%', flex: 1, minHeight: 0, border: 'none', background: 'var(--bg)' }} />
     </main>
   );
 
