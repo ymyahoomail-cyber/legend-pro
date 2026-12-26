@@ -12,8 +12,7 @@ const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('An
 type AppView = Page | 'backtest' | 'futures' | 'forex' | 'forex_maker' | 'forex_entry' | 'invest' | 'invest_future' | 'signal';
 export type AiMode = 'assistant' | 'stock';
 
-const NAV_TOP: [AppView|'new', string, string][] = [
-  ['new', '＋', 'New Chat'],
+const STOCK_MARKET_SUB: [AppView, string, string][] = [
   ['invest', '💼', 'Invest'],
   ['invest_future', '🎯', 'Invest Future'],
   ['backtest', '📈', 'Supertrend Backtest'],
@@ -405,6 +404,7 @@ export default function App() {
   const hash = /#angel=([\w-]+)/.exec(location.hash)?.[1] ?? '';
   const [view, setView] = useState<AppView>(hash ? 'angel' : 'chat');
   const [menu, setMenu] = useState(false);
+  const [stockOpen, setStockOpen] = useState(false);
   const [forexOpen, setForexOpen] = useState(false);
   const [modeMenu, setModeMenu] = useState(false);
   const [aiMode, setAiModeState] = useState<AiMode>(() => {
@@ -421,6 +421,7 @@ export default function App() {
   const timer = useRef(0), pending = useRef<ChatT|null>(null);
   const modeRef = useRef<HTMLDivElement|null>(null);
 
+  const isStockActive = view === 'invest' || view === 'invest_future' || view === 'backtest' || view === 'futures';
   const isForexActive = view === 'forex' || view === 'forex_maker' || view === 'forex_entry';
 
   const setAiMode = useCallback((m: AiMode) => {
@@ -500,6 +501,7 @@ export default function App() {
 
   const go = useCallback((p: AppView) => {
     setView(p);
+    if (p === 'invest' || p === 'invest_future' || p === 'backtest' || p === 'futures') setStockOpen(true);
     if (p === 'forex' || p === 'forex_maker' || p === 'forex_entry') setForexOpen(true);
     setMenu(false);
     setModeMenu(false);
@@ -556,15 +558,44 @@ export default function App() {
           <aside className="lp-sidebar" data-open={menu} aria-label="Menu">
             <div className="brand">Legend <span>Pro</span></div>
 
-            {NAV_TOP.map(([k, icon, label]) => (
-              <button key={k} data-nav={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}>
-                <i aria-hidden="true">{icon}</i>
-                <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
-                {(k === 'invest' || k === 'invest_future' || k === 'backtest' || k === 'futures') && (
-                  <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={6} />
-                )}
-              </button>
-            ))}
+            <button key="new" data-nav="new" className="" onClick={() => startChat()}>
+              <i aria-hidden="true">＋</i>
+              <span style={{ flex: 1, textAlign: 'left' }}>New Chat</span>
+            </button>
+
+            {/* Stock Market Dropdown Menu */}
+            <button
+              type="button"
+              data-nav="stock-market-group"
+              className={isStockActive ? 'on' : ''}
+              aria-expanded={stockOpen || isStockActive}
+              onClick={() => setStockOpen(v => !v)}
+            >
+              <i aria-hidden="true">📈</i>
+              <span style={{ flex: 1, textAlign: 'left' }}>Stock Market</span>
+              <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={6} />
+              <span aria-hidden="true" style={{ fontSize: 11, opacity: 0.85, marginLeft: 4 }}>
+                {(stockOpen || isStockActive) ? '▾' : '▸'}
+              </span>
+            </button>
+
+            {(stockOpen || isStockActive) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingLeft: 14, marginBottom: 4 }}>
+                {STOCK_MARKET_SUB.map(([k, icon, label]) => (
+                  <button
+                    key={k}
+                    data-nav={k}
+                    className={view === k ? 'on' : ''}
+                    style={{ fontSize: 12.5, paddingTop: 7, paddingBottom: 7 }}
+                    onClick={() => go(k)}
+                  >
+                    <i aria-hidden="true">{icon}</i>
+                    <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
+                    <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={5} />
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Forex Dropdown Menu */}
             <button
