@@ -152,12 +152,12 @@
   </div>
 
   <script>
-    const TG_BOT_TOKEN = '9094352417:AAFRrmZSY5FaVjEcG7i2j6Q0Fhy9AM3dfX0';
+    const TG_BOT_TOKEN = 'APNA_BOT_TOKEN_YAHAN_DALO';
     const TG_CHAT_ID = '7859587528';
     const sentAlerts = new Set();
 
     async function sendTelegramAlert(text) {
-      if (!TG_BOT_TOKEN || TG_BOT_TOKEN === 'APNA_BOT_TOKEN_YAHAN_DALO') return;
+      if (!TG_BOT_TOKEN || TG_BOT_TOKEN === '9094352417:AAFRrmZSY5FaVjEcG7i2j6Q0Fhy9AM3dfX0') return;
       try {
         await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
           method: 'POST',
@@ -486,8 +486,10 @@
         }
 
         $('liveList').innerHTML = signals.map(s => {
-          const bt = backtestRule(bars, ema9, ema20, ema50, rsi, atr, s.key, rr, slMult);
-          const accText = bt.total ? `${bt.pct.toFixed(1)}% (${bt.wins}/${bt.total})` : 'No history';
+          const bt1 = backtestRule(bars, ema9, ema20, ema50, rsi, atr, s.key, 1.0, slMult);
+          const bt05 = backtestRule(bars, ema9, ema20, ema50, rsi, atr, s.key, 0.5, slMult);
+          const acc1 = bt1.total ? `${bt1.pct.toFixed(1)}% (${bt1.wins}/${bt1.total})` : 'No history';
+          const acc05 = bt05.total ? `${bt05.pct.toFixed(1)}% (${bt05.wins}/${bt05.total})` : 'No history';
           const tpMain = s.side === 'BUY' ? s.entry + risk * rr : s.entry - risk * rr;
           const tp050 = s.side === 'BUY' ? s.entry + risk * 0.5 : s.entry - risk * 0.5;
           const tp025 = s.side === 'BUY' ? s.entry + risk * 0.25 : s.entry - risk * 0.25;
@@ -497,12 +499,11 @@
             sentAlerts.add(alertId);
             const icon = s.side === 'BUY' ? '🟢' : '🔴';
             const msg = `${icon} <b>${s.side} LIVE — ${state.sym} (${tf.toUpperCase()})</b>\n`
-              + `<b>Setup:</b> ${s.name}\n`
-              + `<b>Accuracy:</b> ${accText}\n`
               + `<b>Entry:</b> $${fmtPrice(s.entry)}\n`
-              + `<b>Tight SL:</b> $${fmtPrice(s.sl)}\n`
+              + `<b>SL:</b> $${fmtPrice(s.sl)}\n`
               + `<b>Target (1:${rr}):</b> $${fmtPrice(tpMain)}\n`
-              + `<b>1:0.50:</b> $${fmtPrice(tp050)} | <b>1:0.25:</b> $${fmtPrice(tp025)}\n`
+              + `<b>1:1 %:</b> ${acc1}\n`
+              + `<b>1:0.50 %:</b> ${acc05}\n`
               + `<b>Time:</b> ${fmtIST(last.ts)}`;
             sendTelegramAlert(msg);
           }
@@ -511,7 +512,8 @@
             <div class="head" style="margin-bottom:6px;">
               <div class="title">${s.side === 'BUY' ? '🟢' : '🔴'} ${s.name} — ${state.sym}</div>
               <div style="display:flex;gap:6px;align-items:center;">
-                <span class="badge acc">Accuracy: ${accText}</span>
+                <span class="badge acc">1:1: ${acc1}</span>
+                <span class="badge acc">1:0.50: ${acc05}</span>
                 <span class="badge ${s.side === 'BUY' ? 'buy' : 'sell'}">${s.side} LIVE</span>
               </div>
             </div>
@@ -525,7 +527,8 @@
             </div>
             <div class="logic-box">
               <b>💡 Trade Logic:</b> ${s.why}<br>
-              <b>• Real Backtest Accuracy (180 candles, 1:${rr}):</b> ${accText}<br>
+              <b>• 1:1 Accuracy (180 candles):</b> ${acc1}<br>
+              <b>• 1:0.50 Accuracy (180 candles):</b> ${acc05}<br>
               <b>• RSI(14):</b> ${rsi[i].toFixed(1)} | <b>ATR(14):</b> ${fmtPrice(curAtr)} | <b>Candle Time:</b> ${fmtIST(last.ts)}
             </div>
           </div>`;
