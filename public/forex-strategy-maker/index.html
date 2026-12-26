@@ -54,6 +54,11 @@
       color: var(--accent);
       border-color: rgba(245, 185, 66, 0.4);
     }
+    .badge-red {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--red);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -94,7 +99,7 @@
       align-items: center;
       margin-bottom: 12px;
     }
-    select, input[type="file"], button {
+    select, input[type="file"], input[type="number"], button {
       background: var(--card-2);
       color: var(--text);
       border: 1px solid var(--border);
@@ -102,6 +107,7 @@
       padding: 8px 12px;
       font-size: 0.85rem;
     }
+    input[type="number"] { width: 125px; }
     button {
       cursor: pointer;
       font-weight: 600;
@@ -128,6 +134,28 @@
       color: #fca5a5;
       font-size: 0.84rem;
     }
+    .signal-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+    .signal-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .signal-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .signal-item span { display: block; font-size: 0.75rem; color: var(--muted); }
+    .signal-item strong { font-size: 1.05rem; }
     .table-wrap { overflow-x: auto; }
     table {
       width: 100%;
@@ -168,6 +196,38 @@
         <span class="badge badge-gold">🔒 #1 Locked: 10:00 UTC Rule</span>
       </div>
     </header>
+
+    <!-- Live Session Timer & Quick Signal Calculator -->
+    <div class="card">
+      <h2>
+        <span>⏱️ लाइव सेशन स्टेटस & सिग्नल कैलकुलेटर</span>
+        <span id="sessionBadge" class="badge badge-red">जांच हो रही है...</span>
+      </h2>
+      <div class="signal-box">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center;">
+          <div>
+            <div class="stat-label">अभी का समय (UTC / IST)</div>
+            <strong id="liveClock">--:--:-- UTC | --:--:-- IST</strong>
+          </div>
+          <div>
+            <div class="stat-label">अगला 10:00 UTC (3:30 PM IST) विंडो</div>
+            <strong id="countdownText" style="color:var(--accent);">--</strong>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <div class="stat-label" style="margin-bottom:6px;">5-मिनट ब्रेकआउट कैंडल चेक (बॉडी ≥ 60% + SL/0.50R टारगेट)</div>
+        <div class="controls">
+          <input type="number" step="0.01" id="cOpen" placeholder="Open (e.g. 2650)" />
+          <input type="number" step="0.01" id="cHigh" placeholder="High (e.g. 2654)" />
+          <input type="number" step="0.01" id="cLow" placeholder="Low (e.g. 2649)" />
+          <input type="number" step="0.01" id="cClose" placeholder="Close (e.g. 2653.5)" />
+          <button id="calcBtn">सिग्नल जाँचें</button>
+        </div>
+        <div id="calcResult" class="signal-box" style="display:none;"></div>
+      </div>
+    </div>
 
     <!-- Key KPI Cards -->
     <div class="grid">
@@ -320,6 +380,85 @@
   </div>
 
   <script>
+    // 1. Live 10:00 UTC Session Timer
+    function updateSessionClock() {
+      const now = new Date();
+      const utcStr = now.toISOString().substr(11, 8);
+      const istTime = new Date(now.getTime() + 5.5 * 3600 * 1000);
+      const istStr = istTime.toISOString().substr(11, 8);
+      document.getElementById('liveClock').textContent = `${utcStr} UTC | ${istStr} IST`;
+
+      const dow = now.getUTCDay(); // 0=Sun, 6=Sat
+      const hr = now.getUTCHours();
+      const badge = document.getElementById('sessionBadge');
+      const countdownEl = document.getElementById('countdownText');
+
+      const isWeekday = dow >= 1 && dow <= 5;
+      if (isWeekday && hr === 10) {
+        badge.className = 'badge';
+        badge.textContent = '🟢 LIVE: 10:00 UTC विंडो खुला है';
+        const remMin = 59 - now.getUTCMinutes();
+        const remSec = 59 - now.getUTCSeconds();
+        countdownEl.textContent = `बंद होने में: ${remMin}m ${remSec}s`;
+      } else {
+        badge.className = 'badge badge-red';
+        badge.textContent = isWeekday ? '🔴 विंडो बंद है' : '🔴 वीकेंड (मार्केट बंद)';
+        let next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 10, 0, 0));
+        if (now >= next) next.setUTCDate(next.getUTCDate() + 1);
+        while (next.getUTCDay() === 0 || next.getUTCDay() === 6) {
+          next.setUTCDate(next.getUTCDate() + 1);
+        }
+        const diff = Math.max(0, Math.floor((next - now) / 1000));
+        const d = Math.floor(diff / 86400);
+        const h = Math.floor((diff % 86400) / 3600);
+        const m = Math.floor((diff % 3600) / 60);
+        const s = diff % 60;
+        countdownEl.textContent = `${d > 0 ? d + 'd ' : ''}${h}h ${m}m ${s}s`;
+      }
+    }
+    updateSessionClock();
+    setInterval(updateSessionClock, 1000);
+
+    // 2. Quick 5m Candle Signal Calculator
+    document.getElementById('calcBtn').addEventListener('click', () => {
+      const o = parseFloat(document.getElementById('cOpen').value);
+      const h = parseFloat(document.getElementById('cHigh').value);
+      const l = parseFloat(document.getElementById('cLow').value);
+      const c = parseFloat(document.getElementById('cClose').value);
+      const box = document.getElementById('calcResult');
+      box.style.display = 'block';
+
+      if ([o, h, l, c].some(isNaN) || h <= l) {
+        box.innerHTML = '⚠️ सही Open, High, Low, Close वैल्यू डालें (High > Low होना चाहिए)।';
+        return;
+      }
+
+      const rng = h - l;
+      const body = Math.abs(c - o);
+      const bodyPct = (body / rng) * 100;
+      const isStrong = bodyPct >= 60;
+      const isBuy = c > o;
+      const risk = Math.max(rng, c * 0.0005);
+      const sl = isBuy ? c - risk : c + risk;
+      const tgt = isBuy ? c + risk * 0.50 : c - risk * 0.50;
+
+      const statusText = isStrong
+        ? `<span class="win-high">✅ STRONG CANDLE (${bodyPct.toFixed(1)}%) — ${isBuy ? 'BUY' : 'SELL'} सेटअप योग्य</span>`
+        : `<span class="win-low">❌ WEAK CANDLE (${bodyPct.toFixed(1)}%) — नियम के मुताबिक 60%+ बॉडी चाहिए</span>`;
+
+      box.innerHTML = `
+        <div>${statusText}</div>
+        <div class="signal-grid">
+          <div class="signal-item"><span>Entry (Close)</span><strong>${c.toFixed(2)}</strong></div>
+          <div class="signal-item"><span>Stop Loss (1.00R)</span><strong style="color:var(--red);">${sl.toFixed(2)}</strong></div>
+          <div class="signal-item"><span>Target (0.50R)</span><strong style="color:var(--green);">${tgt.toFixed(2)}</strong></div>
+          <div class="signal-item"><span>Risk (1R Range)</span><strong>${risk.toFixed(2)}</strong></div>
+        </div>
+        <div style="font-size:0.78rem; color:var(--muted); margin-top:8px;">नोट: ट्रेड तभी लें जब 10:00 UTC विंडो हो, EMA-50/200 ट्रेंड मैच करे, और 20-bar High/Low ब्रेक हुआ हो।</div>
+      `;
+    });
+
+    // 3. Year-by-Year Table
     const yearlyData = [
       { year: 2009, trades: 60,  win: 58.3 },
       { year: 2010, trades: 113, win: 70.8 },
@@ -358,7 +497,7 @@
       tbody.appendChild(tr);
     });
 
-    // Optional client-side CSV scanner for the locked #5 rule
+    // 4. Optional client-side CSV scanner for the locked #5 rule
     document.getElementById('runBtn').addEventListener('click', () => {
       const fileInput = document.getElementById('csvFile');
       const status = document.getElementById('uploadStatus');
