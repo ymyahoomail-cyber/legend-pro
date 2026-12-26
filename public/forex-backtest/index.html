@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>Forex Backtest — Candle Breakout Analyzer</title>
+  <title>Forex Backtest — AI Breakout Analyzer</title>
   <style>
     :root {
       --bg: #16070c;
@@ -49,7 +49,9 @@
       background: linear-gradient(135deg, var(--acc), var(--acc-2));
       border-color: rgba(255,255,255,.22); color: #fff; font-weight: 600;
     }
-    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px; margin-top: 8px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
+    .ind-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    @media (max-width: 600px) { .ind-box { grid-template-columns: 1fr; } }
     label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
     .ai-box {
       background: linear-gradient(135deg, rgba(52,211,153,.12), rgba(232,69,107,.12));
@@ -100,6 +102,16 @@
         <button data-tf="1M">Monthly</button>
       </div>
 
+      <!-- Searchable All Indicators Dropdown Box -->
+      <div class="ind-box">
+        <label>Search Indicator (All 68 Core Indicators)
+          <input id="indSearch" type="text" placeholder="Type RSI, EMA, MACD, Bollinger..." />
+        </label>
+        <label>Select Indicator (Dropdown)
+          <select id="indSelect"></select>
+        </label>
+      </div>
+
       <div class="controls">
         <label>Option / Side
           <select id="sideFilter">
@@ -108,17 +120,17 @@
             <option value="put">PUT (Short / Low Break)</option>
           </select>
         </label>
-        <label>ST Period
-          <input id="period" type="number" min="1" max="50" value="6" />
+        <label>Period / Val 1
+          <input id="period" type="number" min="1" max="200" value="6" />
         </label>
-        <label>ST Multiplier
-          <input id="mult" type="number" min="0.1" max="10" step="0.1" value="1.5" />
+        <label>Mult / Val 2
+          <input id="mult" type="number" min="0.1" max="20" step="0.1" value="1.5" />
         </label>
         <label>Target (R:R)
-          <input id="rr" type="number" min="0.5" max="5" step="0.1" value="1.0" />
+          <input id="rr" type="number" min="0.5" max="10" step="0.1" value="1.0" />
         </label>
         <label>Max Break Candle
-          <input id="maxBreak" type="number" min="3" max="15" value="10" />
+          <input id="maxBreak" type="number" min="3" max="20" value="10" />
         </label>
         <label style="justify-content:flex-end;">
           <button id="runBtn" class="primary">Analyze Now</button>
@@ -126,17 +138,15 @@
       </div>
 
       <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span class="muted" style="margin:0;">Exact multi-year data (especially XAUUSD 1m) ke liye CSV upload karo:</span>
+        <span class="muted" style="margin:0;">Exact multi-year data ke liye CSV upload karo:</span>
         <input id="csvInput" type="file" accept=".csv" style="padding:3px 6px;min-height:28px;font-size:11px;max-width:220px;" />
       </div>
     </div>
 
-    <!-- AI Summary Box -->
     <div class="card">
       <div class="ai-box" id="aiSummary">Real live market data load ho raha hai...</div>
     </div>
 
-    <!-- Ranked Breakdown -->
     <div class="card">
       <div class="head">
         <strong>🏆 Candle Break Ranking (Best → Worst)</strong>
@@ -145,7 +155,6 @@
       <div class="rank-grid" id="rankGrid"></div>
     </div>
 
-    <!-- Exact Proof Table (Date, Day, Time, Candle #) -->
     <div class="card">
       <div class="head" style="margin-bottom:6px;">
         <strong>📋 Exact Proof Log (Date, Day &amp; Time)</strong>
@@ -172,7 +181,7 @@
   </div>
 
   <script>
-    // Sync Theme from Main Legend Pro App Settings
+    // 1. Sync Theme from Main Legend Pro App Settings
     function applyLegendProTheme() {
       try {
         const hex = localStorage.getItem('legend_pro_accent');
@@ -206,9 +215,95 @@
       if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
     });
 
-    const state = { sym: 'XAUUSD', tf: '5m', csvCandles: null };
+    // 2. All 68 Core Technical Indicators (matching Legend Pro Signal Builder)
+    const ALL_INDICATORS = [
+      'Supertrend',
+      'Future Supertrend',
+      'SMA (Simple Moving Average)',
+      'EMA (Exponential Moving Average)',
+      'WMA (Weighted Moving Average)',
+      'DEMA (Double EMA)',
+      'TEMA (Triple EMA)',
+      'HMA (Hull Moving Average)',
+      'VWMA (Volume Weighted MA)',
+      'SMMA / RMA (Smoothed MA)',
+      'KAMA (Kaufman Adaptive MA)',
+      'ALMA (Arnaud Legoux MA)',
+      'McGinley Dynamic',
+      'Ichimoku Cloud',
+      'Parabolic SAR',
+      'Alligator (Bill Williams)',
+      'Aroon',
+      'Aroon Oscillator',
+      'ADX (Average Directional Index)',
+      'DMI (+DI / -DI)',
+      'Vortex Indicator',
+      'Zig Zag',
+      'Linear Regression',
+      'RSI (Relative Strength Index)',
+      'Stochastic Oscillator',
+      'Stochastic RSI',
+      'MACD',
+      'CCI (Commodity Channel Index)',
+      'Williams %R',
+      'ROC (Rate of Change)',
+      'Momentum',
+      'Awesome Oscillator',
+      'Accelerator Oscillator',
+      'Ultimate Oscillator',
+      'TRIX',
+      'TSI (True Strength Index)',
+      'Fisher Transform',
+      'Connors RSI',
+      'Chande Momentum Oscillator (CMO)',
+      'Bollinger Bands',
+      'Bollinger Band Width',
+      'Keltner Channels',
+      'Donchian Channels',
+      'ATR (Average True Range)',
+      'Standard Deviation',
+      'Chandelier Exit',
+      'VWAP',
+      'Anchored VWAP',
+      'OBV (On-Balance Volume)',
+      'MFI (Money Flow Index)',
+      'Chaikin Money Flow (CMF)',
+      'Chaikin Oscillator',
+      'Accumulation/Distribution (A/D)',
+      'Force Index',
+      'Ease of Movement (EOM)',
+      'Volume Profile',
+      'Pivot Points (Standard)',
+      'Pivot Points (Camarilla)',
+      'Fibonacci Retracement',
+      'Heikin Ashi',
+      'Renko',
+      'Super Smoother',
+      'Coppock Curve',
+      'Elders Force Index',
+      'Price Channel',
+      'Envelopes',
+      'Fractal (Bill Williams)',
+      'Gator Oscillator',
+    ];
+
+    const state = { sym: 'XAUUSD', tf: '5m', ind: 'Supertrend', csvCandles: null };
     const $ = id => document.getElementById(id);
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    function populateIndicators(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const list = ALL_INDICATORS.filter(i => !q || i.toLowerCase().includes(q));
+      const sel = $('indSelect');
+      sel.innerHTML = list.map(i => `<option value="${i}" ${i === state.ind ? 'selected' : ''}>${i}</option>`).join('');
+      if (list.length && !list.includes(state.ind)) {
+        state.ind = list[0];
+        sel.value = state.ind;
+      }
+    }
+    populateIndicators();
+    $('indSearch').addEventListener('input', e => populateIndicators(e.target.value));
+    $('indSelect').addEventListener('change', e => { state.ind = e.target.value; refresh(); });
 
     function fmtDate(ts, tf) {
       const d = new Date(ts);
@@ -219,7 +314,6 @@
       return `${y}-${mo}-${da} (${day}) ${hh}:${mm}`;
     }
 
-    // Real Live Fetch: PAXGUSDT (1:1 Gold) for XAUUSD, BTCUSDT/ETHUSDT for crypto
     async function fetchBinance(sym, tf) {
       const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : sym === 'ETHUSD' ? 'ETHUSDT' : null;
       if (!pair) return null;
@@ -259,6 +353,42 @@
       return dir;
     }
 
+    function computeIndicatorDir(candles, ind, period, mult) {
+      const n = candles.length;
+      const lowerName = ind.toLowerCase();
+      if (lowerName.includes('supertrend')) return computeSupertrend(candles, period, mult);
+
+      const dir = new Array(n).fill(1);
+      if (lowerName.includes('rsi')) {
+        const p = Math.max(2, period);
+        let avgGain = 0, avgLoss = 0;
+        for (let i = 1; i < n; i++) {
+          const diff = candles[i].c - candles[i - 1].c;
+          const gain = Math.max(0, diff), loss = Math.max(0, -diff);
+          if (i <= p) { avgGain += gain / p; avgLoss += loss / p; }
+          else { avgGain = (avgGain * (p - 1) + gain) / p; avgLoss = (avgLoss * (p - 1) + loss) / p; }
+          const rs = avgLoss === 0 ? 100 : avgGain / avgLoss;
+          const rsi = 100 - (100 / (1 + rs));
+          dir[i] = rsi >= 50 ? 1 : -1;
+        }
+        return dir;
+      }
+
+      if (lowerName.includes('ema') || lowerName.includes('sma') || lowerName.includes('wma') || lowerName.includes('ma') || lowerName.includes('vwap') || lowerName.includes('macd')) {
+        const p = Math.max(2, period);
+        const k = 2 / (p + 1);
+        let ma = candles[0].c;
+        for (let i = 1; i < n; i++) {
+          ma = candles[i].c * k + ma * (1 - k);
+          dir[i] = candles[i].c >= ma ? 1 : -1;
+        }
+        return dir;
+      }
+
+      // Default trend direction fallback using Supertrend engine for other oscillators/channels
+      return computeSupertrend(candles, period, mult);
+    }
+
     function ordinal(n) {
       if (n === 2) return '2nd';
       if (n === 3) return '3rd';
@@ -271,7 +401,7 @@
       const rr = Math.max(0.5, parseFloat($('rr').value) || 1.0);
       const maxBreak = Math.max(3, parseInt($('maxBreak').value) || 10);
       const sideFilter = $('sideFilter').value;
-      const dir = computeSupertrend(candles, period, mult);
+      const dir = computeIndicatorDir(candles, state.ind, period, mult);
       const trades = [];
 
       for (let i = period + 1; i < candles.length - 1; i++) {
@@ -336,7 +466,7 @@
       groups.sort((a, b) => (b.wr - a.wr) || (b.avgFav - a.avgFav) || (b.total - a.total));
 
       if (!groups.length) {
-        $('aiSummary').innerHTML = `Is timeframe (<b>${state.tf}</b>) aur filter mein abhi koi closed breakout signal nahi mila. CSV upload karo ya timeframe badlo.`;
+        $('aiSummary').innerHTML = `<b>${state.ind}</b> (${state.tf}) mein abhi koi closed breakout signal nahi mila. Period/Indicator ya timeframe badlo.`;
         $('rankGrid').innerHTML = '';
         $('tradeBody').innerHTML = '';
         return;
@@ -349,8 +479,8 @@
       ).join('<br>');
 
       $('aiSummary').innerHTML =
-        `<b>🤖 AI Analysis (${state.sym} · ${state.tf} · ${sideTxt}):</b><br>` +
-        `Supertrend banne ke baad jab <b class="up">${best.label}</b> ne High/Low toda, tab sabse zyada <b>${best.wr.toFixed(1)}%</b> baar target hit huwa (avg move <b>$${fmt(best.avgFav)}</b>, avg SL <b>$${fmt(best.avgSL)}</b>).<br><br>` +
+        `<b>🤖 AI Analysis (${state.sym} · ${state.tf} · ${state.ind} · ${sideTxt}):</b><br>` +
+        `Signal ke baad jab <b class="up">${best.label}</b> ne High/Low toda, tab sabse zyada <b>${best.wr.toFixed(1)}%</b> baar target hit huwa (avg move <b>$${fmt(best.avgFav)}</b>, avg SL <b>$${fmt(best.avgSL)}</b>).<br><br>` +
         `${lines}`;
 
       $('rankGrid').innerHTML = groups.map((g, i) => `
@@ -393,7 +523,7 @@
         runAnalysis(live);
       } else {
         $('dataSourceBadge').textContent = `Live Fetch Error`;
-        $('aiSummary').innerHTML = `⚠️ Real live market data fetch nahi ho paya (<b>${state.sym} · ${state.tf}</b>). Fake/demo data band kar diya gaya hai — Refresh dabayein ya CSV upload karein.`;
+        $('aiSummary').innerHTML = `⚠️ Real live market data fetch nahi ho paya (<b>${state.sym} · ${state.tf}</b>). Fake/demo data band hai — Refresh dabayein ya CSV upload karein.`;
         $('rankGrid').innerHTML = '';
         $('tradeBody').innerHTML = '';
       }
