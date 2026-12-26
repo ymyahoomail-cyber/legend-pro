@@ -119,9 +119,10 @@
         </label>
         <label>Auto Refresh
           <select id="autoSec">
-            <option value="10" selected>Har 10 Second</option>
+            <option value="3">Har 3 Second (Live)</option>
+            <option value="5" selected>Har 5 Second (Fast)</option>
+            <option value="10">Har 10 Second</option>
             <option value="20">Har 20 Second</option>
-            <option value="30">Har 30 Second</option>
           </select>
         </label>
         <label style="justify-content:flex-end;">
@@ -183,7 +184,7 @@
       if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
     });
 
-    const state = { sym: 'XAUUSD', timer: null };
+    const state = { sym: 'XAUUSD', timer: null, busy: false, lastSource: '' };
     const $ = id => document.getElementById(id);
 
     function getISTParts(ts) {
@@ -206,7 +207,7 @@
       return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute}:${p.second} IST`;
     }
     function fmtPrice(n) {
-      return state.sym === 'XAUUSD' ? Number(n).toFixed(2) : Number(n).toFixed(1);
+      return state.sym === 'XAUUSD' ? Number(n).toFixed(2) : Number(n).toFixed(2);
     }
 
     function calcEMA(closes, len) {
@@ -238,36 +239,101 @@
       return out;
     }
 
-    async function fetchCandles(sym, tf, limit = 250) {
+    async function fetchWithTimeout(url, ms = 3500) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return await res.json();
+      } finally {
+        clearTimeout(t);
+      }
+    }
+
+    // Real USD spot price from Coinbase (for BTCUSD/ETHUSD) to match TradingView USD feed
+    async function fetchSpotUSD(sym) {
+      if (sym === 'XAUUSD') return null;
+      const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
+      try {
+        const j = await fetchWithTimeout(`https://api.coinbase.com/v2/prices/${product}/spot`, 2500);
+        const amt = parseFloat(j?.data?.amount);
+        return Number.isFinite(amt) ? amt : null;
+      } catch {
+        return null;
+      }
+    }
+
+    async function fetchCandles(sym, tf, limit = 120) {
+      // Try Coinbase Exchange candles first for real USD feed (BTC/ETH)
+      if (sym !== 'XAUUSD') {
+        const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
+        const granMap = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
+        const g = granMap[tf];
+        if (g) {
+          try {
+            const rows = await fetchWithTimeout(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=${g}`, 3500);
+            if (Array.isArray(rows) && rows.length >= 50) {
+              // Coinbase format: [time, low, high, open, close, volume] newest first
+              const bars = rows.slice(0, limit).reverse().map(r => ({
+                ts: r[0] * 1000, o: +r[3], h: +r[2], l: +r[1], c: +r[4], v: +r[5]
+              }));
+              state.lastSource = 'Coinbase USD';
+              return bars;
+            }
+          } catch {}
+        }
+      }
+
+      // Fallback: Binance Vision / Binance API
       const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
-      const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}`);
-      if (!res.ok) return [];
-      const rows = await res.json();
-      if (!Array.isArray(rows)) return [];
-      let bars = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
-      if (sym === 'XAUUSD') bars = bars.filter(x => !isWeekendIST(x.ts));
-      return bars;
+      const hosts = [
+        'https://data-api.binance.vision',
+        'https://api.binance.com'
+      ];
+      let lastErr = null;
+      for (const h of hosts) {
+        try {
+          const rows = await fetchWithTimeout(`${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}`, 3500);
+          if (!Array.isArray(rows) || !rows.length) continue;
+          let bars = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
+          if (sym === 'XAUUSD') {
+            const weekdayBars = bars.filter(x => !isWeekendIST(x.ts));
+            if (weekdayBars.length >= 55) bars = weekdayBars;
+          }
+          state.lastSource = h.includes('vision') ? 'Binance Vision' : 'Binance';
+          return bars;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      throw lastErr || new Error('API unreachable');
     }
 
     async function checkLiveTrades() {
+      if (state.busy) return;
+      state.busy = true;
       const tf = $('liveTF').value;
       const rr = parseFloat($('targetRR').value) || 1.0;
       const slMult = parseFloat($('slMult').value) || 1.5;
 
       try {
-        $('statusBadge').innerHTML = `<span class="dot"></span> Scanning...`;
-        const [bars, htfBars] = await Promise.all([
-          fetchCandles(state.sym, tf, 250),
-          fetchCandles(state.sym, tf === '5m' ? '1h' : '4h', 200)
+        $('statusBadge').innerHTML = `<span class="dot"></span> Fast Scan...`;
+        const [bars, htfBars, spotPrice] = await Promise.all([
+          fetchCandles(state.sym, tf, 120),
+          fetchCandles(state.sym, tf === '5m' ? '1h' : '4h', 100),
+          fetchSpotUSD(state.sym)
         ]);
-        if (bars.length < 60 || htfBars.length < 55) {
+        if (bars.length < 50 || htfBars.length < 45) {
+          $('statusBadge').textContent = 'Low Data';
           $('liveList').innerHTML = `<div class="trade-card"><div class="title">⚠️ Live data kam mila (retry ho raha hai)</div></div>`;
           return;
         }
 
         const last = bars[bars.length - 1];
         const prev = bars[bars.length - 2];
-        $('liveRate').innerHTML = `<b class="up">$${fmtPrice(last.c)}</b>`;
+        const displayPrice = spotPrice ?? last.c;
+        $('liveRate').innerHTML = `<b class="up">$${fmtPrice(displayPrice)}</b> <span class="muted">(${state.lastSource || 'Live'})</span>`;
         $('lastSync').textContent = `Last update: ${fmtIST(Date.now())}`;
 
         const closes = bars.map(x => x.c);
@@ -285,33 +351,28 @@
         const hBear = hCloses[hLast] <= hEma20[hLast] && hEma20[hLast] <= hEma50[hLast];
 
         const i = bars.length - 1;
-        const curAtr = Math.max(atr[i], last.c * 0.0005);
+        const curAtr = Math.max(atr[i], displayPrice * 0.0005);
         const risk = curAtr * slMult;
 
         const signals = [];
 
-        // 1. EMA20 Pullback Live Entry
         if (hBull && prev.l <= ema20[i - 1] && last.c > ema20[i] && last.c > last.o) {
-          signals.push({ name: 'HTF Bull + EMA20 Bounce', side: 'BUY', entry: last.c, sl: last.c - risk, why: 'Higher timeframe uptrend mein price EMA20 support se green candle ke saath bounce kar raha hai.' });
+          signals.push({ name: 'HTF Bull + EMA20 Bounce', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'Higher timeframe uptrend mein price EMA20 support se green candle ke saath bounce kar raha hai.' });
         }
         if (hBear && prev.h >= ema20[i - 1] && last.c < ema20[i] && last.c < last.o) {
-          signals.push({ name: 'HTF Bear + EMA20 Rejection', side: 'SELL', entry: last.c, sl: last.c + risk, why: 'Higher timeframe downtrend mein price EMA20 resistance se reject hokar neeche ja raha hai.' });
+          signals.push({ name: 'HTF Bear + EMA20 Rejection', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'Higher timeframe downtrend mein price EMA20 resistance se reject hokar neeche ja raha hai.' });
         }
-
-        // 2. Live Momentum Breakout (9/20 EMA Cross / Alignment + RSI)
         if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 52 && rsi[i] <= 72 && last.c > prev.h) {
-          signals.push({ name: 'Live Trend Momentum Breakout', side: 'BUY', entry: last.c, sl: last.c - risk, why: 'EMA 9/20/50 bullish alignment, RSI 52–72 strength zone, aur pichhle candle high ke upar live breakout.' });
+          signals.push({ name: 'Live Trend Momentum Breakout', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'EMA 9/20/50 bullish alignment, RSI 52–72 strength zone, aur pichhle candle high ke upar live breakout.' });
         }
         if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 48 && rsi[i] >= 28 && last.c < prev.l) {
-          signals.push({ name: 'Live Trend Momentum Breakdown', side: 'SELL', entry: last.c, sl: last.c + risk, why: 'EMA 9/20/50 bearish alignment, RSI 28–48 selling pressure, aur pichhle candle low ke neeche breakdown.' });
+          signals.push({ name: 'Live Trend Momentum Breakdown', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'EMA 9/20/50 bearish alignment, RSI 28–48 selling pressure, aur pichhle candle low ke neeche breakdown.' });
         }
-
-        // 3. Live RSI Reversal Dip/Top
         if (rsi[i - 1] < 38 && rsi[i] >= 38 && last.c > last.o) {
-          signals.push({ name: 'Live RSI Oversold Recovery', side: 'BUY', entry: last.c, sl: last.c - risk, why: 'RSI 38 se neeche jaakar wapas upar nikal raha hai aur green candle reversal confirm hua hai.' });
+          signals.push({ name: 'Live RSI Oversold Recovery', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'RSI 38 se neeche jaakar wapas upar nikal raha hai aur green candle reversal confirm hua hai.' });
         }
         if (rsi[i - 1] > 62 && rsi[i] <= 62 && last.c < last.o) {
-          signals.push({ name: 'Live RSI Overbought Drop', side: 'SELL', entry: last.c, sl: last.c + risk, why: 'RSI 62 se upar jaakar wapas neeche mud raha hai aur red candle rejection mila hai.' });
+          signals.push({ name: 'Live RSI Overbought Drop', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'RSI 62 se upar jaakar wapas neeche mud raha hai aur red candle rejection mila hai.' });
         }
 
         $('statusBadge').innerHTML = `<span class="dot"></span> Live Active`;
@@ -326,7 +387,7 @@
             </div>
             <div class="kpi-grid">
               <div class="kpi"><div class="k-lbl">HTF Trend</div><div class="k-val">${bias}</div></div>
-              <div class="kpi"><div class="k-lbl">Live Price</div><div class="k-val">$${fmtPrice(last.c)}</div></div>
+              <div class="kpi"><div class="k-lbl">Live Price</div><div class="k-val">$${fmtPrice(displayPrice)}</div></div>
               <div class="kpi"><div class="k-lbl">RSI (14)</div><div class="k-val">${rsi[i].toFixed(1)}</div></div>
               <div class="kpi"><div class="k-lbl">ATR (14)</div><div class="k-val">${fmtPrice(curAtr)}</div></div>
             </div>
@@ -362,13 +423,17 @@
           </div>`;
         }).join('');
       } catch (e) {
-        $('statusBadge').textContent = 'Retry Pending';
+        $('statusBadge').textContent = 'API Error';
+        $('signalCount').textContent = 'Retry';
+        $('liveList').innerHTML = `<div class="trade-card"><div class="title">⚠️ Live data fetch failed (${e.message || 'timeout'})</div><div class="muted">API slow ya blocked hai — "Live Check Now" dabao ya auto-retry hoga.</div></div>`;
+      } finally {
+        state.busy = false;
       }
     }
 
     function resetTimer() {
       if (state.timer) clearInterval(state.timer);
-      const ms = (parseInt($('autoSec').value) || 10) * 1000;
+      const ms = (parseInt($('autoSec').value) || 5) * 1000;
       state.timer = setInterval(checkLiveTrades, ms);
     }
 
