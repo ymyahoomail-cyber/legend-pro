@@ -25,7 +25,7 @@
       margin: 0; padding: 0; min-height: 100%;
       background: var(--bg); background-image: var(--bg-glow); background-attachment: fixed;
       color: var(--text);
-      font: 13.5px/1.45 "Inter", system-ui, -apple-system, Roboto, sans-serif;
+      font: 13.5px/1.5 "Inter", system-ui, -apple-system, Roboto, sans-serif;
     }
     .wrap { max-width: 960px; margin: 0 auto; padding: 10px 10px 44px; }
     .card {
@@ -54,8 +54,16 @@
     .ai-box {
       background: linear-gradient(135deg, rgba(52,211,153,.12), rgba(232,69,107,.12));
       border: 1px solid var(--up); border-radius: 12px; padding: 11px 12px;
-      font-size: 13px; line-height: 1.5;
+      font-size: 13px; line-height: 1.55;
     }
+    .guide-box {
+      background: rgba(251,191,36,.08);
+      border: 1px solid rgba(251,191,36,.35);
+      border-radius: 12px; padding: 11px 13px; margin-top: 8px;
+      font-size: 13px; line-height: 1.6;
+    }
+    .guide-box ol { margin: 6px 0 0; padding-left: 18px; }
+    .guide-box li { margin-bottom: 4px; }
     .ladder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-top: 8px; }
     .ladder-card {
       background: var(--soft); border: 1px solid var(--line); border-radius: 11px; padding: 9px 10px;
@@ -72,7 +80,7 @@
     }
     .strat-card.best { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.35); }
     .strat-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .strat-meta { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .strat-meta { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
     .fail-box { font-size: 11px; color: #fda4af; background: rgba(251,113,133,.1); border: 1px solid rgba(251,113,133,.25); border-radius: 8px; padding: 5px 7px; }
     .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); }
     .scroll { overflow-x: auto; }
@@ -130,6 +138,7 @@
 
     <div class="card">
       <div class="ai-box" id="aiSummary">Gold (XAUUSD) strategies test ho rahi hain...</div>
+      <div class="guide-box" id="plainGuide"></div>
     </div>
 
     <div class="card">
@@ -346,10 +355,30 @@
       const st = computeSupertrend(candles, 6, 1.5);
 
       const strats = [
-        { name: 'EMA 9/21 Pullback + Trend', desc: 'Main trend (EMA-50) ki side mein EMA 9/21 cross.', sigs: [] },
-        { name: '20-Bar High/Low Breakout', desc: 'Momentum breakout jab candle pichhle 20 bars tode.', sigs: [] },
-        { name: 'RSI Reversal + EMA-50 Filter', desc: '35/65 zone se wapsi main trend ki direction mein.', sigs: [] },
-        { name: 'Supertrend + EMA-50 Filter', desc: 'ST flip sirf tab jab price EMA-50 ke upar/neeche ho.', sigs: [] },
+        {
+          name: 'EMA 9/21 Pullback + Trend',
+          desc: 'Main trend (EMA-50) ki side mein EMA 9/21 cross.',
+          rule: 'Jab price EMA-50 ke upar ho aur EMA-9, EMA-21 ko upar cross kare to CALL; neeche ho aur neeche cross kare to PUT.',
+          sigs: [],
+        },
+        {
+          name: '20-Bar High/Low Breakout',
+          desc: 'Momentum breakout jab candle pichhle 20 bars tode.',
+          rule: 'Jab candle pichhli 20 candles ka High tode to CALL; Low tode to PUT.',
+          sigs: [],
+        },
+        {
+          name: 'RSI Reversal + EMA-50 Filter',
+          desc: '35/65 zone se wapsi main trend ki direction mein.',
+          rule: 'Uptrend mein RSI 35 se upar nikle to CALL; downtrend mein RSI 65 se neeche aaye to PUT.',
+          sigs: [],
+        },
+        {
+          name: 'Supertrend + EMA-50 Filter',
+          desc: 'ST flip sirf tab jab price EMA-50 ke upar/neeche ho.',
+          rule: 'Supertrend green (CALL) bane aur price EMA-50 ke upar ho to CALL; red (PUT) aur EMA-50 ke neeche ho to PUT.',
+          sigs: [],
+        },
       ];
 
       for (let i = 52; i < candles.length - 1; i++) {
@@ -375,10 +404,20 @@
       const best = evaluated[0];
       const total = best.res.closed;
       const pct = n => total ? ((n / total) * 100).toFixed(1) + '%' : '0.0%';
+      const slText = slMode === 'fixed' ? `Fixed $${slPts}` : 'Signal candle ka High-Low (1:1 risk)';
 
       $('aiSummary').innerHTML =
         `<b>🧠 Gold (XAUUSD · ${state.tf}) #1 Best Strategy:</b> <span class="up">${best.name}</span><br>` +
         `Total <b>${total}</b> trades mein: <b>1:0.25</b> = <b class="up">${pct(best.res.c025)}</b> · <b>1:0.50 CTC</b> = <b class="warn">${pct(best.res.c050)}</b> · <b>1:1 Target</b> = <b class="up">${pct(best.res.c100)}</b> · <b>1:1.5</b> = <b class="up">${pct(best.res.c150)}</b> · <b>1:2</b> = <b class="up">${pct(best.res.c200)}</b> · <b>SL</b> = <b class="down">${pct(best.res.cLoss)}</b>.`;
+
+      $('plainGuide').innerHTML =
+        `<b>📝 Kaise Trade Karein — Seedha &amp; Saaf Niyam (${best.name}):</b>` +
+        `<ol>` +
+          `<li><b>Entry (कब घुसना है):</b> ${best.rule}</li>` +
+          `<li><b>Stop Loss (SL):</b> ${slText} — agar market ulta jaye to turant yahan exit.</li>` +
+          `<li><b>CTC Rule (1:0.50):</b> Jaise hi price aadha target (<b>0.50R</b>) chhoo le, apna SL khiskakar <b>Entry price</b> par le aao (risk zero).</li>` +
+          `<li><b>Target (1:1.00 / 1:1.50 / 1:2.00):</b> Main target <b>1:1</b> hai (jo <b>${pct(best.res.c100)}</b> baar mila). Agar hold karna ho to upar Ladder mein dekh lo ki <b>1:1.50</b> (${pct(best.res.c150)}) aur <b>1:2.00</b> (${pct(best.res.c200)}) kitni baar mila.</li>` +
+        `</ol>`;
 
       $('ladderCount').textContent = `${total} closed trades`;
       $('ladderGrid').innerHTML = `
@@ -396,7 +435,7 @@
             <strong style="font-size:12.5px;">#${idx + 1} ${s.name}</strong>
             <span class="badge ${s.res.wr >= 55 ? 'top' : 'bad'}">${s.res.wr.toFixed(1)}% (1:1)</span>
           </div>
-          <div class="strat-meta">${s.desc}</div>
+          <div class="strat-meta"><b>Rule:</b> ${s.rule}</div>
           <div class="strat-meta">Total: <b>${s.res.closed}</b> · <span class="up">W:${s.res.c100}</span> · <span class="warn">CTC:${s.res.cCtc}</span> · <span class="down">SL:${s.res.cLoss}</span></div>
           <div class="fail-box"><b>Fail Reason:</b> ${s.res.reason}</div>
         </div>
