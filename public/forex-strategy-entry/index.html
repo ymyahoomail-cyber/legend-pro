@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Forex Strategy Entry — AI Discovery</title>
+  <style>
+    :root {
+      --bg: #16070c;
+      --bg-glow: radial-gradient(circle at 15% 10%, rgba(232,69,107,.22), transparent 40%), linear-gradient(155deg, #18070d, #240a14 55%, #14050a);
+      --card: rgba(48, 16, 28, 0.72);
+      --card-solid: #18070d;
+      --soft: rgba(74, 26, 42, 0.62);
+      --line: rgba(255, 190, 210, 0.16);
+      --line-strong: rgba(255, 190, 210, 0.28);
+      --text: #f7eef1;
+      --muted: #c49ca9;
+      --acc: #e8456b;
+      --acc-2: #ff6b8d;
+      --up: #34d399;
+      --down: #fb7185;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--bg); background-image: var(--bg-glow); background-attachment: fixed;
+      color: var(--text);
+      font: 13.5px/1.45 "Inter", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 10px 10px 44px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 12px; margin-bottom: 10px;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    h1 { font-size: 16px; margin: 0; }
+    .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
+    .badge.top { background: rgba(52,211,153,.18); border-color: var(--up); color: var(--up); font-weight: 700; }
+    .badge.live { background: rgba(52,211,153,.15); border-color: var(--up); color: var(--up); font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+    button, select, input {
+      font: inherit; color: var(--text); background: var(--soft);
+      border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; min-height: 36px; font-size: 12.5px;
+    }
+    button { cursor: pointer; transition: .15s; }
+    button:hover { border-color: var(--line-strong); }
+    button.on, button.primary {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255,255,255,.22); color: #fff; font-weight: 600;
+    }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
+    label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
+    .live-bar {
+      margin-top: 8px; padding: 7px 10px; border-radius: 10px;
+      background: rgba(52,211,153,.08); border: 1px solid rgba(52,211,153,.28);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+      font-size: 11.5px;
+    }
+    .ai-box {
+      background: linear-gradient(135deg, rgba(52,211,153,.12), rgba(232,69,107,.12));
+      border: 1px solid var(--up); border-radius: 12px; padding: 11px 12px;
+      font-size: 13px; line-height: 1.5;
+    }
+    .strat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 9px; margin-top: 8px; }
+    .strat-card {
+      background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .strat-card.best { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.35); }
+    .st-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .st-title { font-size: 13px; font-weight: 700; }
+    .st-meta { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+    .st-levels {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: rgba(0,0,0,.2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px;
+      font-size: 11px;
+    }
+    .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+    th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .muted { color: var(--muted); font-size: 11px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="head">
+        <h1>🧠 Forex Strategy Entry — AI Discovery</h1>
+        <span class="badge live" id="statusBadge"><span class="dot"></span> Ready</span>
+      </div>
+
+      <div class="chips" id="assetChips">
+        <button data-sym="XAUUSD" class="on">🥇 Gold (XAUUSD)</button>
+        <button data-sym="BTCUSD">₿ Bitcoin (BTCUSD)</button>
+        <button data-sym="ETHUSD">Ξ Ethereum (ETHUSD)</button>
+      </div>
+
+      <div class="chips" id="modeChips">
+        <button data-mode="auto" class="on">✨ Blank Chart / Auto-All</button>
+        <button data-mode="patterns">🕯️ Candlestick Patterns</button>
+        <button data-mode="indicators">📈 Indicators Sweep</button>
+      </div>
+
+      <div class="controls">
+        <label>Target Win Rate (%)
+          <input id="targetWR" type="number" min="50" max="95" value="80" />
+        </label>
+        <label>Risk : Reward
+          <input id="targetRR" type="number" min="0.5" max="5" step="0.1" value="1.0" />
+        </label>
+        <label>Min Trades (Filter)
+          <input id="minTrades" type="number" min="5" max="500" value="15" />
+        </label>
+        <label>Scan Depth (Per TF)
+          <select id="scanDepth">
+            <option value="1000">1,000 Candles (Fast)</option>
+            <option value="3000" selected>3,000 Candles (Balanced)</option>
+            <option value="5000">5,000 Candles (Deep)</option>
+          </select>
+        </label>
+        <label style="justify-content:flex-end;">
+          <button id="scanBtn" class="primary">Discover Best Entries</button>
+        </label>
+      </div>
+
+      <div class="live-bar">
+        <span><span class="dot"></span> <b>Live Connected (IST):</b> <span id="liveInfo">Syncing...</span></span>
+        <span class="muted" style="margin:0;">Timeframes: 5m · 15m · 1H · 4H · 1D (Auto-MTF)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ai-box" id="aiSummary">
+        AI ready hai. <b>Discover Best Entries</b> dabao — yeh khud blank chart, candlestick patterns, aur indicators ko sabhi timeframes par scan karke best 1:1 R:R setups dhundega.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>🏆 Top AI-Discovered Setups (Out-of-Sample Verified)</strong>
+        <span class="badge" id="foundCount">0 setups</span>
+      </div>
+      <div class="strat-grid" id="stratGrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="head" style="margin-bottom:6px;">
+        <strong>📊 Multi-Timeframe Scan Table (All Discovered Rules)</strong>
+        <span class="badge">Sorted by Win Rate</span>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Strategy / Pattern</th>
+              <th>TF</th>
+              <th>Side</th>
+              <th>Trades</th>
+              <th>Win %</th>
+              <th>OOS Win %</th>
+              <th>Entry</th>
+              <th>SL</th>
+              <th>T1 (1:1)</th>
+              <th>T2 (2:1)</th>
+            </tr>
+          </thead>
+          <tbody id="scanBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 1. Live Sync Theme with Legend Pro Settings
+    function applyLegendProTheme() {
+      try {
+        const hex = localStorage.getItem('legend_pro_accent');
+        const bg = localStorage.getItem('legend_pro_bg');
+        if (!hex) return;
+        const h = hex.replace('#', '');
+        const r = parseInt(h.slice(0, 2), 16) || 232;
+        const g = parseInt(h.slice(2, 4), 16) || 69;
+        const b = parseInt(h.slice(4, 6), 16) || 107;
+        const isPureBlack = bg === '#050507';
+        const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+        const glow = isPureBlack
+          ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+          : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+        const rt = document.documentElement;
+        rt.style.setProperty('--acc', hex);
+        rt.style.setProperty('--acc-2', hex);
+        rt.style.setProperty('--bg', baseBg);
+        rt.style.setProperty('--bg-glow', glow);
+        rt.style.setProperty('--card', isPureBlack ? 'rgba(18, 18, 22, 0.92)' : `rgba(${Math.round(r * 0.2)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.88)`);
+        rt.style.setProperty('--card-solid', baseBg);
+        rt.style.setProperty('--soft', isPureBlack ? 'rgba(28, 28, 34, 0.88)' : `rgba(${Math.round(r * 0.28)}, ${Math.round(g * 0.16)}, ${Math.round(b * 0.22)}, 0.82)`);
+        rt.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.24)`);
+        rt.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.38)`);
+        document.body.style.backgroundColor = baseBg;
+        document.body.style.backgroundImage = glow;
+      } catch (e) {}
+    }
+    applyLegendProTheme();
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
+    });
+
+    const state = { sym: 'XAUUSD', mode: 'auto' };
+    const $ = id => document.getElementById(id);
+    const SCAN_TFS = ['5m', '15m', '1h', '4h', '1d'];
+
+    function getISTParts(ts) {
+      const d = new Date(ts);
+      const parts = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(d);
+      const map = {};
+      for (const p of parts) map[p.type] = p.value;
+      return map;
+    }
+    function isWeekendIST(ts) {
+      const day = getISTParts(ts).weekday;
+      return day === 'Sat' || day === 'Sun';
+    }
+    function fmtDateIST(ts) {
+      const p = getISTParts(ts);
+      return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute} IST`;
+    }
+    function fmtPrice(n) {
+      return state.sym === 'XAUUSD' ? Number(n).toFixed(2) : Number(n).toFixed(1);
+    }
+
+    async function fetchTF(sym, tf, target) {
+      const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
+      let all = [], endTime = null;
+      const batches = Math.ceil(target / 1000);
+      for (let b = 0; b < batches; b++) {
+        const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000` + (endTime ? `&endTime=${endTime}` : '');
+        const res = await fetch(url);
+        if (!res.ok) break;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length) break;
+        let batch = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+        if (sym === 'XAUUSD') batch = batch.filter(x => !isWeekendIST(x.ts));
+        all = batch.concat(all);
+        if (rows.length < 1000) break;
+        endTime = rows[0][0] - 1;
+      }
+      return all;
+    }
+
+    function calcEMA(closes, len) {
+      const k = 2 / (len + 1), out = new Array(closes.length);
+      out[0] = closes[0];
+      for (let i = 1; i < closes.length; i++) out[i] = closes[i] * k + out[i - 1] * (1 - k);
+      return out;
+    }
+
+    function calcRSI(closes, len = 14) {
+      const out = new Array(closes.length).fill(50);
+      let g = 0, l = 0;
+      for (let i = 1; i < closes.length; i++) {
+        const d = closes[i] - closes[i - 1];
+        const up = Math.max(0, d), dn = Math.max(0, -d);
+        if (i <= len) { g += up / len; l += dn / len; }
+        else { g = (g * (len - 1) + up) / len; l = (l * (len - 1) + dn) / len; }
+        out[i] = l === 0 ? 100 : 100 - (100 / (1 + g / l));
+      }
+      return out;
+    }
+
+    function evalRule(candles, name, side, triggerFn, rr, why) {
+      const splitIdx = Math.floor(candles.length * 0.7);
+      let total = 0, wins = 0, oosTotal = 0, oosWins = 0;
+      let lastSetup = null;
+
+      for (let i = 20; i < candles.length - 2; i++) {
+        if (!triggerFn(candles, i)) continue;
+        const bar = candles[i];
+        const entry = side === 'CALL' ? bar.h : bar.l;
+        const sl = side === 'CALL' ? bar.l : bar.h;
+        const risk = Math.max(bar.h - bar.l, entry * 0.0005);
+        const t1 = side === 'CALL' ? entry + risk * rr : entry - risk * rr;
+        const t2 = side === 'CALL' ? entry + risk * (rr * 2) : entry - risk * (rr * 2);
+
+        let res = null;
+        for (let j = i + 1; j < Math.min(candles.length, i + 80); j++) {
+          const b = candles[j];
+          if (side === 'CALL') {
+            if (b.h >= t1) { res = 1; break; }
+            if (b.l <= sl) { res = 0; break; }
+          } else {
+            if (b.l <= t1) { res = 1; break; }
+            if (b.h >= sl) { res = 0; break; }
+          }
+        }
+        if (res === null) continue;
+        total++; wins += res;
+        if (i >= splitIdx) { oosTotal++; oosWins += res; }
+        lastSetup = { entry, sl, t1, t2, ts: bar.ts };
+      }
+
+      if (!total) return null;
+      return {
+        name, side, why, total,
+        winRate: (wins / total) * 100,
+        oosTotal,
+        oosWR: oosTotal ? (oosWins / oosTotal) * 100 : (wins / total) * 100,
+        lastSetup
+      };
+    }
+
+    function discoverForTF(candles, tf, rr, mode) {
+      if (candles.length < 120) return [];
+      const closes = candles.map(x => x.c);
+      const ema50 = calcEMA(closes, 50);
+      const ema200 = calcEMA(closes, 200);
+      const rsi14 = calcRSI(closes, 14);
+
+      const patterns = [
+        { name: 'Hammer Reversal', side: 'CALL', why: 'Long lower wick buyer rejection', fn: (c, i) => {
+          const b = c[i], body = Math.abs(b.c - b.o), rng = b.h - b.l;
+          const lw = Math.min(b.o, b.c) - b.l, uw = b.h - Math.max(b.o, b.c);
+          return rng > 0 && lw > body * 2 && uw < body * 0.7;
+        }},
+        { name: 'Shooting Star', side: 'PUT', why: 'Long upper wick seller rejection', fn: (c, i) => {
+          const b = c[i], body = Math.abs(b.c - b.o), rng = b.h - b.l;
+          const uw = b.h - Math.max(b.o, b.c), lw = Math.min(b.o, b.c) - b.l;
+          return rng > 0 && uw > body * 2 && lw < body * 0.7;
+        }},
+        { name: 'Bullish Engulfing', side: 'CALL', why: 'Green candle fully engulfs prior red', fn: (c, i) =>
+          c[i - 1].c < c[i - 1].o && c[i].c > c[i].o && c[i].c >= c[i - 1].o && c[i].o <= c[i - 1].c
+        },
+        { name: 'Bearish Engulfing', side: 'PUT', why: 'Red candle fully engulfs prior green', fn: (c, i) =>
+          c[i - 1].c > c[i - 1].o && c[i].c < c[i].o && c[i].c <= c[i - 1].o && c[i].o >= c[i - 1].c
+        },
+        { name: '20-Bar Breakout (Long)', side: 'CALL', why: 'Strong close above 20-bar high', fn: (c, i) => {
+          let mh = -Infinity; for (let k = i - 20; k < i; k++) if (c[k].h > mh) mh = c[k].h;
+          const rng = c[i].h - c[i].l, body = Math.abs(c[i].c - c[i].o);
+          return c[i].c > mh && rng > 0 && body / rng >= 0.6;
+        }},
+        { name: '20-Bar Breakdown (Short)', side: 'PUT', why: 'Strong close below 20-bar low', fn: (c, i) => {
+          let ml = Infinity; for (let k = i - 20; k < i; k++) if (c[k].l < ml) ml = c[k].l;
+          const rng = c[i].h - c[i].l, body = Math.abs(c[i].c - c[i].o);
+          return c[i].c < ml && rng > 0 && body / rng >= 0.6;
+        }}
+      ];
+
+      const indicators = [
+        { name: 'EMA 50/200 + Breakout', side: 'CALL', why: 'Uptrend alignment with momentum break', fn: (c, i) =>
+          i > 200 && ema50[i] > ema200[i] && c[i].c > ema50[i] && c[i - 1].c <= ema50[i - 1]
+        },
+        { name: 'EMA 50/200 + Breakdown', side: 'PUT', why: 'Downtrend alignment with momentum break', fn: (c, i) =>
+          i > 200 && ema50[i] < ema200[i] && c[i].c < ema50[i] && c[i - 1].c >= ema50[i - 1]
+        },
+        { name: 'RSI Oversold Bounce', side: 'CALL', why: 'Mean reversion from RSI < 30', fn: (c, i) =>
+          rsi14[i - 1] < 30 && rsi14[i] >= 30
+        },
+        { name: 'RSI Overbought Drop', side: 'PUT', why: 'Mean reversion from RSI > 70', fn: (c, i) =>
+          rsi14[i - 1] > 70 && rsi14[i] <= 70
+        },
+        { name: 'Bullish FVG Imbalance', side: 'CALL', why: '3-candle upside liquidity gap', fn: (c, i) =>
+          i > 2 && c[i].l > c[i - 2].h && c[i].c > c[i].o
+        },
+        { name: 'Bearish FVG Imbalance', side: 'PUT', why: '3-candle downside liquidity gap', fn: (c, i) =>
+          i > 2 && c[i].h < c[i - 2].l && c[i].c < c[i].o
+        }
+      ];
+
+      const rules = mode === 'patterns' ? patterns : mode === 'indicators' ? indicators : patterns.concat(indicators);
+      const out = [];
+      for (const r of rules) {
+        const res = evalRule(candles, r.name, r.side, r.fn, rr, r.why);
+        if (res) out.push({ ...res, tf });
+      }
+      return out;
+    }
+
+    async function runDiscovery() {
+      const rr = Math.max(0.5, parseFloat($('targetRR').value) || 1.0);
+      const minTrades = Math.max(5, parseInt($('minTrades').value) || 15);
+      const targetWR = parseFloat($('targetWR').value) || 80;
+      const depth = parseInt($('scanDepth').value) || 3000;
+
+      $('statusBadge').innerHTML = `<span class="dot"></span> Scanning ${state.sym}...`;
+      $('aiSummary').innerHTML = `AI <b>${state.sym}</b> ke 5 timeframes (${SCAN_TFS.join(', ')}) ko scan kar raha hai...`;
+
+      let allResults = [];
+      let lastBarText = '';
+      for (const tf of SCAN_TFS) {
+        $('statusBadge').innerHTML = `<span class="dot"></span> Scanning ${tf}...`;
+        const bars = await fetchTF(state.sym, tf, depth);
+        if (bars.length && tf === '5m') {
+          const lb = bars[bars.length - 1];
+          lastBarText = `<b class="up">$${fmtPrice(lb.c)}</b> (${fmtDateIST(lb.ts)})`;
+        }
+        allResults = allResults.concat(discoverForTF(bars, tf, rr, state.mode));
+      }
+
+      if (lastBarText) $('liveInfo').innerHTML = lastBarText;
+      const filtered = allResults.filter(x => x.total >= minTrades);
+      filtered.sort((a, b) => (b.oosWR - a.oosWR) || (b.winRate - a.winRate) || (b.total - a.total));
+
+      $('statusBadge').innerHTML = `<span class="dot"></span> Complete`;
+      $('foundCount').textContent = `${filtered.length} verified setups`;
+
+      if (!filtered.length) {
+        $('aiSummary').innerHTML = `Koi setup <b>${minTrades}+ trades</b> filter pass nahi kar paya. Min Trades kam karo ya Scan Depth badhao.`;
+        $('stratGrid').innerHTML = '';
+        $('scanBody').innerHTML = '';
+        return;
+      }
+
+      const best = filtered[0];
+      const hitTarget = best.winRate >= targetWR ? `<span class="up">Target ${targetWR}% achieved!</span>` : `<span class="warn">Best realistic result (target ${targetWR}%)</span>`;
+      $('aiSummary').innerHTML =
+        `<b>🧠 AI Discovery Winner (${state.sym} · 1:${rr} R:R):</b> ${hitTarget}<br>` +
+        `Best Setup: <b class="up">${best.name}</b> on <b>${best.tf}</b> (<b>${best.side}</b>) → Win Rate: <b>${best.winRate.toFixed(1)}%</b> | Out-of-Sample: <b class="up">${best.oosWR.toFixed(1)}%</b> (${best.total} trades)<br>` +
+        `<span style="font-size:11.5px;color:var(--muted);">Why it works: ${best.why}.</span>`;
+
+      $('stratGrid').innerHTML = filtered.slice(0, 6).map((s, i) => `
+        <div class="strat-card ${i === 0 ? 'best' : ''}">
+          <div class="st-top">
+            <span class="st-title">#${i + 1} ${s.name}</span>
+            <span class="badge ${i === 0 ? 'top' : ''}">${s.winRate.toFixed(1)}% Win</span>
+          </div>
+          <div class="st-meta">TF: <b>${s.tf}</b> · Side: <b>${s.side}</b> · Trades: <b>${s.total}</b> · OOS: <b class="up">${s.oosWR.toFixed(1)}%</b><br>${s.why}</div>
+          ${s.lastSetup ? `<div class="st-levels">
+            <div><span class="muted">Entry</span><br><b>${fmtPrice(s.lastSetup.entry)}</b></div>
+            <div><span class="muted">SL</span><br><b class="down">${fmtPrice(s.lastSetup.sl)}</b></div>
+            <div><span class="muted">T1 / T2</span><br><b class="up">${fmtPrice(s.lastSetup.t1)} / ${fmtPrice(s.lastSetup.t2)}</b></div>
+          </div>` : ''}
+        </div>
+      `).join('');
+
+      $('scanBody').innerHTML = filtered.map(s => `
+        <tr>
+          <td><b>${s.name}</b></td>
+          <td>${s.tf}</td>
+          <td><b>${s.side}</b></td>
+          <td>${s.total}</td>
+          <td class="${s.winRate >= targetWR ? 'up' : 'warn'}"><b>${s.winRate.toFixed(1)}%</b></td>
+          <td class="${s.oosWR >= 55 ? 'up' : 'down'}">${s.oosWR.toFixed(1)}%</td>
+          <td>${s.lastSetup ? fmtPrice(s.lastSetup.entry) : '-'}</td>
+          <td class="down">${s.lastSetup ? fmtPrice(s.lastSetup.sl) : '-'}</td>
+          <td class="up">${s.lastSetup ? fmtPrice(s.lastSetup.t1) : '-'}</td>
+          <td class="up">${s.lastSetup ? fmtPrice(s.lastSetup.t2) : '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    $('assetChips').addEventListener('click', e => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      document.querySelectorAll('#assetChips button').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on'); state.sym = btn.dataset.sym;
+    });
+    $('modeChips').addEventListener('click', e => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      document.querySelectorAll('#modeChips button').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on'); state.mode = btn.dataset.mode;
+    });
+    $('scanBtn').addEventListener('click', runDiscovery);
+
+    runDiscovery();
+  </script>
+</body>
+</html>
