@@ -152,6 +152,25 @@
   </div>
 
   <script>
+    const TG_BOT_TOKEN = '9094352417:AAFRrmZSY5FaVjEcG7i2j6Q0Fhy9AM3dfX0';
+    const TG_CHAT_ID = '7859587528';
+    const sentAlerts = new Set();
+
+    async function sendTelegramAlert(text) {
+      if (!TG_BOT_TOKEN || TG_BOT_TOKEN === 'APNA_BOT_TOKEN_YAHAN_DALO') return;
+      try {
+        await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: TG_CHAT_ID,
+            text,
+            parse_mode: 'HTML'
+          })
+        });
+      } catch (e) {}
+    }
+
     function applyLegendProTheme() {
       try {
         const hex = localStorage.getItem('legend_pro_accent');
@@ -460,7 +479,7 @@
               <div class="kpi"><div class="k-lbl">Tight SL (${slMult}×ATR)</div><div class="k-val">$${fmtPrice(risk)}</div></div>
             </div>
             <div class="logic-box">
-              <b>💡 Status:</b> Choppy/weak signals filter ho rahe hain. Jaise hi <b>HTF + EMA + RSI + Candle</b> ek saath match honge, yahan Tight SL aur <b>Real Accuracy %</b> ke saath trade card aa jayega.
+              <b>💡 Status:</b> Choppy/weak signals filter ho rahe hain. Jaise hi <b>HTF + EMA + RSI + Candle</b> ek saath match honge, yahan Tight SL, <b>Real Accuracy %</b> ke saath trade card aur <b>Telegram Alert</b> aa jayega.
             </div>
           </div>`;
           return;
@@ -472,6 +491,22 @@
           const tpMain = s.side === 'BUY' ? s.entry + risk * rr : s.entry - risk * rr;
           const tp050 = s.side === 'BUY' ? s.entry + risk * 0.5 : s.entry - risk * 0.5;
           const tp025 = s.side === 'BUY' ? s.entry + risk * 0.25 : s.entry - risk * 0.25;
+
+          const alertId = `${state.sym}_${tf}_${s.key}_${last.ts}`;
+          if (!sentAlerts.has(alertId)) {
+            sentAlerts.add(alertId);
+            const icon = s.side === 'BUY' ? '🟢' : '🔴';
+            const msg = `${icon} <b>${s.side} LIVE — ${state.sym} (${tf.toUpperCase()})</b>\n`
+              + `<b>Setup:</b> ${s.name}\n`
+              + `<b>Accuracy:</b> ${accText}\n`
+              + `<b>Entry:</b> $${fmtPrice(s.entry)}\n`
+              + `<b>Tight SL:</b> $${fmtPrice(s.sl)}\n`
+              + `<b>Target (1:${rr}):</b> $${fmtPrice(tpMain)}\n`
+              + `<b>1:0.50:</b> $${fmtPrice(tp050)} | <b>1:0.25:</b> $${fmtPrice(tp025)}\n`
+              + `<b>Time:</b> ${fmtIST(last.ts)}`;
+            sendTelegramAlert(msg);
+          }
+
           return `<div class="trade-card ${s.side === 'BUY' ? 'buy-card' : 'sell-card'}">
             <div class="head" style="margin-bottom:6px;">
               <div class="title">${s.side === 'BUY' ? '🟢' : '🔴'} ${s.name} — ${state.sym}</div>
