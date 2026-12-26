@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Forex Strategy Maker — XAUUSD Gold</title>
+  <style>
+    :root {
+      --bg: #16070c;
+      --bg-glow: radial-gradient(circle at 15% 10%, rgba(232,69,107,.22), transparent 40%), linear-gradient(155deg, #18070d, #240a14 55%, #14050a);
+      --card: rgba(48, 16, 28, 0.72);
+      --soft: rgba(74, 26, 42, 0.62);
+      --line: rgba(255, 190, 210, 0.16);
+      --line-strong: rgba(255, 190, 210, 0.28);
+      --text: #f7eef1;
+      --muted: #c49ca9;
+      --acc: #e8456b;
+      --acc-2: #ff6b8d;
+      --up: #34d399;
+      --down: #fb7185;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--bg); background-image: var(--bg-glow); background-attachment: fixed;
+      color: var(--text);
+      font: 13.5px/1.45 "Inter", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 10px 10px 44px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 12px; margin-bottom: 10px;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    h1 { font-size: 16px; margin: 0; }
+    .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
+    .badge.top { background: rgba(52,211,153,.18); border-color: var(--up); color: var(--up); font-weight: 700; }
+    .badge.bad { background: rgba(251,113,133,.16); border-color: var(--down); color: var(--down); font-weight: 600; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+    button, select, input {
+      font: inherit; color: var(--text); background: var(--soft);
+      border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; min-height: 34px; font-size: 12.5px;
+    }
+    button { cursor: pointer; transition: .15s; }
+    button:hover { border-color: var(--line-strong); }
+    button.on, button.primary {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255,255,255,.22); color: #fff; font-weight: 600;
+    }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
+    label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
+    .ai-box {
+      background: linear-gradient(135deg, rgba(52,211,153,.12), rgba(232,69,107,.12));
+      border: 1px solid var(--up); border-radius: 12px; padding: 11px 12px;
+      font-size: 13px; line-height: 1.5;
+    }
+    .ladder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-top: 8px; }
+    .ladder-card {
+      background: var(--soft); border: 1px solid var(--line); border-radius: 11px; padding: 9px 10px;
+      display: flex; flex-direction: column; gap: 3px; text-align: center;
+    }
+    .ladder-card.main { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.35); }
+    .ladder-card.ctc { border-color: var(--warn); }
+    .ladder-val { font-size: 20px; font-weight: 700; }
+    .ladder-sub { font-size: 11px; color: var(--muted); }
+    .strat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
+    .strat-card {
+      background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .strat-card.best { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.35); }
+    .strat-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .strat-meta { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .fail-box { font-size: 11px; color: #fda4af; background: rgba(251,113,133,.1); border: 1px solid rgba(251,113,133,.25); border-radius: 8px; padding: 5px 7px; }
+    .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+    th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .muted { color: var(--muted); font-size: 11px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="head">
+        <h1>🧠 Forex Strategy Maker — Gold (XAUUSD)</h1>
+        <span class="badge" id="dataSourceBadge">XAUUSD Ready</span>
+      </div>
+
+      <div class="chips" id="tfChips">
+        <button data-tf="1m">1m</button>
+        <button data-tf="5m" class="on">5m</button>
+        <button data-tf="15m">15m</button>
+        <button data-tf="30m">30m</button>
+        <button data-tf="1h">1H</button>
+        <button data-tf="1d">Daily</button>
+      </div>
+
+      <div class="controls">
+        <label>Option / Side
+          <select id="sideFilter">
+            <option value="both">Both (Call + Put)</option>
+            <option value="call">CALL (Long Only)</option>
+            <option value="put">PUT (Short Only)</option>
+          </select>
+        </label>
+        <label>SL Mode
+          <select id="slMode">
+            <option value="candle">Candle Risk (1:1)</option>
+            <option value="fixed">Fixed Points ($)</option>
+          </select>
+        </label>
+        <label>Fixed SL ($)
+          <input id="slPts" type="number" min="0.5" step="0.5" value="3" />
+        </label>
+        <label style="justify-content:flex-end;">
+          <button id="runBtn" class="primary">Run Gold AI Engine</button>
+        </label>
+      </div>
+
+      <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="muted" style="margin:0;">Real multi-year XAUUSD CSV (HistData / TradingView) upload karo:</span>
+        <input id="csvInput" type="file" accept=".csv" style="padding:3px 6px;min-height:28px;font-size:11px;max-width:220px;" />
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ai-box" id="aiSummary">Gold (XAUUSD) strategies test ho rahi hain...</div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>🎯 #1 Best Strategy — Target Ladder (1:1 SL · 1:0.50 CTC · 1:1 Main)</strong>
+        <span class="badge" id="ladderCount">0 trades</span>
+      </div>
+      <div class="ladder-grid" id="ladderGrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>🏆 All Auto-Tested Gold Strategies (Best → Worst)</strong>
+        <span class="badge">4 Strategies</span>
+      </div>
+      <div class="strat-grid" id="stratGrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="head" style="margin-bottom:6px;">
+        <strong>📋 #1 Strategy Proof Log (Date, Day &amp; Time)</strong>
+        <span class="badge">Sabse recent pehle</span>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Date · Day · Time</th>
+              <th>Side</th>
+              <th>Entry</th>
+              <th>SL (1:1)</th>
+              <th>0.50 CTC</th>
+              <th>1:1 Target</th>
+              <th>Result</th>
+              <th>Max R Hit</th>
+            </tr>
+          </thead>
+          <tbody id="tradeBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = { tf: '5m', csvCandles: null };
+    const $ = id => document.getElementById(id);
+    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    function fmtDate(ts, tf) {
+      const d = new Date(ts);
+      const day = DAYS[d.getDay()];
+      const y = d.getFullYear(), mo = String(d.getMonth() + 1).padStart(2, '0'), da = String(d.getDate()).padStart(2, '0');
+      if (tf === '1d') return `${y}-${mo}-${da} (${day})`;
+      const hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+      return `${y}-${mo}-${da} (${day}) ${hh}:${mm}`;
+    }
+
+    function genDemoGold(tf, count = 1200) {
+      let price = 2720;
+      const volMap = { '1m': 0.0008, '5m': 0.0018, '15m': 0.0028, '30m': 0.004, '1h': 0.0055, '1d': 0.014 };
+      const msMap = { '1m': 60000, '5m': 300000, '15m': 900000, '30m': 1800000, '1h': 3600000, '1d': 86400000 };
+      const vol = volMap[tf] || 0.0018, stepMs = msMap[tf] || 300000;
+      const now = Date.now(), out = [];
+      let seed = (tf.charCodeAt(0) * 97 + tf.length * 41) % 997;
+      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      for (let i = count; i >= 1; i--) {
+        const o = price;
+        const ch = (rand() - 0.495) * 2 * vol * o;
+        const c = Math.max(1000, o + ch);
+        const h = Math.max(o, c) + rand() * vol * 0.65 * o;
+        const l = Math.min(o, c) - rand() * vol * 0.65 * o;
+        out.push({ ts: now - i * stepMs, t: fmtDate(now - i * stepMs, tf), o, h, l, c });
+        price = c;
+      }
+      return out;
+    }
+
+    function computeEMA(candles, len) {
+      const k = 2 / (len + 1), out = new Array(candles.length).fill(candles[0].c);
+      for (let i = 1; i < candles.length; i++) out[i] = candles[i].c * k + out[i - 1] * (1 - k);
+      return out;
+    }
+
+    function computeRSI(candles, len = 14) {
+      const out = new Array(candles.length).fill(50);
+      let gains = 0, losses = 0;
+      for (let i = 1; i < candles.length; i++) {
+        const ch = candles[i].c - candles[i - 1].c;
+        if (i <= len) {
+          if (ch > 0) gains += ch; else losses -= ch;
+          if (i === len) {
+            const rs = losses === 0 ? 100 : (gains / len) / (losses / len);
+            out[i] = 100 - 100 / (1 + rs);
+          }
+        } else {
+          gains = (gains * (len - 1) + Math.max(0, ch)) / len;
+          losses = (losses * (len - 1) + Math.max(0, -ch)) / len;
+          const rs = losses === 0 ? 100 : gains / losses;
+          out[i] = 100 - 100 / (1 + rs);
+        }
+      }
+      return out;
+    }
+
+    function computeSupertrend(candles, period = 6, mult = 1.5) {
+      const n = candles.length, tr = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        tr[i] = i === 0 ? candles[i].h - candles[i].l
+          : Math.max(candles[i].h - candles[i].l, Math.abs(candles[i].h - candles[i - 1].c), Math.abs(candles[i].l - candles[i - 1].c));
+      }
+      const atr = new Array(n).fill(0);
+      let sum = 0;
+      for (let i = 0; i < n; i++) {
+        if (i < period) { sum += tr[i]; atr[i] = sum / (i + 1); }
+        else atr[i] = (atr[i - 1] * (period - 1) + tr[i]) / period;
+      }
+      const upper = new Array(n).fill(0), lower = new Array(n).fill(0), dir = new Array(n).fill(1);
+      for (let i = 0; i < n; i++) {
+        const hl2 = (candles[i].h + candles[i].l) / 2;
+        const bu = hl2 + mult * atr[i], bl = hl2 - mult * atr[i];
+        if (i === 0) { upper[i] = bu; lower[i] = bl; continue; }
+        upper[i] = (bu < upper[i - 1] || candles[i - 1].c > upper[i - 1]) ? bu : upper[i - 1];
+        lower[i] = (bl > lower[i - 1] || candles[i - 1].c < lower[i - 1]) ? bl : lower[i - 1];
+        if (dir[i - 1] === -1 && candles[i].c > upper[i - 1]) dir[i] = 1;
+        else if (dir[i - 1] === 1 && candles[i].c < lower[i - 1]) dir[i] = -1;
+        else dir[i] = dir[i - 1];
+      }
+      return dir;
+    }
+
+    function evalStrategy(candles, sigs, ema50, slMode, slPts) {
+      const trades = [];
+      let c025 = 0, c050 = 0, c100 = 0, c150 = 0, c200 = 0, cLoss = 0, cCtc = 0;
+      let counterFails = 0, chopFails = 0;
+
+      for (const s of sigs) {
+        const c = candles[s.i];
+        const entry = c.c;
+        const risk = slMode === 'fixed' ? Math.max(0.5, slPts) : Math.max(c.h - c.l, entry * 0.0005);
+        const sl = s.isCall ? entry - risk : entry + risk;
+        const lvl025 = s.isCall ? entry + risk * 0.25 : entry - risk * 0.25;
+        const lvl050 = s.isCall ? entry + risk * 0.50 : entry - risk * 0.50;
+        const lvl100 = s.isCall ? entry + risk * 1.00 : entry - risk * 1.00;
+        const lvl150 = s.isCall ? entry + risk * 1.50 : entry - risk * 1.50;
+        const lvl200 = s.isCall ? entry + risk * 2.00 : entry - risk * 2.00;
+
+        let h025 = false, h050 = false, h100 = false, h150 = false, h200 = false;
+        let slHit = false, ctcExit = false, maxR = 0;
+
+        for (let j = s.i + 1; j < Math.min(candles.length, s.i + 50); j++) {
+          const b = candles[j];
+          const favR = s.isCall ? (b.h - entry) / risk : (entry - b.l) / risk;
+          if (favR > maxR) maxR = favR;
+
+          if (s.isCall) {
+            if (b.h >= lvl025) h025 = true;
+            if (b.h >= lvl050) h050 = true;
+            if (b.h >= lvl100) h100 = true;
+            if (b.h >= lvl150) h150 = true;
+            if (b.h >= lvl200) h200 = true;
+            if (!h050 && b.l <= sl) { slHit = true; break; }
+            if (h050 && !h100 && b.l <= entry) { ctcExit = true; break; }
+            if (h200) break;
+          } else {
+            if (b.l <= lvl025) h025 = true;
+            if (b.l <= lvl050) h050 = true;
+            if (b.l <= lvl100) h100 = true;
+            if (b.l <= lvl150) h150 = true;
+            if (b.l <= lvl200) h200 = true;
+            if (!h050 && b.h >= sl) { slHit = true; break; }
+            if (h050 && !h100 && b.h >= entry) { ctcExit = true; break; }
+            if (h200) break;
+          }
+        }
+
+        const result = h100 ? 'WIN (1:1)' : ctcExit ? 'CTC (0.50)' : slHit ? 'LOSS (SL)' : 'OPEN';
+        if (result !== 'OPEN') {
+          if (h025) c025++;
+          if (h050) c050++;
+          if (h100) c100++;
+          if (h150) c150++;
+          if (h200) c200++;
+          if (ctcExit) cCtc++;
+          if (slHit) {
+            cLoss++;
+            const counter = s.isCall ? entry < ema50[s.i] : entry > ema50[s.i];
+            if (counter) counterFails++; else chopFails++;
+          }
+        }
+        trades.push({ t: c.t, side: s.isCall ? 'CALL' : 'PUT', entry, sl, ctc: lvl050, target: lvl100, result, maxR: Math.max(0, maxR) });
+      }
+
+      const closed = c100 + cCtc + cLoss;
+      const wr = closed ? (c100 / closed) * 100 : 0;
+      const fr = closed ? (cLoss / closed) * 100 : 0;
+      const reason = cLoss === 0 ? 'Koi SL hit nahi hua.'
+        : counterFails >= chopFails
+          ? `Counter-trend (${counterFails}/${cLoss} SL hits EMA-50 ke against the).`
+          : `Choppy / tight SL (${chopFails}/${cLoss} SL hits noise mein lage).`;
+
+      return { trades, closed, c025, c050, c100, c150, c200, cLoss, cCtc, wr, fr, reason };
+    }
+
+    function runEngine(candles) {
+      const sideFilter = $('sideFilter').value;
+      const slMode = $('slMode').value;
+      const slPts = parseFloat($('slPts').value) || 3;
+      const allow = isCall => sideFilter === 'both' || (sideFilter === 'call' && isCall) || (sideFilter === 'put' && !isCall);
+
+      const ema9 = computeEMA(candles, 9);
+      const ema21 = computeEMA(candles, 21);
+      const ema50 = computeEMA(candles, 50);
+      const rsi = computeRSI(candles, 14);
+      const st = computeSupertrend(candles, 6, 1.5);
+
+      const strats = [
+        { name: 'EMA 9/21 Pullback + Trend', desc: 'Main trend (EMA-50) ki side mein EMA 9/21 cross.', sigs: [] },
+        { name: '20-Bar High/Low Breakout', desc: 'Momentum breakout jab candle pichhle 20 bars tode.', sigs: [] },
+        { name: 'RSI Reversal + EMA-50 Filter', desc: '35/65 zone se wapsi main trend ki direction mein.', sigs: [] },
+        { name: 'Supertrend + EMA-50 Filter', desc: 'ST flip sirf tab jab price EMA-50 ke upar/neeche ho.', sigs: [] },
+      ];
+
+      for (let i = 52; i < candles.length - 1; i++) {
+        const c = candles[i];
+        if (ema9[i - 1] <= ema21[i - 1] && ema9[i] > ema21[i] && c.c > ema50[i] && allow(true)) strats[0].sigs.push({ i, isCall: true });
+        if (ema9[i - 1] >= ema21[i - 1] && ema9[i] < ema21[i] && c.c < ema50[i] && allow(false)) strats[0].sigs.push({ i, isCall: false });
+
+        let hi20 = -Infinity, lo20 = Infinity;
+        for (let k = i - 20; k < i; k++) { if (candles[k].h > hi20) hi20 = candles[k].h; if (candles[k].l < lo20) lo20 = candles[k].l; }
+        if (c.c > hi20 && allow(true)) strats[1].sigs.push({ i, isCall: true });
+        if (c.c < lo20 && allow(false)) strats[1].sigs.push({ i, isCall: false });
+
+        if (rsi[i - 1] < 35 && rsi[i] >= 35 && c.c > ema50[i] && allow(true)) strats[2].sigs.push({ i, isCall: true });
+        if (rsi[i - 1] > 65 && rsi[i] <= 65 && c.c < ema50[i] && allow(false)) strats[2].sigs.push({ i, isCall: false });
+
+        if (st[i - 1] === -1 && st[i] === 1 && c.c > ema50[i] && allow(true)) strats[3].sigs.push({ i, isCall: true });
+        if (st[i - 1] === 1 && st[i] === -1 && c.c < ema50[i] && allow(false)) strats[3].sigs.push({ i, isCall: false });
+      }
+
+      const evaluated = strats.map(s => ({ ...s, res: evalStrategy(candles, s.sigs, ema50, slMode, slPts) }));
+      evaluated.sort((a, b) => (b.res.wr - a.res.wr) || (b.res.closed - a.res.closed));
+
+      const best = evaluated[0];
+      const total = best.res.closed;
+      const pct = n => total ? ((n / total) * 100).toFixed(1) + '%' : '0.0%';
+
+      $('aiSummary').innerHTML =
+        `<b>🧠 Gold (XAUUSD · ${state.tf}) #1 Best Strategy:</b> <span class="up">${best.name}</span><br>` +
+        `Total <b>${total}</b> trades mein: <b>1:0.25</b> = <b class="up">${pct(best.res.c025)}</b> · <b>1:0.50 CTC</b> = <b class="warn">${pct(best.res.c050)}</b> · <b>1:1 Target</b> = <b class="up">${pct(best.res.c100)}</b> · <b>1:1.5</b> = <b class="up">${pct(best.res.c150)}</b> · <b>1:2</b> = <b class="up">${pct(best.res.c200)}</b> · <b>SL</b> = <b class="down">${pct(best.res.cLoss)}</b>.`;
+
+      $('ladderCount').textContent = `${total} closed trades`;
+      $('ladderGrid').innerHTML = `
+        <div class="ladder-card"><div class="ladder-sub">1 : 0.25 Checking %</div><div class="ladder-val up">${pct(best.res.c025)}</div><div class="ladder-sub">${best.res.c025}/${total}</div></div>
+        <div class="ladder-card ctc"><div class="ladder-sub">1 : 0.50 CTC Target</div><div class="ladder-val warn">${pct(best.res.c050)}</div><div class="ladder-sub">CTC Exit: ${best.res.cCtc}</div></div>
+        <div class="ladder-card main"><div class="ladder-sub">1 : 1.00 Main Target</div><div class="ladder-val up">${pct(best.res.c100)}</div><div class="ladder-sub">${best.res.c100}/${total}</div></div>
+        <div class="ladder-card"><div class="ladder-sub">1 : 1.50 Checking %</div><div class="ladder-val up">${pct(best.res.c150)}</div><div class="ladder-sub">${best.res.c150}/${total}</div></div>
+        <div class="ladder-card"><div class="ladder-sub">1 : 2.00 Target %</div><div class="ladder-val up">${pct(best.res.c200)}</div><div class="ladder-sub">${best.res.c200}/${total}</div></div>
+        <div class="ladder-card"><div class="ladder-sub">1 : 1.00 SL (Loss)</div><div class="ladder-val down">${pct(best.res.cLoss)}</div><div class="ladder-sub">${best.res.cLoss}/${total}</div></div>
+      `;
+
+      $('stratGrid').innerHTML = evaluated.map((s, idx) => `
+        <div class="strat-card ${idx === 0 && s.res.closed > 0 ? 'best' : ''}">
+          <div class="strat-top">
+            <strong style="font-size:12.5px;">#${idx + 1} ${s.name}</strong>
+            <span class="badge ${s.res.wr >= 55 ? 'top' : 'bad'}">${s.res.wr.toFixed(1)}% (1:1)</span>
+          </div>
+          <div class="strat-meta">${s.desc}</div>
+          <div class="strat-meta">Total: <b>${s.res.closed}</b> · <span class="up">W:${s.res.c100}</span> · <span class="warn">CTC:${s.res.cCtc}</span> · <span class="down">SL:${s.res.cLoss}</span></div>
+          <div class="fail-box"><b>Fail Reason:</b> ${s.res.reason}</div>
+        </div>
+      `).join('');
+
+      $('tradeBody').innerHTML = best.res.trades.slice().reverse().slice(0, 80).map(t => {
+        const cls = t.result.startsWith('WIN') ? 'up' : t.result.startsWith('CTC') ? 'warn' : t.result.startsWith('LOSS') ? 'down' : '';
+        return `<tr>
+          <td>${t.t}</td>
+          <td><b>${t.side}</b></td>
+          <td>${t.entry.toFixed(2)}</td>
+          <td>${t.sl.toFixed(2)}</td>
+          <td>${t.ctc.toFixed(2)}</td>
+          <td>${t.target.toFixed(2)}</td>
+          <td class="${cls}"><b>${t.result}</b></td>
+          <td class="up">${t.maxR.toFixed(2)}R</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);">No signals found. CSV upload karo ya timeframe badlo.</td></tr>';
+    }
+
+    function refresh() {
+      if (state.csvCandles && state.csvCandles.length > 60) {
+        $('dataSourceBadge').textContent = `XAUUSD CSV (${state.csvCandles.length} candles)`;
+        runEngine(state.csvCandles);
+      } else {
+        $('dataSourceBadge').textContent = `Demo Gold Data (${state.tf})`;
+        runEngine(genDemoGold(state.tf));
+      }
+    }
+
+    $('tfChips').addEventListener('click', e => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      document.querySelectorAll('#tfChips button').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on'); state.tf = btn.dataset.tf; state.csvCandles = null;
+      refresh();
+    });
+
+    $('runBtn').addEventListener('click', refresh);
+
+    $('csvInput').addEventListener('change', async e => {
+      const f = e.target.files?.[0]; if (!f) return;
+      const lines = (await f.text()).trim().split(/\r?\n/).slice(1);
+      const parsed = lines.map(l => l.split(',')).filter(c => c.length >= 5).map(c => ({
+        t: c[0].trim(), o: +c[1], h: +c[2], l: +c[3], c: +c[4],
+      })).filter(c => Number.isFinite(c.c) && c.c > 0);
+      if (parsed.length > 60) { state.csvCandles = parsed; refresh(); }
+    });
+
+    refresh();
+  </script>
+</body>
+</html>
