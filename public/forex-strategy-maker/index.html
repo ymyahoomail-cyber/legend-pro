@@ -99,7 +99,7 @@
       align-items: center;
       margin-bottom: 12px;
     }
-    select, input[type="file"], input[type="number"], button {
+    select, input[type="number"], button {
       background: var(--card-2);
       color: var(--text);
       border: 1px solid var(--border);
@@ -182,7 +182,6 @@
     .bar-fill { height: 100%; background: var(--green); border-radius: 999px; }
     .bar-fill.gold { background: var(--accent); }
     .bar-fill.red { background: var(--red); }
-    #uploadStatus { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -190,12 +189,30 @@
     <header>
       <div>
         <h1>🧠 Forex Strategy Maker — XAUUSD (Gold)</h1>
-        <p>5-Min (17 Saal Verified) aur 1-Min Focused Module</p>
+        <p>5-Min (17 Saal Verified) & 1-Min Auto-Fetch Live Module</p>
       </div>
       <div>
         <span class="badge badge-gold">🔒 #1 Locked: 10:00 UTC Rule</span>
       </div>
     </header>
+
+    <!-- Live Auto-Fetch Gold Data Card (NO CSV upload needed) -->
+    <div class="card">
+      <h2>
+        <span>📡 Live Auto-Fetch Gold Data (GC=F / XAUUSD)</span>
+        <span id="liveStatusBadge" class="badge badge-gold">Loading...</span>
+      </h2>
+      <div class="controls">
+        <select id="liveTf">
+          <option value="5m" selected>5 Minute (60 Days Auto)</option>
+          <option value="1m">1 Minute (5 Days Auto)</option>
+        </select>
+        <button id="refreshLiveBtn">Refresh Live Data</button>
+      </div>
+      <div id="liveDataBox" class="signal-box">
+        Auto-fetching latest market candles from Legend Pro server...
+      </div>
+    </div>
 
     <!-- Live Session Timer & Quick Signal Calculator -->
     <div class="card">
@@ -217,7 +234,7 @@
       </div>
 
       <div style="margin-top:14px;">
-        <div class="stat-label" style="margin-bottom:6px;">Breakout Candle Check (Body ≥ 60% + SL / 0.50R Target)</div>
+        <div class="stat-label" style="margin-bottom:6px;">Manual Candle Check (Body ≥ 60% + SL / 0.50R Target)</div>
         <div class="controls">
           <select id="calcTf">
             <option value="5m" selected>5 Minute</option>
@@ -362,29 +379,49 @@
         </table>
       </div>
     </div>
-
-    <!-- Optional CSV Runner (5m / 1m only) -->
-    <div class="card">
-      <h2>📂 Naya 5m ya 1m CSV Data Upload karke Test Karein</h2>
-      <div class="controls">
-        <select id="timeframeSelect">
-          <option value="5m" selected>5 Minute (Locked Default)</option>
-          <option value="1m">1 Minute</option>
-        </select>
-        <select id="targetSelect">
-          <option value="0.50" selected>0.50R Target (Winner)</option>
-          <option value="0.25">0.25R Target</option>
-          <option value="1.00">1.00R Target</option>
-        </select>
-        <input type="file" id="csvFile" accept=".csv" />
-        <button id="runBtn">Backtest Chalayein</button>
-      </div>
-      <div id="uploadStatus">Koi bhi nayi 5m ya 1m <code>Date,Open,High,Low,Close</code> CSV upload karke #5 rule check kar sakte hain.</div>
-    </div>
   </div>
 
   <script>
-    // 1. Live 10:00 UTC Session Timer
+    // 1. Live Auto-Fetch from Render backend (/api/xauusd-live)
+    async function loadLiveXauusd(force = false) {
+      const tf = document.getElementById('liveTf').value;
+      const box = document.getElementById('liveDataBox');
+      const badge = document.getElementById('liveStatusBadge');
+      badge.className = 'badge badge-gold';
+      badge.textContent = 'Fetching...';
+      try {
+        const res = await fetch(`/api/xauusd-live?tf=${encodeURIComponent(tf)}${force ? '&refresh=1' : ''}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Fetch failed');
+
+        badge.className = 'badge';
+        badge.textContent = d.cached ? '🟢 LIVE (Cached)' : '🟢 LIVE (Updated)';
+        const sig = d.lastSignal
+          ? `<span class="${d.lastSignal.side === 'BUY' ? 'win-high' : 'win-low'}">${d.lastSignal.side}</span> @ ${d.lastSignal.entry} | SL: ${d.lastSignal.sl} | TGT: ${d.lastSignal.target} (${d.lastSignal.outcome}) — ${d.lastSignal.timeUTC} UTC`
+          : 'Recent window mein koi #5 Rule setup nahi mila.';
+
+        box.innerHTML = `
+          <div class="signal-grid">
+            <div class="signal-item"><span>Latest Price (${d.tf})</span><strong style="color:var(--accent);">${d.latestPrice}</strong></div>
+            <div class="signal-item"><span>Last Candle (UTC)</span><strong>${d.latestTimeUTC}</strong></div>
+            <div class="signal-item"><span>Recent Trades (${d.range})</span><strong>${d.recentTrades} (W:${d.wins} / SL:${d.losses})</strong></div>
+            <div class="signal-item"><span>Recent Win Rate</span><strong class="${d.winRate >= 66.7 ? 'win-high' : 'win-mid'}">${d.winRate}%</strong></div>
+          </div>
+          <div style="margin-top:10px; font-size:0.86rem;"><strong>Last #5 Signal:</strong> ${sig}</div>
+          <div style="margin-top:4px; font-size:0.76rem; color:var(--muted);">Source: ${d.provider} | Candles: ${d.candlesCount} | Updated: ${d.updatedAtIST} IST</div>
+        `;
+      } catch (err) {
+        badge.className = 'badge badge-red';
+        badge.textContent = 'Offline / Error';
+        box.innerHTML = `⚠️ Live data fetch nahi ho paya: ${err.message}. Render deploy hone ke baad Refresh dabayein.`;
+      }
+    }
+
+    document.getElementById('liveTf').addEventListener('change', () => loadLiveXauusd(false));
+    document.getElementById('refreshLiveBtn').addEventListener('click', () => loadLiveXauusd(true));
+    loadLiveXauusd(false);
+
+    // 2. Live 10:00 UTC Session Timer
     function updateSessionClock() {
       const now = new Date();
       const utcStr = now.toISOString().substr(11, 8);
@@ -423,7 +460,7 @@
     updateSessionClock();
     setInterval(updateSessionClock, 1000);
 
-    // 2. Quick 5m / 1m Candle Signal Calculator
+    // 3. Manual 5m / 1m Candle Signal Calculator
     document.getElementById('calcBtn').addEventListener('click', () => {
       const tf = document.getElementById('calcTf').value;
       const o = parseFloat(document.getElementById('cOpen').value);
@@ -463,7 +500,7 @@
       `;
     });
 
-    // 3. Year-by-Year Table
+    // 4. Year-by-Year Table (Locked 2009–2025)
     const yearlyData = [
       { year: 2009, trades: 60,  win: 58.3 },
       { year: 2010, trades: 113, win: 70.8 },
@@ -500,95 +537,6 @@
         </td>
       `;
       tbody.appendChild(tr);
-    });
-
-    // 4. Optional client-side CSV scanner (5m / 1m)
-    document.getElementById('runBtn').addEventListener('click', () => {
-      const fileInput = document.getElementById('csvFile');
-      const status = document.getElementById('uploadStatus');
-      const tf = document.getElementById('timeframeSelect').value;
-      const targetR = parseFloat(document.getElementById('targetSelect').value);
-
-      if (!fileInput.files.length) {
-        status.textContent = '⚠️ Pehle koi CSV file select karein.';
-        return;
-      }
-
-      const reader = new FileReader();
-      reader.onload = e => {
-        const lines = e.target.result.trim().split(/\r?\n/);
-        const candles = [];
-        for (let i = 1; i < lines.length; i++) {
-          const p = lines[i].split(',');
-          if (p.length < 5) continue;
-          const dt = new Date(p[0].replace(' ', 'T') + 'Z');
-          if (isNaN(dt.getTime())) continue;
-          candles.push({
-            dt,
-            o: parseFloat(p[1]),
-            h: parseFloat(p[2]),
-            l: parseFloat(p[3]),
-            c: parseFloat(p[4])
-          });
-        }
-        if (candles.length < 260) {
-          status.textContent = '⚠️ Kaafi candles nahi mili (kam se kam 260 chahiye).';
-          return;
-        }
-
-        const ema = (arr, span) => {
-          const k = 2 / (span + 1);
-          const out = new Array(arr.length);
-          out[0] = arr[0];
-          for (let i = 1; i < arr.length; i++) out[i] = arr[i] * k + out[i - 1] * (1 - k);
-          return out;
-        };
-
-        const closes = candles.map(x => x.c);
-        const ema50 = ema(closes, 50);
-        const ema200 = ema(closes, 200);
-
-        let wins = 0, losses = 0;
-        for (let i = 202; i < candles.length - 60; i++) {
-          const d = candles[i].dt;
-          const dow = d.getUTCDay();
-          if (dow === 0 || dow === 6 || d.getUTCHours() !== 10) continue;
-
-          const rng = Math.max(candles[i].h - candles[i].l, 1e-6);
-          const bodyRatio = Math.abs(candles[i].c - candles[i].o) / rng;
-          if (bodyRatio < 0.60) continue;
-
-          let hi20 = -Infinity, lo20 = Infinity;
-          for (let k = i - 20; k < i; k++) {
-            if (candles[k].h > hi20) hi20 = candles[k].h;
-            if (candles[k].l < lo20) lo20 = candles[k].l;
-          }
-
-          const isCall = candles[i].c > hi20 && candles[i].c > ema50[i] && ema50[i] > ema200[i];
-          const isPut  = candles[i].c < lo20 && candles[i].c < ema50[i] && ema50[i] < ema200[i];
-          if (!isCall && !isPut) continue;
-
-          const entry = candles[i].c;
-          const risk = Math.max(candles[i].h - candles[i].l, entry * 0.0005);
-          const sl = isCall ? entry - risk : entry + risk;
-          const tgt = isCall ? entry + risk * targetR : entry - risk * targetR;
-
-          for (let j = i + 1; j < Math.min(candles.length, i + 60); j++) {
-            if (isCall) {
-              if (candles[j].h >= tgt) { wins++; break; }
-              if (candles[j].l <= sl)  { losses++; break; }
-            } else {
-              if (candles[j].l <= tgt) { wins++; break; }
-              if (candles[j].h >= sl)  { losses++; break; }
-            }
-          }
-        }
-
-        const total = wins + losses;
-        const pct = total ? ((wins / total) * 100).toFixed(1) : '0.0';
-        status.innerHTML = `✅ [${tf}] Test Complete: <strong>${total}</strong> Trades | <strong>WIN (${targetR.toFixed(2)}R): ${pct}%</strong> | SL: ${losses}`;
-      };
-      reader.readAsText(fileInput.files[0]);
     });
   </script>
 </body>
