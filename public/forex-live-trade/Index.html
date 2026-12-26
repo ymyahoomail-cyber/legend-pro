@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Forex Live Trade — Real-Time Entry Engine</title>
+  <style>
+    :root {
+      --bg: #16070c;
+      --bg-glow: radial-gradient(circle at 15% 10%, rgba(232,69,107,.22), transparent 40%), linear-gradient(155deg, #18070d, #240a14 55%, #14050a);
+      --card: rgba(48, 16, 28, 0.72);
+      --card-solid: #18070d;
+      --soft: rgba(74, 26, 42, 0.62);
+      --line: rgba(255, 190, 210, 0.16);
+      --line-strong: rgba(255, 190, 210, 0.28);
+      --text: #f7eef1;
+      --muted: #c49ca9;
+      --acc: #e8456b;
+      --acc-2: #ff6b8d;
+      --up: #34d399;
+      --down: #fb7185;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--bg); background-image: var(--bg-glow); background-attachment: fixed;
+      color: var(--text);
+      font: 13.5px/1.45 "Inter", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 10px 10px 44px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 12px; margin-bottom: 10px;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    h1 { font-size: 16px; margin: 0; }
+    .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
+    .badge.live { background: rgba(52,211,153,.16); border-color: var(--up); color: var(--up); font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+    .badge.buy { background: rgba(52,211,153,.22); border-color: var(--up); color: var(--up); font-weight: 700; }
+    .badge.sell { background: rgba(251,113,133,.20); border-color: var(--down); color: var(--down); font-weight: 700; }
+    .badge.wait { background: rgba(251,191,36,.18); border-color: var(--warn); color: var(--warn); font-weight: 700; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.3s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+    button, select, input {
+      font: inherit; color: var(--text); background: var(--soft);
+      border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; min-height: 36px; font-size: 12.5px;
+    }
+    button { cursor: pointer; transition: .15s; }
+    button.on, button.primary {
+      background: linear-gradient(135deg, var(--acc), var(--acc-2));
+      border-color: rgba(255,255,255,.22); color: #fff; font-weight: 600;
+    }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 8px; }
+    label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
+    .live-bar {
+      margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+      background: rgba(52,211,153,.09); border: 1px solid rgba(52,211,153,.30);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px;
+    }
+    .trade-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+    .trade-card {
+      background: linear-gradient(135deg, rgba(52,211,153,.09), rgba(232,69,107,.09));
+      border: 1px solid var(--line-strong); border-radius: 14px; padding: 13px;
+    }
+    .trade-card.buy-card { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.28); }
+    .trade-card.sell-card { border-color: var(--down); box-shadow: 0 0 0 1px rgba(251,113,133,.28); }
+    .title { font-size: 14.5px; font-weight: 800; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 7px; margin: 9px 0; }
+    .kpi { background: rgba(0,0,0,.26); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; }
+    .kpi .k-lbl { font-size: 10px; color: var(--muted); }
+    .kpi .k-val { font-size: 13px; font-weight: 700; margin-top: 2px; }
+    .logic-box {
+      background: rgba(0,0,0,.28); border: 1px solid var(--line-strong);
+      border-radius: 10px; padding: 9px 11px; font-size: 12px; line-height: 1.5; margin-top: 6px;
+    }
+    .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); }
+    .muted { color: var(--muted); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="head">
+        <h1>📡 Forex Live Trade — Real-Time Entry</h1>
+        <span class="badge live" id="statusBadge"><span class="dot"></span> Live Syncing</span>
+      </div>
+
+      <div class="chips" id="assetChips">
+        <button data-sym="XAUUSD" class="on">🥇 Gold (XAUUSD)</button>
+        <button data-sym="BTCUSD">₿ Bitcoin (BTCUSD)</button>
+        <button data-sym="ETHUSD">Ξ Ethereum (ETHUSD)</button>
+      </div>
+
+      <div class="controls">
+        <label>Live Timeframe
+          <select id="liveTF">
+            <option value="5m" selected>5m (Fast Scalp)</option>
+            <option value="15m">15m (Intraday)</option>
+            <option value="1h">1H (Swing Live)</option>
+          </select>
+        </label>
+        <label>Target Mode (R:R)
+          <select id="targetRR">
+            <option value="0.25">1 : 0.25 (Scalp)</option>
+            <option value="0.5">1 : 0.50 (Half Target)</option>
+            <option value="1.0" selected>1 : 1.00 (Full Target)</option>
+            <option value="1.5">1 : 1.50 (Big Move)</option>
+          </select>
+        </label>
+        <label>ATR SL Multiplier
+          <select id="slMult">
+            <option value="1.2">1.2× ATR (Tight)</option>
+            <option value="1.5" selected>1.5× ATR (Standard)</option>
+            <option value="2.0">2.0× ATR (Safe Buffer)</option>
+          </select>
+        </label>
+        <label>Auto Refresh
+          <select id="autoSec">
+            <option value="10" selected>Har 10 Second</option>
+            <option value="20">Har 20 Second</option>
+            <option value="30">Har 30 Second</option>
+          </select>
+        </label>
+        <label style="justify-content:flex-end;">
+          <button id="refreshBtn" class="primary">🔄 Live Check Now</button>
+        </label>
+      </div>
+
+      <div class="live-bar">
+        <span><span class="dot"></span> <b>Live Price (IST):</b> <span id="liveRate">Loading...</span></span>
+        <span class="muted" id="lastSync">Sync pending...</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <strong>🔥 Live Trade Entry Status (Abhi Ke Real Market Signal)</strong>
+        <span class="badge" id="signalCount">Checking...</span>
+      </div>
+      <div class="trade-list" id="liveList">
+        <div class="trade-card">
+          <div class="title">⏳ Live candles fetch aur analyze ho rahe hain...</div>
+          <div class="muted">Gold (XAUUSD) par Saturday/Sunday weekend filter active hai (IST).</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function applyLegendProTheme() {
+      try {
+        const hex = localStorage.getItem('legend_pro_accent');
+        const bg = localStorage.getItem('legend_pro_bg');
+        if (!hex) return;
+        const h = hex.replace('#', '');
+        const r = parseInt(h.slice(0, 2), 16) || 232;
+        const g = parseInt(h.slice(2, 4), 16) || 69;
+        const b = parseInt(h.slice(4, 6), 16) || 107;
+        const isPureBlack = bg === '#050507';
+        const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+        const glow = isPureBlack
+          ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+          : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+        const rt = document.documentElement;
+        rt.style.setProperty('--acc', hex);
+        rt.style.setProperty('--acc-2', hex);
+        rt.style.setProperty('--bg', baseBg);
+        rt.style.setProperty('--bg-glow', glow);
+        rt.style.setProperty('--card', isPureBlack ? 'rgba(18, 18, 22, 0.92)' : `rgba(${Math.round(r * 0.2)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.88)`);
+        rt.style.setProperty('--card-solid', baseBg);
+        rt.style.setProperty('--soft', isPureBlack ? 'rgba(28, 28, 34, 0.88)' : `rgba(${Math.round(r * 0.28)}, ${Math.round(g * 0.16)}, ${Math.round(b * 0.22)}, 0.82)`);
+        rt.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.24)`);
+        rt.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.38)`);
+        document.body.style.backgroundColor = baseBg;
+        document.body.style.backgroundImage = glow;
+      } catch (e) {}
+    }
+    applyLegendProTheme();
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
+    });
+
+    const state = { sym: 'XAUUSD', timer: null };
+    const $ = id => document.getElementById(id);
+
+    function getISTParts(ts) {
+      const d = new Date(ts);
+      const parts = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      }).formatToParts(d);
+      const map = {};
+      for (const p of parts) map[p.type] = p.value;
+      return map;
+    }
+    function isWeekendIST(ts) {
+      const day = getISTParts(ts).weekday;
+      return day === 'Sat' || day === 'Sun';
+    }
+    function fmtIST(ts) {
+      const p = getISTParts(ts);
+      return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute}:${p.second} IST`;
+    }
+    function fmtPrice(n) {
+      return state.sym === 'XAUUSD' ? Number(n).toFixed(2) : Number(n).toFixed(1);
+    }
+
+    function calcEMA(closes, len) {
+      const k = 2 / (len + 1), out = new Array(closes.length);
+      out[0] = closes[0] || 0;
+      for (let i = 1; i < closes.length; i++) out[i] = closes[i] * k + out[i - 1] * (1 - k);
+      return out;
+    }
+    function calcRSI(closes, len = 14) {
+      const out = new Array(closes.length).fill(50);
+      let g = 0, l = 0;
+      for (let i = 1; i < closes.length; i++) {
+        const d = closes[i] - closes[i - 1];
+        const up = Math.max(0, d), dn = Math.max(0, -d);
+        if (i <= len) { g += up / len; l += dn / len; }
+        else { g = (g * (len - 1) + up) / len; l = (l * (len - 1) + dn) / len; }
+        out[i] = l === 0 ? 100 : 100 - (100 / (1 + g / l));
+      }
+      return out;
+    }
+    function calcATR(bars, len = 14) {
+      const out = new Array(bars.length).fill(0);
+      for (let i = 0; i < bars.length; i++) {
+        const tr = i === 0 ? (bars[i].h - bars[i].l)
+          : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
+        out[i] = i < len ? ((i === 0 ? tr : out[i - 1] + (tr - out[i - 1]) / (i + 1)))
+          : (out[i - 1] * (len - 1) + tr) / len;
+      }
+      return out;
+    }
+
+    async function fetchCandles(sym, tf, limit = 250) {
+      const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
+      const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}`);
+      if (!res.ok) return [];
+      const rows = await res.json();
+      if (!Array.isArray(rows)) return [];
+      let bars = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
+      if (sym === 'XAUUSD') bars = bars.filter(x => !isWeekendIST(x.ts));
+      return bars;
+    }
+
+    async function checkLiveTrades() {
+      const tf = $('liveTF').value;
+      const rr = parseFloat($('targetRR').value) || 1.0;
+      const slMult = parseFloat($('slMult').value) || 1.5;
+
+      try {
+        $('statusBadge').innerHTML = `<span class="dot"></span> Scanning...`;
+        const [bars, htfBars] = await Promise.all([
+          fetchCandles(state.sym, tf, 250),
+          fetchCandles(state.sym, tf === '5m' ? '1h' : '4h', 200)
+        ]);
+        if (bars.length < 60 || htfBars.length < 55) {
+          $('liveList').innerHTML = `<div class="trade-card"><div class="title">⚠️ Live data kam mila (retry ho raha hai)</div></div>`;
+          return;
+        }
+
+        const last = bars[bars.length - 1];
+        const prev = bars[bars.length - 2];
+        $('liveRate').innerHTML = `<b class="up">$${fmtPrice(last.c)}</b>`;
+        $('lastSync').textContent = `Last update: ${fmtIST(Date.now())}`;
+
+        const closes = bars.map(x => x.c);
+        const ema9 = calcEMA(closes, 9);
+        const ema20 = calcEMA(closes, 20);
+        const ema50 = calcEMA(closes, 50);
+        const rsi = calcRSI(closes, 14);
+        const atr = calcATR(bars, 14);
+
+        const hCloses = htfBars.map(x => x.c);
+        const hEma20 = calcEMA(hCloses, 20);
+        const hEma50 = calcEMA(hCloses, 50);
+        const hLast = hCloses.length - 1;
+        const hBull = hCloses[hLast] >= hEma20[hLast] && hEma20[hLast] >= hEma50[hLast];
+        const hBear = hCloses[hLast] <= hEma20[hLast] && hEma20[hLast] <= hEma50[hLast];
+
+        const i = bars.length - 1;
+        const curAtr = Math.max(atr[i], last.c * 0.0005);
+        const risk = curAtr * slMult;
+
+        const signals = [];
+
+        // 1. EMA20 Pullback Live Entry
+        if (hBull && prev.l <= ema20[i - 1] && last.c > ema20[i] && last.c > last.o) {
+          signals.push({ name: 'HTF Bull + EMA20 Bounce', side: 'BUY', entry: last.c, sl: last.c - risk, why: 'Higher timeframe uptrend mein price EMA20 support se green candle ke saath bounce kar raha hai.' });
+        }
+        if (hBear && prev.h >= ema20[i - 1] && last.c < ema20[i] && last.c < last.o) {
+          signals.push({ name: 'HTF Bear + EMA20 Rejection', side: 'SELL', entry: last.c, sl: last.c + risk, why: 'Higher timeframe downtrend mein price EMA20 resistance se reject hokar neeche ja raha hai.' });
+        }
+
+        // 2. Live Momentum Breakout (9/20 EMA Cross / Alignment + RSI)
+        if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 52 && rsi[i] <= 72 && last.c > prev.h) {
+          signals.push({ name: 'Live Trend Momentum Breakout', side: 'BUY', entry: last.c, sl: last.c - risk, why: 'EMA 9/20/50 bullish alignment, RSI 52–72 strength zone, aur pichhle candle high ke upar live breakout.' });
+        }
+        if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 48 && rsi[i] >= 28 && last.c < prev.l) {
+          signals.push({ name: 'Live Trend Momentum Breakdown', side: 'SELL', entry: last.c, sl: last.c + risk, why: 'EMA 9/20/50 bearish alignment, RSI 28–48 selling pressure, aur pichhle candle low ke neeche breakdown.' });
+        }
+
+        // 3. Live RSI Reversal Dip/Top
+        if (rsi[i - 1] < 38 && rsi[i] >= 38 && last.c > last.o) {
+          signals.push({ name: 'Live RSI Oversold Recovery', side: 'BUY', entry: last.c, sl: last.c - risk, why: 'RSI 38 se neeche jaakar wapas upar nikal raha hai aur green candle reversal confirm hua hai.' });
+        }
+        if (rsi[i - 1] > 62 && rsi[i] <= 62 && last.c < last.o) {
+          signals.push({ name: 'Live RSI Overbought Drop', side: 'SELL', entry: last.c, sl: last.c + risk, why: 'RSI 62 se upar jaakar wapas neeche mud raha hai aur red candle rejection mila hai.' });
+        }
+
+        $('statusBadge').innerHTML = `<span class="dot"></span> Live Active`;
+        $('signalCount').textContent = signals.length ? `${signals.length} Live Entry Active` : 'Wait Mode';
+
+        if (!signals.length) {
+          const bias = hBull ? 'BULLISH (BUY side dekho)' : hBear ? 'BEARISH (SELL side dekho)' : 'SIDEWAYS (Wait karo)';
+          $('liveList').innerHTML = `<div class="trade-card">
+            <div class="head">
+              <div class="title">⏳ Abhi Koi Confirmed Live Entry Nahi Hai</div>
+              <span class="badge wait">WAIT</span>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k-lbl">HTF Trend</div><div class="k-val">${bias}</div></div>
+              <div class="kpi"><div class="k-lbl">Live Price</div><div class="k-val">$${fmtPrice(last.c)}</div></div>
+              <div class="kpi"><div class="k-lbl">RSI (14)</div><div class="k-val">${rsi[i].toFixed(1)}</div></div>
+              <div class="kpi"><div class="k-lbl">ATR (14)</div><div class="k-val">${fmtPrice(curAtr)}</div></div>
+            </div>
+            <div class="logic-box">
+              <b>💡 Status:</b> Market abhi entry zone par nahi hai. Auto-refresh har ${$('autoSec').value} second mein live candle check kar raha hai — jaise hi clean entry banegi, yahan BUY/SELL card aa jayega.
+            </div>
+          </div>`;
+          return;
+        }
+
+        $('liveList').innerHTML = signals.map(s => {
+          const tpMain = s.side === 'BUY' ? s.entry + risk * rr : s.entry - risk * rr;
+          const tp050 = s.side === 'BUY' ? s.entry + risk * 0.5 : s.entry - risk * 0.5;
+          const tp025 = s.side === 'BUY' ? s.entry + risk * 0.25 : s.entry - risk * 0.25;
+          return `<div class="trade-card ${s.side === 'BUY' ? 'buy-card' : 'sell-card'}">
+            <div class="head" style="margin-bottom:6px;">
+              <div class="title">${s.side === 'BUY' ? '🟢' : '🔴'} ${s.name} — ${state.sym}</div>
+              <span class="badge ${s.side === 'BUY' ? 'buy' : 'sell'}">${s.side} LIVE</span>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k-lbl">Entry Price</div><div class="k-val">$${fmtPrice(s.entry)}</div></div>
+              <div class="kpi"><div class="k-lbl">Stop Loss (${slMult}×ATR)</div><div class="k-val down">$${fmtPrice(s.sl)}</div></div>
+              <div class="kpi"><div class="k-lbl">Target (1:${rr})</div><div class="k-val up">$${fmtPrice(tpMain)}</div></div>
+              <div class="kpi"><div class="k-lbl">1:0.50 Target</div><div class="k-val up">$${fmtPrice(tp050)}</div></div>
+              <div class="kpi"><div class="k-lbl">1:0.25 Target</div><div class="k-val up">$${fmtPrice(tp025)}</div></div>
+              <div class="kpi"><div class="k-lbl">Timeframe</div><div class="k-val">${tf.toUpperCase()}</div></div>
+            </div>
+            <div class="logic-box">
+              <b>💡 Trade Logic (Ye live entry kyun mili):</b><br>
+              ${s.why}<br>
+              <b>• RSI(14):</b> ${rsi[i].toFixed(1)} | <b>ATR(14):</b> ${fmtPrice(curAtr)} | <b>Candle Time:</b> ${fmtIST(last.ts)}
+            </div>
+          </div>`;
+        }).join('');
+      } catch (e) {
+        $('statusBadge').textContent = 'Retry Pending';
+      }
+    }
+
+    function resetTimer() {
+      if (state.timer) clearInterval(state.timer);
+      const ms = (parseInt($('autoSec').value) || 10) * 1000;
+      state.timer = setInterval(checkLiveTrades, ms);
+    }
+
+    $('assetChips').addEventListener('click', e => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      document.querySelectorAll('#assetChips button').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on'); state.sym = btn.dataset.sym;
+      checkLiveTrades();
+    });
+    $('liveTF').addEventListener('change', checkLiveTrades);
+    $('targetRR').addEventListener('change', checkLiveTrades);
+    $('slMult').addEventListener('change', checkLiveTrades);
+    $('autoSec').addEventListener('change', () => { resetTimer(); checkLiveTrades(); });
+    $('refreshBtn').addEventListener('click', checkLiveTrades);
+
+    checkLiveTrades();
+    resetTimer();
+  </script>
+</body>
+</html>
