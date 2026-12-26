@@ -6,26 +6,32 @@
   <title>Forex Strategy Maker — XAUUSD (Gold)</title>
   <style>
     :root {
+      --acc: #e8456b;
+      --acc-2: #e8456b;
       --bg: #0c0a0d;
-      --panel: #151014;
-      --panel-2: #1c1318;
-      --border: rgba(255, 255, 255, 0.09);
-      --border-pink: rgba(214, 79, 118, 0.35);
+      --bg-glow:
+        radial-gradient(circle at 22% 0%, rgba(158, 38, 72, 0.22), transparent 42%),
+        radial-gradient(circle at 80% 100%, rgba(92, 22, 46, 0.18), transparent 45%),
+        #0c0a0d;
+      --card: rgba(24, 15, 20, 0.88);
+      --card-solid: #151014;
+      --soft: rgba(34, 20, 27, 0.78);
+      --line: rgba(214, 79, 118, 0.26);
+      --line-strong: rgba(214, 79, 118, 0.42);
       --text: #f3eff2;
       --muted: #a699a2;
       --green: #38e59d;
       --red: #f06272;
       --amber: #f3c669;
-      --pill-active: linear-gradient(135deg, #2d3e52, #232a3a);
-      --glow: 0 0 28px rgba(190, 52, 92, 0.28);
+      --pill-active: linear-gradient(135deg, rgba(255,255,255,0.12), rgba(255,255,255,0.04));
+      --glow: 0 0 24px var(--line-strong);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background:
-        radial-gradient(circle at 22% 0%, rgba(158, 38, 72, 0.22), transparent 42%),
-        radial-gradient(circle at 80% 100%, rgba(92, 22, 46, 0.18), transparent 45%),
-        var(--bg);
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      background-attachment: fixed;
       color: var(--text);
       line-height: 1.45;
       padding: 12px;
@@ -41,18 +47,14 @@
       gap: 10px;
       margin-bottom: 14px;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .brand { display: flex; align-items: center; gap: 10px; }
     .brand-title { font-size: 1rem; font-weight: 700; color: var(--text); }
     .brand-sub { font-size: 0.72rem; color: var(--muted); }
     .back-btn {
       text-decoration: none;
       color: var(--text);
-      background: var(--panel);
-      border: 1px solid var(--border);
+      background: var(--card);
+      border: 1px solid var(--line);
       padding: 6px 12px;
       border-radius: 999px;
       font-size: 0.78rem;
@@ -71,7 +73,7 @@
       font-size: 1.25rem;
       font-weight: 800;
       letter-spacing: -0.02em;
-      text-shadow: var(--glow);
+      text-shadow: 0 0 20px var(--line);
     }
     .tag-pill {
       display: inline-flex;
@@ -81,10 +83,10 @@
       border-radius: 999px;
       font-size: 0.76rem;
       font-weight: 700;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border-pink);
-      color: #ffdce5;
-      box-shadow: var(--glow);
+      background: var(--soft);
+      border: 1px solid var(--line-strong);
+      color: var(--text);
+      box-shadow: 0 0 18px var(--line);
     }
     .tag-live {
       background: rgba(56, 229, 157, 0.12);
@@ -113,15 +115,15 @@
       font-size: 0.82rem;
       font-weight: 700;
       color: var(--muted);
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
+      background: var(--soft);
+      border: 1px solid var(--line);
       cursor: pointer;
     }
     .tf-pill.active {
       color: #fff;
-      background: var(--pill-active);
-      border-color: rgba(140, 190, 255, 0.45);
-      box-shadow: 0 0 14px rgba(100, 160, 255, 0.2);
+      background: var(--acc);
+      border-color: var(--acc-2);
+      box-shadow: 0 0 14px var(--line-strong);
     }
     .refresh-pill {
       margin-left: auto;
@@ -129,20 +131,22 @@
       border-radius: 999px;
       font-size: 0.8rem;
       font-weight: 700;
-      color: #111;
-      background: var(--amber);
-      border: none;
+      color: #fff;
+      background: var(--acc);
+      border: 1px solid var(--line-strong);
       cursor: pointer;
     }
 
     /* Compact Param Strip */
     .panel {
-      background: linear-gradient(180deg, rgba(32, 18, 25, 0.92), rgba(19, 12, 16, 0.96));
-      border: 1px solid var(--border-pink);
+      background: var(--card);
+      border: 1px solid var(--line-strong);
       border-radius: 14px;
       padding: 12px 14px;
       margin-bottom: 12px;
       box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
     }
     .param-strip {
       display: flex;
@@ -158,9 +162,9 @@
       color: var(--muted);
     }
     .param-chip strong {
-      color: #fff;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--soft);
+      border: 1px solid var(--line);
       padding: 3px 10px;
       border-radius: 999px;
       font-size: 0.8rem;
@@ -172,7 +176,7 @@
       color: var(--muted);
       margin-top: 8px;
       padding-top: 8px;
-      border-top: 1px solid var(--border);
+      border-top: 1px solid var(--line);
     }
 
     /* Search & Sort Bar */
@@ -183,8 +187,8 @@
       margin-bottom: 10px;
     }
     .filter-row input, .filter-row select {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
+      background: var(--card);
+      border: 1px solid var(--line);
       border-radius: 10px;
       padding: 9px 12px;
       color: var(--text);
@@ -200,10 +204,12 @@
     /* Dense Viewer Table */
     .table-wrap {
       overflow-x: auto;
-      border: 1px solid var(--border-pink);
+      border: 1px solid var(--line-strong);
       border-radius: 14px;
-      background: linear-gradient(180deg, rgba(46, 17, 29, 0.72), rgba(16, 10, 14, 0.94));
+      background: var(--card);
       margin-bottom: 14px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
     }
     table {
       width: 100%;
@@ -213,17 +219,17 @@
     }
     th, td {
       padding: 10px 11px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid var(--line);
       text-align: left;
     }
     th {
       font-size: 0.76rem;
-      color: #e6d5dc;
+      color: var(--text);
       font-weight: 700;
-      background: rgba(68, 22, 40, 0.65);
+      background: var(--soft);
     }
-    tr:hover td { background: rgba(255, 255, 255, 0.03); }
-    tr.winner td { background: rgba(56, 229, 157, 0.06); }
+    tr:hover td { background: rgba(255, 255, 255, 0.04); }
+    tr.winner td { background: rgba(56, 229, 157, 0.07); }
     .dot {
       display: inline-block;
       width: 8px;
@@ -247,8 +253,8 @@
       margin-top: 8px;
     }
     .kpi {
-      background: rgba(0, 0, 0, 0.35);
-      border: 1px solid var(--border);
+      background: var(--soft);
+      border: 1px solid var(--line);
       border-radius: 10px;
       padding: 9px 11px;
     }
@@ -264,8 +270,8 @@
       margin-top: 8px;
     }
     .calc-row input, .calc-row select {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
+      background: var(--soft);
+      border: 1px solid var(--line);
       border-radius: 8px;
       padding: 8px 10px;
       color: var(--text);
@@ -275,8 +281,8 @@
     .calc-btn {
       padding: 8px 14px;
       border-radius: 8px;
-      background: var(--amber);
-      color: #111;
+      background: var(--acc);
+      color: #fff;
       font-weight: 700;
       font-size: 0.82rem;
       border: none;
@@ -284,9 +290,9 @@
     }
 
     /* Rule Details */
-    .rule-list { margin-left: 16px; margin-top: 6px; font-size: 0.84rem; color: #e2d8dd; }
+    .rule-list { margin-left: 16px; margin-top: 6px; font-size: 0.84rem; color: var(--text); }
     .rule-list li { margin-bottom: 5px; }
-    code { color: var(--amber); }
+    code { color: var(--acc); font-weight: 600; }
   </style>
 </head>
 <body>
@@ -455,8 +461,41 @@
   </div>
 
   <script>
+    // 0. Sync Theme from Main Legend Pro App Settings (legend_pro_accent & legend_pro_bg)
+    function applyLegendProTheme() {
+      try {
+        const hex = localStorage.getItem('legend_pro_accent');
+        const bg = localStorage.getItem('legend_pro_bg');
+        if (!hex) return;
+        const h = hex.replace('#', '');
+        const r = parseInt(h.slice(0, 2), 16) || 232;
+        const g = parseInt(h.slice(2, 4), 16) || 69;
+        const b = parseInt(h.slice(4, 6), 16) || 107;
+        const isPureBlack = bg === '#050507';
+        const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+        const glow = isPureBlack
+          ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+          : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+        const rt = document.documentElement;
+        rt.style.setProperty('--acc', hex);
+        rt.style.setProperty('--acc-2', hex);
+        rt.style.setProperty('--bg', baseBg);
+        rt.style.setProperty('--bg-glow', glow);
+        rt.style.setProperty('--card', isPureBlack ? 'rgba(18, 18, 22, 0.92)' : `rgba(${Math.round(r * 0.2)}, ${Math.round(g * 0.12)}, ${Math.round(b * 0.16)}, 0.88)`);
+        rt.style.setProperty('--card-solid', baseBg);
+        rt.style.setProperty('--soft', isPureBlack ? 'rgba(28, 28, 34, 0.88)' : `rgba(${Math.round(r * 0.28)}, ${Math.round(g * 0.16)}, ${Math.round(b * 0.22)}, 0.82)`);
+        rt.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.24)`);
+        rt.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.38)`);
+        document.body.style.backgroundColor = baseBg;
+        document.body.style.backgroundImage = glow;
+      } catch (e) {}
+    }
+    applyLegendProTheme();
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
+    });
+
     let currentTf = '5m';
-    let autoRefreshTimer = null;
 
     // 1. Live Auto-Fetch (/api/xauusd-live) + Auto Refresh every 60s
     async function loadLiveXauusd(force = false) {
@@ -501,7 +540,7 @@
     });
     document.getElementById('refreshLiveBtn').addEventListener('click', () => loadLiveXauusd(true));
     loadLiveXauusd(false);
-    autoRefreshTimer = setInterval(() => loadLiveXauusd(true), 60000);
+    setInterval(() => loadLiveXauusd(true), 60000);
 
     // 2. Live 10:00 UTC Session Clock
     function updateSessionClock() {
