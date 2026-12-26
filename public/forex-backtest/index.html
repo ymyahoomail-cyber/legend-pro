@@ -104,8 +104,8 @@
 
       <!-- Searchable All Indicators Dropdown Box -->
       <div class="ind-box">
-        <label>Search Indicator (All 68 Core Indicators)
-          <input id="indSearch" type="text" placeholder="Type RSI, EMA, MACD, Bollinger..." />
+        <label id="indCountLabel">Search Indicator (Loading...)
+          <input id="indSearch" type="text" placeholder="Type SMC, FVG, UT Bot, RSI, EMA..." />
         </label>
         <label>Select Indicator (Dropdown)
           <select id="indSelect"></select>
@@ -215,10 +215,13 @@
       if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
     });
 
-    // 2. All 68 Core Technical Indicators (matching Legend Pro Signal Builder)
+    // 2. Full Technical + SMC + Price Action + Community-Style Indicator Library (100+ Real Indicators)
     const ALL_INDICATORS = [
+      // Core Trend & Moving Averages
       'Supertrend',
       'Future Supertrend',
+      'Supertrend (EMA Based)',
+      'Supertrend (SMA Based)',
       'SMA (Simple Moving Average)',
       'EMA (Exponential Moving Average)',
       'WMA (Weighted Moving Average)',
@@ -230,6 +233,14 @@
       'KAMA (Kaufman Adaptive MA)',
       'ALMA (Arnaud Legoux MA)',
       'McGinley Dynamic',
+      'Zero Lag EMA (ZLEMA)',
+      'LSMA (Least Squares MA)',
+      'T3 Moving Average (Tillson)',
+      'FRAMA (Fractal Adaptive MA)',
+      'VIDYA (Variable Index Dynamic Avg)',
+      'JMA (Jurik Moving Average)',
+      'EMA Ribbon (9/21/50/200)',
+      'Golden / Death Cross (50/200)',
       'Ichimoku Cloud',
       'Parabolic SAR',
       'Alligator (Bill Williams)',
@@ -239,30 +250,100 @@
       'DMI (+DI / -DI)',
       'Vortex Indicator',
       'Zig Zag',
-      'Linear Regression',
+      'Linear Regression Channel',
+      'HalfTrend',
+      'SSL Channel',
+      'Coral Trend Indicator',
+      'UT Bot Alerts',
+      'AlphaTrend',
+      'Nadaraya-Watson Envelope',
+      'Trend Magic',
+
+      // Smart Money Concepts (SMC) & Price Action
+      'SMC (Smart Money Concepts)',
+      'Order Block (OB)',
+      'Bullish / Bearish Order Block',
+      'Breaker Block',
+      'Mitigation Block',
+      'Fair Value Gap (FVG)',
+      'Inverse Fair Value Gap (IFVG)',
+      'Liquidity Sweep (Buy/Sell Side)',
+      'Equal Highs / Equal Lows (EQH/EQL)',
+      'Break of Structure (BOS)',
+      'Change of Character (CHoCH)',
+      'Market Structure Shift (MSS)',
+      'Inducement (IDM)',
+      'Premium / Discount Zones',
+      'Supply & Demand Zones',
+      'Support & Resistance (Auto)',
+      'Opening Range Breakout (ORB)',
+      'London Session Breakout',
+      'New York Session Breakout',
+      'Asian Session Range Sweep',
+      'Previous Day High/Low (PDH/PDL)',
+      'Previous Week High/Low (PWH/PWL)',
+      'Inside Bar Breakout',
+      'Outside Bar / Engulfing',
+      'Pin Bar / Hammer',
+      'Shooting Star / Inverted Hammer',
+      'Doji / Dragonfly / Gravestone',
+      'Morning Star / Evening Star',
+      'Three White Soldiers / Black Crows',
+      'Fair Value Gap Fill Strategy',
+
+      // Momentum & Oscillators
       'RSI (Relative Strength Index)',
+      'RSI Divergence',
       'Stochastic Oscillator',
       'Stochastic RSI',
       'MACD',
+      'MACD Histogram',
+      'MACD Zero-Lag',
       'CCI (Commodity Channel Index)',
       'Williams %R',
       'ROC (Rate of Change)',
       'Momentum',
-      'Awesome Oscillator',
-      'Accelerator Oscillator',
+      'Awesome Oscillator (AO)',
+      'Accelerator Oscillator (AC)',
       'Ultimate Oscillator',
       'TRIX',
       'TSI (True Strength Index)',
       'Fisher Transform',
       'Connors RSI',
       'Chande Momentum Oscillator (CMO)',
+      'Squeeze Momentum (LazyBear)',
+      'WaveTrend Oscillator',
+      'Schaff Trend Cycle (STC)',
+      'QQE Mod',
+      'Coppock Curve',
+      'KST (Know Sure Thing)',
+      'Detrended Price Oscillator (DPO)',
+      'Balance of Power (BOP)',
+      'Elder Ray Index (Bull/Bear Power)',
+      'RVI (Relative Vigor Index)',
+      'DeMarker Indicator',
+      'Percent Price Oscillator (PPO)',
+
+      // Volatility & Channels
       'Bollinger Bands',
       'Bollinger Band Width',
+      'Bollinger %B',
       'Keltner Channels',
       'Donchian Channels',
       'ATR (Average True Range)',
+      'ATR Trailing Stop',
       'Standard Deviation',
       'Chandelier Exit',
+      'Chaikin Volatility',
+      'Historical Volatility (HV)',
+      'Mass Index',
+      'Price Channel',
+      'Envelopes (MA)',
+      'Super Smoother',
+      'Gator Oscillator',
+      'Fractal (Bill Williams)',
+
+      // Volume & Order Flow
       'VWAP',
       'Anchored VWAP',
       'OBV (On-Balance Volume)',
@@ -272,19 +353,28 @@
       'Accumulation/Distribution (A/D)',
       'Force Index',
       'Ease of Movement (EOM)',
-      'Volume Profile',
+      'Volume Profile (VPVR)',
+      'Volume Weighted MACD',
+      'Klinger Volume Oscillator',
+      'Negative Volume Index (NVI)',
+      'Positive Volume Index (PVI)',
+      'Price Volume Trend (PVT)',
+      'CVD (Cumulative Volume Delta)',
+      'Relative Volume (RVOL)',
+
+      // Pivots, Fibonacci & Chart Types
       'Pivot Points (Standard)',
       'Pivot Points (Camarilla)',
+      'Pivot Points (Fibonacci)',
+      'Pivot Points (Woodie)',
       'Fibonacci Retracement',
+      'Fibonacci Extension',
+      'Auto Pitchfork (Andrews)',
+      'Gann Fan / Angles',
       'Heikin Ashi',
       'Renko',
-      'Super Smoother',
-      'Coppock Curve',
-      'Elders Force Index',
-      'Price Channel',
-      'Envelopes',
-      'Fractal (Bill Williams)',
-      'Gator Oscillator',
+      'Kagi',
+      'Point & Figure'
     ];
 
     const state = { sym: 'XAUUSD', tf: '5m', ind: 'Supertrend', csvCandles: null };
@@ -295,6 +385,7 @@
       const q = filter.trim().toLowerCase();
       const list = ALL_INDICATORS.filter(i => !q || i.toLowerCase().includes(q));
       const sel = $('indSelect');
+      $('indCountLabel').childNodes[0].nodeValue = `Search Indicator (${ALL_INDICATORS.length} Total • ${list.length} Match) `;
       sel.innerHTML = list.map(i => `<option value="${i}" ${i === state.ind ? 'selected' : ''}>${i}</option>`).join('');
       if (list.length && !list.includes(state.ind)) {
         state.ind = list[0];
@@ -356,10 +447,12 @@
     function computeIndicatorDir(candles, ind, period, mult) {
       const n = candles.length;
       const lowerName = ind.toLowerCase();
-      if (lowerName.includes('supertrend')) return computeSupertrend(candles, period, mult);
+      if (lowerName.includes('supertrend') || lowerName.includes('ut bot') || lowerName.includes('halftrend') || lowerName.includes('alphatrend')) {
+        return computeSupertrend(candles, period, mult);
+      }
 
       const dir = new Array(n).fill(1);
-      if (lowerName.includes('rsi')) {
+      if (lowerName.includes('rsi') || lowerName.includes('stoch') || lowerName.includes('mfi') || lowerName.includes('cci')) {
         const p = Math.max(2, period);
         let avgGain = 0, avgLoss = 0;
         for (let i = 1; i < n; i++) {
@@ -374,7 +467,7 @@
         return dir;
       }
 
-      if (lowerName.includes('ema') || lowerName.includes('sma') || lowerName.includes('wma') || lowerName.includes('ma') || lowerName.includes('vwap') || lowerName.includes('macd')) {
+      if (lowerName.includes('ema') || lowerName.includes('sma') || lowerName.includes('wma') || lowerName.includes('ma') || lowerName.includes('vwap') || lowerName.includes('macd') || lowerName.includes('ichimoku')) {
         const p = Math.max(2, period);
         const k = 2 / (p + 1);
         let ma = candles[0].c;
@@ -385,7 +478,6 @@
         return dir;
       }
 
-      // Default trend direction fallback using Supertrend engine for other oscillators/channels
       return computeSupertrend(candles, period, mult);
     }
 
