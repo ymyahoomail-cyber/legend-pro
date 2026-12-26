@@ -12,15 +12,21 @@ const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('An
 type AppView = Page | 'backtest' | 'futures' | 'forex' | 'forex_maker' | 'forex_entry' | 'invest' | 'invest_future' | 'signal';
 export type AiMode = 'assistant' | 'stock';
 
-const NAV: [AppView|'new', string, string][] = [
+const NAV_TOP: [AppView|'new', string, string][] = [
   ['new', '＋', 'New Chat'],
   ['invest', '💼', 'Invest'],
   ['invest_future', '🎯', 'Invest Future'],
   ['backtest', '📈', 'Supertrend Backtest'],
   ['futures', '⚡', 'Supertrend Futures Backtest'],
+];
+
+const FOREX_SUB: [AppView, string, string][] = [
   ['forex', '🌍', 'Forex Backtest'],
   ['forex_maker', '🧠', 'Forex Strategy Maker'],
   ['forex_entry', '🎯', 'Forex Strategy Entry'],
+];
+
+const NAV_BOTTOM: [AppView|'new', string, string][] = [
   ['signal', '🚦', 'Signal'],
   ['history', '💬', 'Chat History'],
   ['saved', '★', 'Saved Analyses'],
@@ -28,6 +34,7 @@ const NAV: [AppView|'new', string, string][] = [
   ['data', '📊', 'Market Data'],
   ['settings', '⚙', 'Settings'],
 ];
+
 const BACKTEST_URL = './backtest/';
 const FUTURES_BACKTEST_URL = './futures-backtest/';
 const FOREX_BACKTEST_URL = './forex-backtest/';
@@ -398,6 +405,7 @@ export default function App() {
   const hash = /#angel=([\w-]+)/.exec(location.hash)?.[1] ?? '';
   const [view, setView] = useState<AppView>(hash ? 'angel' : 'chat');
   const [menu, setMenu] = useState(false);
+  const [forexOpen, setForexOpen] = useState(false);
   const [modeMenu, setModeMenu] = useState(false);
   const [aiMode, setAiModeState] = useState<AiMode>(() => {
     try { return localStorage.getItem(AI_MODE_KEY) === 'assistant' ? 'assistant' : 'stock'; }
@@ -412,6 +420,8 @@ export default function App() {
   const [theme, setTheme] = useState<'dark'|'light'>(() => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
   const timer = useRef(0), pending = useRef<ChatT|null>(null);
   const modeRef = useRef<HTMLDivElement|null>(null);
+
+  const isForexActive = view === 'forex' || view === 'forex_maker' || view === 'forex_entry';
 
   const setAiMode = useCallback((m: AiMode) => {
     setAiModeState(m);
@@ -488,7 +498,12 @@ export default function App() {
     setChats(list => list.some(x => x.id === c.id) ? list.map(x => x.id === c.id ? c : x) : [c, ...list]);
   }, [flush]);
 
-  const go = useCallback((p: AppView) => { setView(p); setMenu(false); setModeMenu(false); }, []);
+  const go = useCallback((p: AppView) => {
+    setView(p);
+    if (p === 'forex' || p === 'forex_maker' || p === 'forex_entry') setForexOpen(true);
+    setMenu(false);
+    setModeMenu(false);
+  }, []);
   const startChat = (from?: Query) => { flush(); setChat(newChat(settings, from)); go('chat'); };
   const open = (id: string) => { flush(); const c = chats.find(x => x.id === id); if (c) setChat(c); go('chat'); };
   const reopen = (h: HistoryItem) => { flush(); const c = { ...newChat(settings, h.query), title: `${h.symbol} · ${h.description}`, hasRun: true, messages: [{ id: uid(), role: 'ai' as const, kind: 'result' as const, query: h.query }] }; changeChat(c); go('chat'); };
@@ -540,15 +555,61 @@ export default function App() {
           <div className="scrim" onClick={() => setMenu(false)} />
           <aside className="lp-sidebar" data-open={menu} aria-label="Menu">
             <div className="brand">Legend <span>Pro</span></div>
-            {NAV.map(([k, icon, label]) => (
+
+            {NAV_TOP.map(([k, icon, label]) => (
               <button key={k} data-nav={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}>
                 <i aria-hidden="true">{icon}</i>
                 <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
-                {(k === 'invest' || k === 'invest_future' || k === 'backtest' || k === 'futures' || k === 'forex' || k === 'forex_maker' || k === 'forex_entry' || k === 'signal') && (
+                {(k === 'invest' || k === 'invest_future' || k === 'backtest' || k === 'futures') && (
                   <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={6} />
                 )}
               </button>
             ))}
+
+            {/* Forex Dropdown Menu */}
+            <button
+              type="button"
+              data-nav="forex-group"
+              className={isForexActive ? 'on' : ''}
+              aria-expanded={forexOpen || isForexActive}
+              onClick={() => setForexOpen(v => !v)}
+            >
+              <i aria-hidden="true">🌍</i>
+              <span style={{ flex: 1, textAlign: 'left' }}>Forex</span>
+              <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={6} />
+              <span aria-hidden="true" style={{ fontSize: 11, opacity: 0.85, marginLeft: 4 }}>
+                {(forexOpen || isForexActive) ? '▾' : '▸'}
+              </span>
+            </button>
+
+            {(forexOpen || isForexActive) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingLeft: 14, marginBottom: 4 }}>
+                {FOREX_SUB.map(([k, icon, label]) => (
+                  <button
+                    key={k}
+                    data-nav={k}
+                    className={view === k ? 'on' : ''}
+                    style={{ fontSize: 12.5, paddingTop: 7, paddingBottom: 7 }}
+                    onClick={() => go(k)}
+                  >
+                    <i aria-hidden="true">{icon}</i>
+                    <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
+                    <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={5} />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {NAV_BOTTOM.map(([k, icon, label]) => (
+              <button key={k} data-nav={k} className={view === k ? 'on' : ''} onClick={() => k === 'new' ? startChat() : go(k)}>
+                <i aria-hidden="true">{icon}</i>
+                <span style={{ flex: 1, textAlign: 'left' }}>{label}</span>
+                {k === 'signal' && (
+                  <NewsDot symbol={chat.context.symbol || 'NIFTY 50'} size={6} />
+                )}
+              </button>
+            ))}
+
             {!!chats.length && (
               <div className="recent">
                 <small>Recent</small>
