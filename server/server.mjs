@@ -37,6 +37,8 @@ export function createApp(env = process.env) {
     geminiModel: (env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
     groqKey: (env.GROQ_API_KEY || '').trim(),
     groqModel: (env.GROQ_MODEL || 'llama-3.1-8b-instant').trim(),
+    tgToken: (env.TG_BOT_TOKEN || '9094352417:AAFRrmZSY5FaVjEcG7i2j6Q0Fhy9AM3dfX0').trim(),
+    tgChatId: (env.TG_CHAT_ID || '7859587528').trim(),
     renderOrigin: (env.RENDER_ORIGIN || '').trim().replace(/\/$/, ''),
     appDir: env.APP_DIR || join(HERE, '..', 'dist'), sessionFile: env.SESSION_FILE || join(HERE, '.session.enc'), secure: env.INSECURE_COOKIE !== '1',
     gap: Number(env.REQUEST_GAP_MS ?? 400),
@@ -390,6 +392,171 @@ export function createApp(env = process.env) {
     }
     throw fail(lastStatus, lastMsg);
   }
+
+  // ---- 24x7 Cloud Telegram Alert Engine (XAUUSD + BTCUSD + ETHUSD) ----
+  const tgSent = new Set();
+  const isWeekendIST = ms => {
+    const day = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date(ms));
+    return day === 'Sat' || day === 'Sun';
+  };
+  const calcEMA = (closes, len) => {
+    const k = 2 / (len + 1), out = new Array(closes.length);
+    out[0] = closes[0] || 0;
+    for (let i = 1; i < closes.length; i++) out[i] = closes[i] * k + out[i - 1] * (1 - k);
+    return out;
+  };
+  const calcRSI = (closes, len = 14) => {
+    const out = new Array(closes.length).fill(50);
+    let g = 0, l = 0;
+    for (let i = 1; i < closes.length; i++) {
+      const d = closes[i] - closes[i - 1];
+      const up = Math.max(0, d), dn = Math.max(0, -d);
+      if (i <= len) { g += up / len; l += dn / len; }
+      else { g = (g * (len - 1) + up) / len; l = (l * (len - 1) + dn) / len; }
+      out[i] = l === 0 ? 100 : 100 - (100 / (1 + g / l));
+    }
+    return out;
+  };
+  const calcATR = (bars, len = 14) => {
+    const out = new Array(bars.length).fill(0);
+    for (let i = 0; i < bars.length; i++) {
+      const tr = i === 0 ? (bars[i].h - bars[i].l)
+        : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
+      out[i] = i < len ? ((i === 0 ? tr : out[i - 1] + (tr - out[i - 1]) / (i + 1)))
+        : (out[i - 1] * (len - 1) + tr) / len;
+    }
+    return out;
+  };
+  const btRule = (bars, ema9, ema20, ema50, rsi, atr, ruleKey, rr, slMult = 1.0) => {
+    let wins = 0, total = 0;
+    for (let k = 50; k < bars.length - 2; k++) {
+      const c = bars[k], p = bars[k - 1];
+      let side = null;
+      if (ruleKey === 'conf_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 52 && rsi[k] <= 68 && p.l <= ema20[k - 1] && c.c > ema20[k] && c.c > c.o) side = 'BUY';
+      else if (ruleKey === 'conf_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 48 && rsi[k] >= 32 && p.h >= ema20[k - 1] && c.c < ema20[k] && c.c < c.o) side = 'SELL';
+      else if (ruleKey === 'mom_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 54 && rsi[k] <= 70 && c.c > p.h) side = 'BUY';
+      else if (ruleKey === 'mom_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 46 && rsi[k] >= 30 && c.c < p.l) side = 'SELL';
+      else if (ruleKey === 'rsi_bull' && rsi[k - 1] < 36 && rsi[k] >= 36 && c.c > c.o) side = 'BUY';
+      else if (ruleKey === 'rsi_bear' && rsi[k - 1] > 64 && rsi[k] <= 64 && c.c < c.o) side = 'SELL';
+      if (!side) continue;
+      const entry = c.c;
+      const r = Math.max(atr[k], entry * 0.0004) * slMult;
+      const tp = side === 'BUY' ? entry + r * rr : entry - r * rr;
+      const sl = side === 'BUY' ? entry - r : entry + r;
+      let outcome = null;
+      for (let j = k + 1; j < bars.length; j++) {
+        const b = bars[j];
+        if (side === 'BUY') {
+          if (b.l <= sl) { outcome = 0; break; }
+          if (b.h >= tp) { outcome = 1; break; }
+        } else {
+          if (b.h >= sl) { outcome = 0; break; }
+          if (b.l <= tp) { outcome = 1; break; }
+        }
+      }
+      if (outcome !== null) { total++; wins += outcome; }
+    }
+    return total ? `${((wins / total) * 100).toFixed(1)}% (${wins}/${total})` : 'No history';
+  };
+  async function sendTG(text) {
+    if (!cfg.tgToken || cfg.tgToken === 'APNA_BOT_TOKEN_YAHAN_DALO' || !cfg.tgChatId) return;
+    try {
+      await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: cfg.tgChatId, text, parse_mode: 'HTML' }),
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {}
+  }
+  async function fetchAlertCandles(sym, tf, limit = 180) {
+    if (sym !== 'XAUUSD') {
+      const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
+      const g = tf === '5m' ? 300 : tf === '15m' ? 900 : 3600;
+      const res = await fetch(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=${g}`, { signal: AbortSignal.timeout(8000) });
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length >= 50) {
+          return rows.slice(0, limit).reverse().map(r => ({ ts: r[0] * 1000, o: +r[3], h: +r[2], l: +r[1], c: +r[4], v: +r[5] }));
+        }
+      }
+    }
+    const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
+    for (const h of ['https://data-api.binance.vision', 'https://api.binance.com']) {
+      try {
+        const res = await fetch(`${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}`, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) continue;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length) continue;
+        let bars = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
+        if (sym === 'XAUUSD') {
+          const wk = bars.filter(x => !isWeekendIST(x.ts));
+          if (wk.length >= 55) bars = wk;
+        }
+        return bars;
+      } catch {}
+    }
+    return null;
+  }
+  async function scanAllTelegram() {
+    if (!cfg.tgToken || cfg.tgToken === 'APNA_BOT_TOKEN_YAHAN_DALO') return;
+    const assets = isWeekendIST(Date.now()) ? ['BTCUSD', 'ETHUSD'] : ['XAUUSD', 'BTCUSD', 'ETHUSD'];
+    const tf = '5m';
+    const slMult = 1.0;
+    for (const sym of assets) {
+      try {
+        const [bars, htfBars] = await Promise.all([
+          fetchAlertCandles(sym, tf, 180),
+          fetchAlertCandles(sym, '1h', 120),
+        ]);
+        if (!bars || !htfBars || bars.length < 55 || htfBars.length < 45) continue;
+        const i = bars.length - 1;
+        const last = bars[i], prev = bars[i - 1];
+        const closes = bars.map(x => x.c);
+        const ema9 = calcEMA(closes, 9), ema20 = calcEMA(closes, 20), ema50 = calcEMA(closes, 50);
+        const rsi = calcRSI(closes, 14), atr = calcATR(bars, 14);
+
+        const hCloses = htfBars.map(x => x.c);
+        const hEma20 = calcEMA(hCloses, 20), hEma50 = calcEMA(hCloses, 50);
+        const hl = hCloses.length - 1;
+        const hBull = hCloses[hl] > hEma20[hl] && hEma20[hl] > hEma50[hl];
+        const hBear = hCloses[hl] < hEma20[hl] && hEma20[hl] < hEma50[hl];
+        const entry = last.c;
+        const risk = Math.max(atr[i], entry * 0.0004) * slMult;
+
+        const sigs = [];
+        if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 52 && rsi[i] <= 68 && prev.l <= ema20[i - 1] && last.c > ema20[i] && last.c > last.o) sigs.push({ key: 'conf_bull', side: 'BUY' });
+        if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 48 && rsi[i] >= 32 && prev.h >= ema20[i - 1] && last.c < ema20[i] && last.c < last.o) sigs.push({ key: 'conf_bear', side: 'SELL' });
+        if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 54 && rsi[i] <= 70 && last.c > prev.h) sigs.push({ key: 'mom_bull', side: 'BUY' });
+        if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 46 && rsi[i] >= 30 && last.c < prev.l) sigs.push({ key: 'mom_bear', side: 'SELL' });
+        if (hBull && rsi[i - 1] < 36 && rsi[i] >= 36 && last.c > last.o) sigs.push({ key: 'rsi_bull', side: 'BUY' });
+        if (hBear && rsi[i - 1] > 64 && rsi[i] <= 64 && last.c < last.o) sigs.push({ key: 'rsi_bear', side: 'SELL' });
+
+        for (const s of sigs) {
+          const alertId = `${sym}_${tf}_${s.key}_${last.ts}`;
+          if (tgSent.has(alertId)) continue;
+          tgSent.add(alertId);
+          if (tgSent.size > 500) tgSent.delete(tgSent.values().next().value);
+          const sl = s.side === 'BUY' ? entry - risk : entry + risk;
+          const tp = s.side === 'BUY' ? entry + risk : entry - risk;
+          const acc1 = btRule(bars, ema9, ema20, ema50, rsi, atr, s.key, 1.0, slMult);
+          const acc05 = btRule(bars, ema9, ema20, ema50, rsi, atr, s.key, 0.5, slMult);
+          const icon = s.side === 'BUY' ? '🟢' : '🔴';
+          const msg = `${icon} <b>${s.side} LIVE — ${sym} (${tf.toUpperCase()})</b>\n`
+            + `<b>Entry:</b> $${entry.toFixed(2)}\n`
+            + `<b>SL:</b> $${sl.toFixed(2)}\n`
+            + `<b>Target (1:1):</b> $${tp.toFixed(2)}\n`
+            + `<b>1:1 %:</b> ${acc1}\n`
+            + `<b>1:0.50 %:</b> ${acc05}\n`
+            + `<b>Time:</b> ${istString(last.ts)} IST`;
+          await sendTG(msg);
+        }
+      } catch {}
+    }
+  }
+  const tgTimer = setInterval(() => { scanAllTelegram().catch(() => {}); }, 30000);
+  tgTimer.unref?.();
+  setTimeout(() => { scanAllTelegram().catch(() => {}); }, 5000).unref?.();
 
   // ---- history ----
   async function candles(exchange, token, tf, from, to, signal) {
@@ -746,7 +913,7 @@ export function createApp(env = process.env) {
     if (res.headersSent) return res.end();
     json(res, e.status || 500, { error: e.status ? e.message : 'Server error', code: e.code });
   }));
-  server.on('close', () => feed.close());
+  server.on('close', () => { clearInterval(tgTimer); feed.close(); });
   return { server, feed, expire: () => { if (session) session.expiresAt = Date.now() - 1; } };
 }
 
