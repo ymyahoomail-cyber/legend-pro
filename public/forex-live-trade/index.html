@@ -119,10 +119,9 @@
         </label>
         <label>Auto Refresh
           <select id="autoSec">
-            <option value="3">Har 3 Second (Live)</option>
-            <option value="5" selected>Har 5 Second (Fast)</option>
+            <option value="3" selected>Har 3 Second (TradingView Sync)</option>
+            <option value="5">Har 5 Second (Fast)</option>
             <option value="10">Har 10 Second</option>
-            <option value="20">Har 20 Second</option>
           </select>
         </label>
         <label style="justify-content:flex-end;">
@@ -207,7 +206,7 @@
       return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute}:${p.second} IST`;
     }
     function fmtPrice(n) {
-      return state.sym === 'XAUUSD' ? Number(n).toFixed(2) : Number(n).toFixed(2);
+      return Number(n).toFixed(2);
     }
 
     function calcEMA(closes, len) {
@@ -239,7 +238,7 @@
       return out;
     }
 
-    async function fetchWithTimeout(url, ms = 3500) {
+    async function fetchWithTimeout(url, ms = 3200) {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), ms);
       try {
@@ -251,30 +250,36 @@
       }
     }
 
-    // Real USD spot price from Coinbase (for BTCUSD/ETHUSD) to match TradingView USD feed
+    // Real-time spot USD price to match TradingView USD charts (BTCUSD, ETHUSD, XAUUSD)
     async function fetchSpotUSD(sym) {
-      if (sym === 'XAUUSD') return null;
-      const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
-      try {
-        const j = await fetchWithTimeout(`https://api.coinbase.com/v2/prices/${product}/spot`, 2500);
-        const amt = parseFloat(j?.data?.amount);
-        return Number.isFinite(amt) ? amt : null;
-      } catch {
-        return null;
+      if (sym === 'BTCUSD' || sym === 'ETHUSD') {
+        const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
+        try {
+          const j = await fetchWithTimeout(`https://api.coinbase.com/v2/prices/${product}/spot`, 2200);
+          const amt = parseFloat(j?.data?.amount);
+          if (Number.isFinite(amt)) return { price: amt, src: 'Coinbase USD' };
+        } catch {}
       }
+      if (sym === 'XAUUSD') {
+        try {
+          const j = await fetchWithTimeout('/api/xauusd-live?tf=5m', 2500);
+          const amt = parseFloat(j?.latestPrice);
+          if (Number.isFinite(amt)) return { price: amt, src: 'Gold Live (GC=F)' };
+        } catch {}
+      }
+      return null;
     }
 
     async function fetchCandles(sym, tf, limit = 120) {
-      // Try Coinbase Exchange candles first for real USD feed (BTC/ETH)
+      // Exact USD spot candles from Coinbase for BTCUSD & ETHUSD
       if (sym !== 'XAUUSD') {
         const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
         const granMap = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
         const g = granMap[tf];
         if (g) {
           try {
-            const rows = await fetchWithTimeout(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=${g}`, 3500);
+            const rows = await fetchWithTimeout(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=${g}`, 3200);
             if (Array.isArray(rows) && rows.length >= 50) {
-              // Coinbase format: [time, low, high, open, close, volume] newest first
               const bars = rows.slice(0, limit).reverse().map(r => ({
                 ts: r[0] * 1000, o: +r[3], h: +r[2], l: +r[1], c: +r[4], v: +r[5]
               }));
@@ -285,7 +290,7 @@
         }
       }
 
-      // Fallback: Binance Vision / Binance API
+      // Fast fallback: Binance Vision / Binance API
       const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
       const hosts = [
         'https://data-api.binance.vision',
@@ -294,7 +299,7 @@
       let lastErr = null;
       for (const h of hosts) {
         try {
-          const rows = await fetchWithTimeout(`${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}`, 3500);
+          const rows = await fetchWithTimeout(`${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}`, 3200);
           if (!Array.isArray(rows) || !rows.length) continue;
           let bars = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
           if (sym === 'XAUUSD') {
@@ -319,7 +324,7 @@
 
       try {
         $('statusBadge').innerHTML = `<span class="dot"></span> Fast Scan...`;
-        const [bars, htfBars, spotPrice] = await Promise.all([
+        const [bars, htfBars, spot] = await Promise.all([
           fetchCandles(state.sym, tf, 120),
           fetchCandles(state.sym, tf === '5m' ? '1h' : '4h', 100),
           fetchSpotUSD(state.sym)
@@ -332,8 +337,9 @@
 
         const last = bars[bars.length - 1];
         const prev = bars[bars.length - 2];
-        const displayPrice = spotPrice ?? last.c;
-        $('liveRate').innerHTML = `<b class="up">$${fmtPrice(displayPrice)}</b> <span class="muted">(${state.lastSource || 'Live'})</span>`;
+        const displayPrice = spot?.price ?? last.c;
+        const srcLabel = spot?.src ?? (state.lastSource || 'Live');
+        $('liveRate').innerHTML = `<b class="up">$${fmtPrice(displayPrice)}</b> <span class="muted">(${srcLabel})</span>`;
         $('lastSync').textContent = `Last update: ${fmtIST(Date.now())}`;
 
         const closes = bars.map(x => x.c);
@@ -433,7 +439,7 @@
 
     function resetTimer() {
       if (state.timer) clearInterval(state.timer);
-      const ms = (parseInt($('autoSec').value) || 5) * 1000;
+      const ms = (parseInt($('autoSec').value) || 3) * 1000;
       state.timer = setInterval(checkLiveTrades, ms);
     }
 
