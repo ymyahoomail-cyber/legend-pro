@@ -273,6 +273,124 @@ export function createApp(env = process.env) {
     throw fail(lastStatus, lastMsg);
   }
 
+  // ---- live XAUUSD (GC=F) auto-fetch & #5 Rule scanner (5m / 1m) ----
+  const xauCache = new Map();
+  async function fetchXauusdLive(tf = '5m', force = false, signal) {
+    const cleanTf = tf === '1m' ? '1m' : '5m';
+    const range = cleanTf === '1m' ? '5d' : '60d';
+    const cacheKey = `XAU|${cleanTf}`;
+    const now = Date.now();
+    const hit = xauCache.get(cacheKey);
+    if (!force && hit && now - hit.at < 60000) return { ...hit.payload, cached: true };
+
+    const hosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+    let lastStatus = 502, lastMsg = 'Gold live data unavailable.';
+    for (const host of hosts) {
+      const url = `${host}/v8/finance/chart/GC%3DF?interval=${cleanTf}&range=${range}&events=div%2Csplits`;
+      try {
+        const res = await fetch(url, {
+          headers: { 'User-Agent': ua, Accept: 'application/json' },
+          signal: AbortSignal.any([AbortSignal.timeout(12000), ...(signal ? [signal] : [])]),
+        });
+        if (!res.ok) { lastStatus = res.status === 429 ? 429 : 502; lastMsg = `Yahoo HTTP ${res.status}`; continue; }
+        const json = await res.json();
+        const r0 = json?.chart?.result?.[0];
+        const ts = r0?.timestamp;
+        const q = r0?.indicators?.quote?.[0];
+        if (!r0 || !Array.isArray(ts) || !q) { lastStatus = 502; lastMsg = 'Empty gold response.'; continue; }
+
+        const bars = [];
+        for (let i = 0; i < ts.length; i++) {
+          const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
+          if (o == null || h == null || l == null || c == null) continue;
+          const no = Number(o), nh = Number(h), nl = Number(l), nc = Number(c);
+          if (!Number.isFinite(no) || !Number.isFinite(nh) || !Number.isFinite(nl) || !Number.isFinite(nc)) continue;
+          bars.push({ ts: Number(ts[i]), dt: new Date(Number(ts[i]) * 1000), o: no, h: nh, l: nl, c: nc });
+        }
+        if (bars.length < 210) { lastStatus = 502; lastMsg = 'Not enough candles for EMA-200.'; continue; }
+
+        const ema = (arr, span) => {
+          const k = 2 / (span + 1), out = new Array(arr.length);
+          out[0] = arr[0];
+          for (let i = 1; i < arr.length; i++) out[i] = arr[i] * k + out[i - 1] * (1 - k);
+          return out;
+        };
+        const closes = bars.map(b => b.c);
+        const ema50 = ema(closes, 50);
+        const ema200 = ema(closes, 200);
+
+        let wins = 0, losses = 0, lastSignal = null;
+        for (let i = 202; i < bars.length; i++) {
+          const d = bars[i].dt;
+          const dow = d.getUTCDay();
+          if (dow === 0 || dow === 6 || d.getUTCHours() !== 10) continue;
+          const rng = Math.max(bars[i].h - bars[i].l, 1e-6);
+          const bodyPct = (Math.abs(bars[i].c - bars[i].o) / rng) * 100;
+          if (bodyPct < 60) continue;
+          let hi20 = -Infinity, lo20 = Infinity;
+          for (let k = i - 20; k < i; k++) {
+            if (bars[k].h > hi20) hi20 = bars[k].h;
+            if (bars[k].l < lo20) lo20 = bars[k].l;
+          }
+          const isBuy = bars[i].c > hi20 && bars[i].c > ema50[i] && ema50[i] > ema200[i];
+          const isSell = bars[i].c < lo20 && bars[i].c < ema50[i] && ema50[i] < ema200[i];
+          if (!isBuy && !isSell) continue;
+
+          const entry = bars[i].c;
+          const risk = Math.max(rng, entry * 0.0005);
+          const sl = isBuy ? entry - risk : entry + risk;
+          const tgt = isBuy ? entry + risk * 0.50 : entry - risk * 0.50;
+          let outcome = 'OPEN';
+          for (let j = i + 1; j < Math.min(bars.length, i + 60); j++) {
+            if (isBuy) {
+              if (bars[j].h >= tgt) { wins++; outcome = 'WIN'; break; }
+              if (bars[j].l <= sl) { losses++; outcome = 'SL'; break; }
+            } else {
+              if (bars[j].l <= tgt) { wins++; outcome = 'WIN'; break; }
+              if (bars[j].h >= sl) { losses++; outcome = 'SL'; break; }
+            }
+          }
+          lastSignal = {
+            timeUTC: bars[i].dt.toISOString().slice(0, 16).replace('T', ' '),
+            side: isBuy ? 'BUY' : 'SELL',
+            entry: +entry.toFixed(2),
+            sl: +sl.toFixed(2),
+            target: +tgt.toFixed(2),
+            bodyPct: +bodyPct.toFixed(1),
+            outcome,
+          };
+        }
+
+        const lastBar = bars[bars.length - 1];
+        const total = wins + losses;
+        const payload = {
+          symbol: 'GC=F (Gold / XAUUSD proxy)',
+          tf: cleanTf,
+          range,
+          candlesCount: bars.length,
+          latestTimeUTC: lastBar.dt.toISOString().slice(0, 16).replace('T', ' '),
+          latestPrice: +lastBar.c.toFixed(2),
+          updatedAtIST: istString(now),
+          recentTrades: total,
+          wins,
+          losses,
+          winRate: total ? +((wins / total) * 100).toFixed(1) : 0,
+          lastSignal,
+          cached: false,
+          provider: 'Yahoo Finance GC=F (auto-fetch)',
+        };
+        xauCache.set(cacheKey, { at: now, payload });
+        return payload;
+      } catch (e) {
+        if (signal?.aborted) throw fail(499, 'Cancelled');
+        lastStatus = 502;
+        lastMsg = e?.name === 'TimeoutError' ? 'Timeout' : (e?.message || 'Fetch error');
+      }
+    }
+    throw fail(lastStatus, lastMsg);
+  }
+
   // ---- history ----
   async function candles(exchange, token, tf, from, to, signal) {
     const spec = INTERVALS[tf];
@@ -381,6 +499,33 @@ export function createApp(env = process.env) {
     await ready;
     const url = new URL(req.url, 'http://x'), path = url.pathname;
     if (!path.startsWith('/api/')) return serveStatic(res, path);
+    if (path === '/api/xauusd-live') {
+      const cors = btCorsHeaders(req);
+      if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+      if (req.method !== 'GET') {
+        res.writeHead(405, { 'Content-Type': 'application/json', ...cors });
+        return res.end(JSON.stringify({ error: 'Method not allowed' }));
+      }
+      if (!btAllowRate(req)) {
+        res.writeHead(429, { 'Content-Type': 'application/json', ...cors });
+        return res.end(JSON.stringify({ error: 'Too many requests. Wait a minute.' }));
+      }
+      const abort = new AbortController();
+      res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+      try {
+        const data = await fetchXauusdLive(
+          url.searchParams.get('tf') || '5m',
+          url.searchParams.get('refresh') === '1',
+          abort.signal
+        );
+        res.writeHead(200, { 'Content-Type': 'application/json', ...cors });
+        return res.end(JSON.stringify(data));
+      } catch (e) {
+        if (res.writableEnded || res.headersSent) return res.end();
+        res.writeHead(e.status || 502, { 'Content-Type': 'application/json', ...cors });
+        return res.end(JSON.stringify({ error: e.status ? e.message : 'XAUUSD live fetch error.' }));
+      }
+    }
     if (path === '/api/backtest-candles') {
       const cors = btCorsHeaders(req);
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
