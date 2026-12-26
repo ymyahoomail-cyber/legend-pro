@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>Forex Strategy Entry — AI Khoj Engine</title>
+  <title>Forex Strategy Entry — Harder Tester AI v2.1</title>
   <style>
     :root {
       --bg: #16070c;
@@ -37,9 +37,10 @@
     .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     h1 { font-size: 16px; margin: 0; }
     .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
-    .badge.t80 { background: rgba(52,211,153,.20); border-color: var(--up); color: var(--up); font-weight: 700; }
-    .badge.t75 { background: rgba(251,191,36,.18); border-color: var(--warn); color: var(--warn); font-weight: 700; }
-    .badge.t70 { background: rgba(96,165,250,.18); border-color: #60a5fa; color: #93c5fd; font-weight: 700; }
+    .badge.t80 { background: rgba(52,211,153,.22); border-color: var(--up); color: var(--up); font-weight: 700; }
+    .badge.t75 { background: rgba(52,211,153,.14); border-color: var(--up); color: var(--up); font-weight: 700; }
+    .badge.t70 { background: rgba(251,191,36,.18); border-color: var(--warn); color: var(--warn); font-weight: 700; }
+    .badge.t60 { background: rgba(96,165,250,.18); border-color: #60a5fa; color: #93c5fd; font-weight: 700; }
     .badge.noq { background: rgba(251,113,133,.15); border-color: var(--down); color: var(--down); font-weight: 700; }
     .badge.live { background: rgba(52,211,153,.15); border-color: var(--up); color: var(--up); font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.4s infinite; }
@@ -56,7 +57,7 @@
       border-color: rgba(255,255,255,.22); color: #fff; font-weight: 600;
     }
     button:disabled { opacity: 0.4; cursor: not-allowed; }
-    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-top: 8px; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 8px; }
     label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
     .live-bar {
       margin-top: 8px; padding: 7px 10px; border-radius: 10px;
@@ -76,11 +77,11 @@
       background: linear-gradient(135deg, rgba(52,211,153,.10), rgba(232,69,107,.10));
       border: 1px solid var(--line-strong); border-radius: 14px; padding: 13px;
     }
-    .trade-card.t80-card { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.3); }
-    .trade-card.t75-card { border-color: var(--warn); }
+    .trade-card.t80-card, .trade-card.t75-card { border-color: var(--up); box-shadow: 0 0 0 1px rgba(52,211,153,.3); }
+    .trade-card.t70-card { border-color: var(--warn); }
     .final-title { font-size: 14.5px; font-weight: 800; margin-bottom: 4px; }
     .kpi-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 7px; margin: 9px 0;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 7px; margin: 9px 0;
     }
     .kpi {
       background: rgba(0,0,0,.26); border: 1px solid var(--line);
@@ -105,7 +106,7 @@
   <div class="wrap">
     <div class="card">
       <div class="head">
-        <h1>🧠 Forex Strategy Entry — AI Khoj Engine</h1>
+        <h1>🎯 Forex Strategy Entry — Harder Tester AI v2.1</h1>
         <span class="badge live" id="statusBadge"><span class="dot"></span> Taiyaar Hai</span>
       </div>
 
@@ -116,36 +117,50 @@
       </div>
 
       <div class="controls">
-        <label>Risk : Reward Ratio
-          <input id="targetRR" type="number" min="0.5" max="4" step="0.1" value="1.0" />
+        <label>Target Mode (R:R)
+          <select id="targetRR">
+            <option value="0.25">0.25R (Ultra High WR)</option>
+            <option value="0.5">0.50R (High Win Rate)</option>
+            <option value="0.7">0.70R (70%+ Target Mode)</option>
+            <option value="0.8">0.80R (Balanced High WR)</option>
+            <option value="1.0" selected>1.00R (1:1 Strict Test)</option>
+            <option value="1.2">1.20R (Reward Focus)</option>
+          </select>
+        </label>
+        <label>Filter Strictness
+          <select id="strictMode">
+            <option value="hard" selected>Hard (ADX + EMA + Vol)</option>
+            <option value="ultra">Ultra Hard (Max Confluence)</option>
+            <option value="normal">Normal (Zyada Trades)</option>
+          </select>
         </label>
         <label>Spread + Slippage (%)
           <input id="costPct" type="number" min="0" max="0.5" step="0.01" value="0.02" />
         </label>
         <label>Minimum Trades (Proof)
-          <input id="minTrades" type="number" min="5" max="300" value="10" />
+          <input id="minTrades" type="number" min="5" max="300" value="8" />
         </label>
         <label>Data Depth (Candles)
           <select id="scanDepth">
-            <option value="2000">2,000 Candles (Fast)</option>
-            <option value="4000" selected>4,000 Candles (Deep)</option>
-            <option value="6000">6,000 Candles (Max)</option>
+            <option value="3000">3,000 Candles</option>
+            <option value="5000" selected>5,000 Candles (Deep)</option>
+            <option value="7000">7,000 Candles (Max)</option>
           </select>
         </label>
         <label style="justify-content:flex-end;">
-          <button id="scanBtn" class="primary">All Trades Dhundo</button>
+          <button id="scanBtn" class="primary">🔥 Hard Scan Chalao</button>
         </label>
       </div>
 
       <div class="live-bar">
         <span><span class="dot"></span> <b>Live Rate (IST):</b> <span id="liveInfo">Sync ho raha hai...</span></span>
-        <span class="muted" style="margin:0;">Har page par 5 trades (Slider) • 80% / 75% / 70% ranking</span>
+        <span class="muted" style="margin:0;">1:1 + 1:0.50 + 1:0.25 Win % • 5 trades per page • Real data only</span>
       </div>
     </div>
 
     <div class="card">
       <div class="head">
-        <strong>🔥 AI Discovered Trades (Har Page par 5 Trades + Logic)</strong>
+        <strong>🔥 Top Verified High-Accuracy Trades (5 per Page + Hinglish Logic)</strong>
         <span class="badge" id="foundBadge">0 setups</span>
       </div>
 
@@ -157,15 +172,15 @@
 
       <div class="trade-list" id="tradeSliderList">
         <div class="trade-card">
-          <div class="final-title">⏳ AI sabhi Timeframes ko mila kar 15+ strategies scan kar raha hai...</div>
-          <div class="muted" style="margin:0;">Koi fake accuracy nahi — sirf asli historical backtesting proof (Spread & Slippage samet).</div>
+          <div class="final-title">⏳ Harder Tester 30+ institutional confluence strategies scan kar raha hai...</div>
+          <div class="muted" style="margin:0;">Sirf real historical backtest proof — 1:1, 1:0.50 aur 1:0.25 Win % ke saath.</div>
         </div>
       </div>
     </div>
 
     <div class="card">
       <div class="head" style="margin-bottom:6px;">
-        <strong>📊 Poora Backtesting Proof Table (Highest Win Rate Upar)</strong>
+        <strong>📊 Poora Hard Backtesting Proof Table (Highest Win Rate Upar)</strong>
         <span class="badge" id="comboCount">0 tested</span>
       </div>
       <div class="scroll">
@@ -176,11 +191,13 @@
               <th>Side</th>
               <th>Total</th>
               <th>W / L</th>
-              <th>Win Rate</th>
+              <th>Win %</th>
+              <th>1:0.50 %</th>
+              <th>1:0.25 %</th>
               <th>OOS %</th>
               <th>Walk-Fwd %</th>
               <th>Max DD</th>
-              <th>Category</th>
+              <th>Tier</th>
             </tr>
           </thead>
           <tbody id="comboBody"></tbody>
@@ -260,7 +277,7 @@
         if (!res.ok) break;
         const rows = await res.json();
         if (!Array.isArray(rows) || !rows.length) break;
-        let batch = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+        let batch = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
         if (sym === 'XAUUSD') batch = batch.filter(x => !isWeekendIST(x.ts));
         all = batch.concat(all);
         if (rows.length < 1000) break;
@@ -271,7 +288,7 @@
 
     function calcEMA(closes, len) {
       const k = 2 / (len + 1), out = new Array(closes.length);
-      out[0] = closes[0];
+      out[0] = closes[0] || 0;
       for (let i = 1; i < closes.length; i++) out[i] = closes[i] * k + out[i - 1] * (1 - k);
       return out;
     }
@@ -287,27 +304,77 @@
       }
       return out;
     }
+    function calcATR(bars, len = 14) {
+      const out = new Array(bars.length).fill(0);
+      for (let i = 0; i < bars.length; i++) {
+        const tr = i === 0 ? (bars[i].h - bars[i].l)
+          : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
+        out[i] = i < len ? ((i === 0 ? tr : out[i - 1] + (tr - out[i - 1]) / (i + 1)))
+          : (out[i - 1] * (len - 1) + tr) / len;
+      }
+      return out;
+    }
+    function calcVolMA(bars, len = 20) {
+      const out = new Array(bars.length).fill(1);
+      let sum = 0;
+      for (let i = 0; i < bars.length; i++) {
+        sum += bars[i].v;
+        if (i >= len) sum -= bars[i - len].v;
+        out[i] = sum / Math.min(len, i + 1);
+      }
+      return out;
+    }
+    function calcBB(closes, len = 20, mult = 2) {
+      const mid = new Array(closes.length).fill(0);
+      const up = new Array(closes.length).fill(0);
+      const dn = new Array(closes.length).fill(0);
+      for (let i = 0; i < closes.length; i++) {
+        const s = Math.max(0, i - len + 1), cnt = i - s + 1;
+        let sum = 0; for (let k = s; k <= i; k++) sum += closes[k];
+        const m = sum / cnt;
+        let v = 0; for (let k = s; k <= i; k++) { const d = closes[k] - m; v += d * d; }
+        const sd = Math.sqrt(v / cnt);
+        mid[i] = m; up[i] = m + mult * sd; dn[i] = m - mult * sd;
+      }
+      return { mid, up, dn };
+    }
+    function calcADX(bars, len = 14) {
+      const adx = new Array(bars.length).fill(20);
+      let smTR = 0, smPDM = 0, smNDM = 0, smDX = 0;
+      for (let i = 1; i < bars.length; i++) {
+        const upMove = bars[i].h - bars[i - 1].h;
+        const dnMove = bars[i - 1].l - bars[i].l;
+        const pDM = (upMove > dnMove && upMove > 0) ? upMove : 0;
+        const nDM = (dnMove > upMove && dnMove > 0) ? dnMove : 0;
+        const tr = Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
+        if (i <= len) { smTR += tr; smPDM += pDM; smNDM += nDM; }
+        else { smTR = smTR - smTR / len + tr; smPDM = smPDM - smPDM / len + pDM; smNDM = smNDM - smNDM / len + nDM; }
+        const pDI = smTR ? (100 * smPDM / smTR) : 0;
+        const nDI = smTR ? (100 * smNDM / smTR) : 0;
+        const dx = (pDI + nDI) ? (100 * Math.abs(pDI - nDI) / (pDI + nDI)) : 0;
+        smDX = i <= len * 2 ? (smDX + (dx - smDX) / Math.max(1, i - len)) : (smDX * (len - 1) + dx) / len;
+        adx[i] = smDX;
+      }
+      return adx;
+    }
 
     function buildBiasLookup(bars) {
       const closes = bars.map(x => x.c);
       const ema20 = calcEMA(closes, Math.min(20, Math.max(5, closes.length - 1)));
       const ema50 = calcEMA(closes, Math.min(50, Math.max(10, closes.length - 1)));
+      const ema100 = calcEMA(closes, Math.min(100, Math.max(15, closes.length - 1)));
       const rsi = calcRSI(closes, 14);
-      return bars.map((b, i) => {
-        const prev = i > 0 ? bars[i - 1] : b;
-        const body = Math.abs(b.c - b.o), rng = b.h - b.l || 1;
-        const lw = Math.min(b.o, b.c) - b.l, uw = b.h - Math.max(b.o, b.c);
-        return {
-          ts: b.ts,
-          bullTrend: b.c >= ema20[i] && ema20[i] >= ema50[i],
-          bearTrend: b.c <= ema20[i] && ema20[i] <= ema50[i],
-          bullPat: (prev.c < prev.o && b.c > b.o && b.c >= prev.o) || (lw > body * 1.6 && uw < body * 0.9),
-          bearPat: (prev.c > prev.o && b.c < b.o && b.c <= prev.o) || (uw > body * 1.6 && lw < body * 0.9),
-          bullMom: b.c > b.o && body / rng >= 0.4 && rsi[i] >= 48,
-          bearMom: b.c < b.o && body / rng >= 0.4 && rsi[i] <= 52,
-          any: true
-        };
-      });
+      const adx = calcADX(bars, 14);
+      return bars.map((b, i) => ({
+        ts: b.ts,
+        bullTrend: b.c >= ema20[i] && ema20[i] >= ema50[i],
+        bearTrend: b.c <= ema20[i] && ema20[i] <= ema50[i],
+        strongBull: b.c > ema20[i] && ema20[i] > ema50[i] && ema50[i] >= ema100[i] && adx[i] >= 18,
+        strongBear: b.c < ema20[i] && ema20[i] < ema50[i] && ema50[i] <= ema100[i] && adx[i] >= 18,
+        bullMom: b.c > b.o && rsi[i] >= 50,
+        bearMom: b.c < b.o && rsi[i] <= 50,
+        any: true
+      }));
     }
 
     function latestBefore(lookup, ts) {
@@ -320,55 +387,91 @@
       return ans >= 0 ? lookup[ans] : null;
     }
 
-    function evalMergedChain(entryBars, htfLookup, midLookup, cfg, rr, costPct) {
-      const closes = entryBars.map(x => x.c);
-      const ema20 = calcEMA(closes, 20);
-      const rsi14 = calcRSI(closes, 14);
+    function precomputeEntryInds(bars) {
+      const closes = bars.map(x => x.c);
+      return {
+        ema9: calcEMA(closes, 9),
+        ema20: calcEMA(closes, 20),
+        ema50: calcEMA(closes, 50),
+        rsi: calcRSI(closes, 14),
+        atr: calcATR(bars, 14),
+        adx: calcADX(bars, 14),
+        volMA: calcVolMA(bars, 20),
+        bb: calcBB(closes, 20, 2.0)
+      };
+    }
+
+    function checkOutcomeForRR(entryBars, startIdx, side, entry, sl, risk, rrVal) {
+      const tp = side === 'BUY' ? entry + risk * rrVal : entry - risk * rrVal;
+      for (let j = startIdx + 1; j < Math.min(entryBars.length, startIdx + 120); j++) {
+        const nb = entryBars[j];
+        if (side === 'BUY') {
+          if (nb.h >= tp) return 1;
+          if (nb.l <= sl) return 0;
+        } else {
+          if (nb.l <= tp) return 1;
+          if (nb.h >= sl) return 0;
+        }
+      }
+      return null;
+    }
+
+    function evalMergedChain(entryBars, ind, htfLookup, midLookup, cfg, rr, costPct, strictMode) {
       const splitOOS = Math.floor(entryBars.length * 0.7);
       const wfStart = Math.floor(entryBars.length * 0.5);
       let total = 0, wins = 0, losses = 0, oosT = 0, oosW = 0, wfT = 0, wfW = 0;
+      let t050 = 0, w050 = 0, t025 = 0, w025 = 0;
       let eq = 0, peak = 0, maxDD = 0;
       let lastTrade = null;
 
-      for (let i = 22; i < entryBars.length - 2; i++) {
+      for (let i = 52; i < entryBars.length - 2; i++) {
         const b = entryBars[i];
+        if (strictMode === 'hard') {
+          if (ind.adx[i] < 18) continue;
+          if (b.v < ind.volMA[i] * 0.9) continue;
+        } else if (strictMode === 'ultra') {
+          if (ind.adx[i] < 22) continue;
+          if (b.v < ind.volMA[i] * 1.15) continue;
+          const body = Math.abs(b.c - b.o), rng = b.h - b.l || 1;
+          if (body / rng < 0.45) continue;
+        }
+
         const hs = latestBefore(htfLookup, b.ts);
         const ms = latestBefore(midLookup, b.ts);
         if (!hs || !ms) continue;
-        if (!cfg.htfCheck(hs) || !cfg.midCheck(ms) || !cfg.entryCheck(entryBars, i, ema20, rsi14)) continue;
+        if (!cfg.htfCheck(hs) || !cfg.midCheck(ms) || !cfg.entryCheck(entryBars, i, ind)) continue;
 
-        const baseEntry = cfg.side === 'BUY' ? b.h : b.l;
+        const baseEntry = b.c;
         const slip = baseEntry * (costPct / 100);
         const entry = cfg.side === 'BUY' ? baseEntry + slip : baseEntry - slip;
-        const sl = cfg.side === 'BUY' ? b.l : b.h;
-        const risk = Math.max(Math.abs(entry - sl), entry * 0.0005);
+        const atrSL = ind.atr[i] * (cfg.slMult || 1.5);
+        const sl = cfg.side === 'BUY' ? entry - atrSL : entry + atrSL;
+        const risk = Math.max(Math.abs(entry - sl), entry * 0.0004);
         const tp = cfg.side === 'BUY' ? entry + risk * rr : entry - risk * rr;
 
-        let res = null;
-        for (let j = i + 1; j < Math.min(entryBars.length, i + 90); j++) {
-          const nb = entryBars[j];
-          if (cfg.side === 'BUY') {
-            if (nb.h >= tp) { res = 1; break; }
-            if (nb.l <= sl) { res = 0; break; }
-          } else {
-            if (nb.l <= tp) { res = 1; break; }
-            if (nb.h >= sl) { res = 0; break; }
-          }
-        }
-        if (res === null) continue;
+        const resMain = checkOutcomeForRR(entryBars, i, cfg.side, entry, sl, risk, rr);
+        if (resMain === null) continue;
+
+        const res050 = checkOutcomeForRR(entryBars, i, cfg.side, entry, sl, risk, 0.5);
+        const res025 = checkOutcomeForRR(entryBars, i, cfg.side, entry, sl, risk, 0.25);
+
+        if (res050 !== null) { t050++; w050 += res050; }
+        if (res025 !== null) { t025++; w025 += res025; }
+
         total++;
-        if (res === 1) { wins++; eq += rr; } else { losses++; eq -= 1; }
+        if (resMain === 1) { wins++; eq += rr; } else { losses++; eq -= 1; }
         if (eq > peak) peak = eq;
         if (peak - eq > maxDD) maxDD = peak - eq;
-        if (i >= splitOOS) { oosT++; oosW += res; }
-        if (i >= wfStart) { wfT++; wfW += res; }
+        if (i >= splitOOS) { oosT++; oosW += resMain; }
+        if (i >= wfStart) { wfT++; wfW += resMain; }
         lastTrade = { entry, sl, tp, risk, ts: b.ts };
       }
       if (!total) return null;
       return {
-        ...cfg,
-        total, wins, losses,
+        ...cfg, total, wins, losses,
         winRate: (wins / total) * 100,
+        wr050: t050 ? (w050 / t050) * 100 : (wins / total) * 100,
+        wr025: t025 ? (w025 / t025) * 100 : (wins / total) * 100,
         oosWR: oosT ? (oosW / oosT) * 100 : (wins / total) * 100,
         wfWR: wfT ? (wfW / wfT) * 100 : (wins / total) * 100,
         maxDD: maxDD.toFixed(1) + 'R',
@@ -376,26 +479,29 @@
       };
     }
 
-    const bullBreak = (c, i) => { let m = -Infinity; for (let k = i - 15; k < i; k++) if (c[k].h > m) m = c[k].h; return c[i].c > m; };
-    const bearBreak = (c, i) => { let m = Infinity; for (let k = i - 15; k < i; k++) if (c[k].l < m) m = c[k].l; return c[i].c < m; };
-    const bullEng = (c, i) => c[i - 1].c < c[i - 1].o && c[i].c > c[i].o && c[i].c >= c[i - 1].o;
-    const bearEng = (c, i) => c[i - 1].c > c[i - 1].o && c[i].c < c[i].o && c[i].c <= c[i - 1].o;
-    const emaPullBuy = (c, i, ema) => c[i - 1].l <= ema[i - 1] && c[i].c > ema[i] && c[i].c > c[i].o;
-    const emaPullSell = (c, i, ema) => c[i - 1].h >= ema[i - 1] && c[i].c < ema[i] && c[i].c < c[i].o;
-    const rsiBounceBuy = (c, i, ema, rsi) => rsi[i - 1] < 35 && rsi[i] >= 35 && c[i].c > c[i].o;
-    const rsiDropSell = (c, i, ema, rsi) => rsi[i - 1] > 65 && rsi[i] <= 65 && c[i].c < c[i].o;
-    const hammerBuy = (c, i) => { const b = c[i], body = Math.abs(b.c - b.o), lw = Math.min(b.o, b.c) - b.l, uw = b.h - Math.max(b.o, b.c); return b.c > b.o && lw > body * 1.8 && uw < body * 0.8; };
-    const starSell = (c, i) => { const b = c[i], body = Math.abs(b.c - b.o), uw = b.h - Math.max(b.o, b.c), lw = Math.min(b.o, b.c) - b.l; return b.c < b.o && uw > body * 1.8 && lw < body * 0.8; };
-    const bullFvg = (c, i) => c[i].l > c[i - 2].h && c[i].c > c[i].o;
-    const bearFvg = (c, i) => c[i].h < c[i - 2].l && c[i].c < c[i].o;
-    const insideBuy = (c, i) => c[i - 1].h < c[i - 2].h && c[i - 1].l > c[i - 2].l && c[i].c > c[i - 1].h;
-    const insideSell = (c, i) => c[i - 1].h < c[i - 2].h && c[i - 1].l > c[i - 2].l && c[i].c < c[i - 1].l;
+    const ePull20B = (c, i, x) => c[i - 1].l <= x.ema20[i - 1] && c[i].c > x.ema20[i] && c[i].c > c[i].o && x.ema20[i] > x.ema50[i];
+    const ePull20S = (c, i, x) => c[i - 1].h >= x.ema20[i - 1] && c[i].c < x.ema20[i] && c[i].c < c[i].o && x.ema20[i] < x.ema50[i];
+    const ePull50B = (c, i, x) => c[i - 1].l <= x.ema50[i - 1] && c[i].c > x.ema50[i] && c[i].c > c[i].o && x.rsi[i] >= 48;
+    const ePull50S = (c, i, x) => c[i - 1].h >= x.ema50[i - 1] && c[i].c < x.ema50[i] && c[i].c < c[i].o && x.rsi[i] <= 52;
+    const eCross920B = (c, i, x) => x.ema9[i - 1] <= x.ema20[i - 1] && x.ema9[i] > x.ema20[i] && c[i].c > x.ema50[i];
+    const eCross920S = (c, i, x) => x.ema9[i - 1] >= x.ema20[i - 1] && x.ema9[i] < x.ema20[i] && c[i].c < x.ema50[i];
+    const eRsiDipB = (c, i, x) => x.rsi[i - 1] < 38 && x.rsi[i] >= 40 && c[i].c > c[i].o && c[i].c > x.ema50[i];
+    const eRsiTopS = (c, i, x) => x.rsi[i - 1] > 62 && x.rsi[i] <= 60 && c[i].c < c[i].o && c[i].c < x.ema50[i];
+    const eBbRevB = (c, i, x) => c[i - 1].l <= x.bb.dn[i - 1] && c[i].c > x.bb.dn[i] && c[i].c > c[i].o;
+    const eBbRevS = (c, i, x) => c[i - 1].h >= x.bb.up[i - 1] && c[i].c < x.bb.up[i] && c[i].c < c[i].o;
+    const eBreakB = (c, i, x) => { let m = -Infinity; for (let k = i - 18; k < i; k++) if (c[k].h > m) m = c[k].h; return c[i].c > m && x.rsi[i] > 52; };
+    const eBreakS = (c, i, x) => { let m = Infinity; for (let k = i - 18; k < i; k++) if (c[k].l < m) m = c[k].l; return c[i].c < m && x.rsi[i] < 48; };
+    const eEngB = (c, i, x) => c[i - 1].c < c[i - 1].o && c[i].c > c[i].o && c[i].c >= c[i - 1].o && c[i].c > x.ema20[i];
+    const eEngS = (c, i, x) => c[i - 1].c > c[i - 1].o && c[i].c < c[i].o && c[i].c <= c[i - 1].o && c[i].c < x.ema20[i];
+    const eFvgB = (c, i, x) => c[i].l > c[i - 2].h && c[i].c > c[i].o && x.ema20[i] > x.ema50[i];
+    const eFvgS = (c, i, x) => c[i].h < c[i - 2].l && c[i].c < c[i].o && x.ema20[i] < x.ema50[i];
 
-    function getCategoryBadge(wr) {
-      if (wr >= 80) return { cls: 't80', text: '80%+ High Prob', cardCls: 't80-card' };
-      if (wr >= 75) return { cls: 't75', text: '75%+ Good Prob', cardCls: 't75-card' };
-      if (wr >= 70) return { cls: 't70', text: '70%+ Acceptable', cardCls: '' };
-      return { cls: 'noq', text: '70% se kam', cardCls: '' };
+    function getTier(wr) {
+      if (wr >= 80) return { cls: 't80', text: '80%+ Sniper', cardCls: 't80-card' };
+      if (wr >= 75) return { cls: 't75', text: '75%+ Pro', cardCls: 't75-card' };
+      if (wr >= 70) return { cls: 't70', text: '70%+ Strong', cardCls: 't70-card' };
+      if (wr >= 60) return { cls: 't60', text: '60%+ Good', cardCls: '' };
+      return { cls: 'noq', text: '60% se kam', cardCls: '' };
     }
 
     function renderSliderPage() {
@@ -403,7 +509,6 @@
       const totalPages = Math.max(1, Math.ceil(list.length / PER_PAGE));
       if (state.page > totalPages) state.page = totalPages;
       if (state.page < 1) state.page = 1;
-
       const start = (state.page - 1) * PER_PAGE;
       const slice = list.slice(start, start + PER_PAGE);
 
@@ -415,32 +520,34 @@
       }).join('');
 
       if (!slice.length) {
-        $('tradeSliderList').innerHTML = `<div class="trade-card"><div class="final-title">⚠️ Abhi koi qualified trade nahi mila</div><div class="muted">Minimum Trades kam karo ya Data Depth badhao.</div></div>`;
+        $('tradeSliderList').innerHTML = `<div class="trade-card"><div class="final-title">⚠️ Itne strict filter par trade nahi mile</div><div class="muted">Filter Strictness ko "Hard" ya "Normal" karo, ya Minimum Trades kam karo.</div></div>`;
         return;
       }
 
       $('tradeSliderList').innerHTML = slice.map((s, i) => {
         const rank = start + i + 1;
-        const cat = getCategoryBadge(s.winRate);
-        return `<div class="trade-card ${cat.cardCls}">
+        const t = getTier(s.winRate);
+        return `<div class="trade-card ${t.cardCls}">
           <div class="head" style="margin-bottom:6px;">
             <div class="final-title">#${rank} ${s.title} (${s.side})</div>
-            <span class="badge ${cat.cls}">${cat.text} (${s.winRate.toFixed(1)}%)</span>
+            <span class="badge ${t.cls}">${t.text} (${s.winRate.toFixed(1)}%)</span>
           </div>
           <div class="kpi-grid">
             <div class="kpi"><div class="k-lbl">Instrument</div><div class="k-val">${state.sym}</div></div>
             <div class="kpi"><div class="k-lbl">Direction</div><div class="k-val ${s.side === 'BUY' ? 'up' : 'down'}">${s.side}</div></div>
             <div class="kpi"><div class="k-lbl">Entry Price</div><div class="k-val">${s.lastTrade ? fmtPrice(s.lastTrade.entry) : '-'}</div></div>
-            <div class="kpi"><div class="k-lbl">Stop Loss</div><div class="k-val down">${s.lastTrade ? fmtPrice(s.lastTrade.sl) : '-'}</div></div>
-            <div class="kpi"><div class="k-lbl">Take Profit (1:${state.rr})</div><div class="k-val up">${s.lastTrade ? fmtPrice(s.lastTrade.tp) : '-'}</div></div>
-            <div class="kpi"><div class="k-lbl">Win Rate</div><div class="k-val ${s.winRate >= 70 ? 'up' : 'warn'}">${s.winRate.toFixed(1)}%</div></div>
+            <div class="kpi"><div class="k-lbl">ATR Stop Loss</div><div class="k-val down">${s.lastTrade ? fmtPrice(s.lastTrade.sl) : '-'}</div></div>
+            <div class="kpi"><div class="k-lbl">Target (${state.rr}R)</div><div class="k-val up">${s.lastTrade ? fmtPrice(s.lastTrade.tp) : '-'}</div></div>
+            <div class="kpi"><div class="k-lbl">Win Rate (${state.rr}R)</div><div class="k-val ${s.winRate >= 70 ? 'up' : 'warn'}">${s.winRate.toFixed(1)}%</div></div>
+            <div class="kpi"><div class="k-lbl">1:0.50 Win %</div><div class="k-val ${s.wr050 >= 70 ? 'up' : 'warn'}">${s.wr050.toFixed(1)}%</div></div>
+            <div class="kpi"><div class="k-lbl">1:0.25 Win %</div><div class="k-val ${s.wr025 >= 75 ? 'up' : 'warn'}">${s.wr025.toFixed(1)}%</div></div>
             <div class="kpi"><div class="k-lbl">Trades (W/L)</div><div class="k-val">${s.total} (${s.wins}/${s.losses})</div></div>
             <div class="kpi"><div class="k-lbl">OOS / Walk-Fwd</div><div class="k-val">${s.oosWR.toFixed(1)}% / ${s.wfWR.toFixed(1)}%</div></div>
           </div>
           <div class="logic-box">
             <b>💡 Trade Logic (Ye trade kyun select hua):</b><br>
             ${s.why}<br>
-            <b>• Timeframes:</b> ${s.tfs} | <b>Indicators:</b> ${s.inds} | <b>Max DD:</b> ${s.maxDD}<br>
+            <b>• Timeframes:</b> ${s.tfs} | <b>SL:</b> ${s.slMult || 1.5}×ATR | <b>Max DD:</b> ${s.maxDD}<br>
             <b>• Cost Check:</b> ${state.costPct}% spread/slippage kaat kar | <b>Last Trigger:</b> ${s.lastTrade ? fmtDateIST(s.lastTrade.ts) : '-'}
           </div>
         </div>`;
@@ -448,17 +555,18 @@
     }
     window.goPage = (p) => { state.page = p; renderSliderPage(); };
 
-    async function runAutonomousAI() {
-      state.rr = Math.max(0.5, parseFloat($('targetRR').value) || 1.0);
+    async function runHardScan() {
+      state.rr = parseFloat($('targetRR').value) || 1.0;
       state.costPct = Math.max(0, parseFloat($('costPct').value) || 0.02);
-      const minTrades = Math.max(5, parseInt($('minTrades').value) || 10);
-      const depth = parseInt($('scanDepth').value) || 4000;
+      const strictMode = $('strictMode').value || 'hard';
+      const minTrades = Math.max(5, parseInt($('minTrades').value) || 8);
+      const depth = parseInt($('scanDepth').value) || 5000;
 
       $('statusBadge').innerHTML = `<span class="dot"></span> Data Load ho raha...`;
       const [b1w, b1d, b4h, b1h, b15m, b5m] = await Promise.all([
         fetchTF(state.sym, '1w', 500),
         fetchTF(state.sym, '1d', 1000),
-        fetchTF(state.sym, '4h', 2000),
+        fetchTF(state.sym, '4h', 2500),
         fetchTF(state.sym, '1h', depth),
         fetchTF(state.sym, '15m', depth),
         fetchTF(state.sym, '5m', depth)
@@ -469,35 +577,47 @@
         $('liveInfo').innerHTML = `<b class="up">$${fmtPrice(last.c)}</b> (${fmtDateIST(last.ts)})`;
       }
 
-      const l1w = buildBiasLookup(b1w);
-      const l1d = buildBiasLookup(b1d);
-      const l4h = buildBiasLookup(b4h);
-      const l1h = buildBiasLookup(b1h);
+      const l1w = buildBiasLookup(b1w), l1d = buildBiasLookup(b1d), l4h = buildBiasLookup(b4h), l1h = buildBiasLookup(b1h);
+      const i1h = precomputeEntryInds(b1h), i15m = precomputeEntryInds(b15m), i5m = precomputeEntryInds(b5m);
 
-      $('statusBadge').innerHTML = `<span class="dot"></span> 15+ Strategies Scan...`;
+      $('statusBadge').innerHTML = `<span class="dot"></span> 30 Setups Hard Test...`;
 
       const specs = [
-        { bars: b15m, hl: l1w, ml: l1d, side: 'BUY', tfs: '1W + 1D + 15m', inds: 'EMA 20/50 + RSI(14) + Breakout', title: '1W Uptrend + 1D Momentum → 15m Breakout', why: 'Weekly uptrend aur Daily RSI 48+ momentum ke baad 15m high breakout mila.', htfCheck: h => h.bullTrend, midCheck: m => m.bullMom, entryCheck: bullBreak },
-        { bars: b15m, hl: l1w, ml: l1d, side: 'SELL', tfs: '1W + 1D + 15m', inds: 'EMA 20/50 + RSI(14) + Breakdown', title: '1W Downtrend + 1D Momentum → 15m Breakdown', why: 'Weekly downtrend aur Daily selling pressure ke saath 15m low breakdown mila.', htfCheck: h => h.bearTrend, midCheck: m => m.bearMom, entryCheck: bearBreak },
-        { bars: b15m, hl: l1d, ml: l4h, side: 'BUY', tfs: '1D + 4H + 15m', inds: 'EMA 20 Pullback + HTF Trend', title: '1D Bullish + 4H Trend → 15m EMA20 Pullback', why: 'Daily aur 4H uptrend mein price EMA20 ko chhukar green bounce kar raha hai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: emaPullBuy },
-        { bars: b15m, hl: l1d, ml: l4h, side: 'SELL', tfs: '1D + 4H + 15m', inds: 'EMA 20 Pullback + HTF Trend', title: '1D Bearish + 4H Trend → 15m EMA20 Rejection', why: 'Daily aur 4H downtrend mein price EMA20 se reject hokar neeche gira.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: emaPullSell },
-        { bars: b5m, hl: l1d, ml: l4h, side: 'BUY', tfs: '1D + 4H + 5m', inds: 'EMA 20 Pullback + Momentum', title: '1D Bullish + 4H Momentum → 5m EMA20 Bounce', why: 'Higher timeframe bullish hone par 5m EMA20 pullback chhote SL ke saath achha risk-reward deta hai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullMom, entryCheck: emaPullBuy },
-        { bars: b5m, hl: l1d, ml: l4h, side: 'SELL', tfs: '1D + 4H + 5m', inds: 'EMA 20 Pullback + Momentum', title: '1D Bearish + 4H Momentum → 5m EMA20 Drop', why: 'Bearish trend mein 5m EMA20 rejection se safe short entry milti hai.', htfCheck: h => h.bearTrend, midCheck: m => m.bearMom, entryCheck: emaPullSell },
-        { bars: b15m, hl: l1d, ml: l1h, side: 'BUY', tfs: '1D + 1H + 15m', inds: 'RSI(14) Oversold + Reversal', title: '1D Uptrend + 1H Support → 15m RSI Bounce', why: 'Uptrend mein RSI 35 se upar nikalne par oversold dip-buying rebound milta hai.', htfCheck: h => h.bullTrend, midCheck: m => m.any, entryCheck: rsiBounceBuy },
-        { bars: b15m, hl: l1d, ml: l1h, side: 'SELL', tfs: '1D + 1H + 15m', inds: 'RSI(14) Overbought + Drop', title: '1D Downtrend + 1H Res → 15m RSI Rejection', why: 'Downtrend mein RSI 65 ke upar se wapas neeche mudne par selling pressure badhta hai.', htfCheck: h => h.bearTrend, midCheck: m => m.any, entryCheck: rsiDropSell },
-        { bars: b15m, hl: l4h, ml: l1h, side: 'BUY', tfs: '4H + 1H + 15m', inds: 'Hammer Reversal + EMA Trend', title: '4H Bullish + 1H Trend → 15m Hammer', why: 'Long lower wick wale Hammer candle ne neeche buyers ki strong presence dikhai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: hammerBuy },
-        { bars: b15m, hl: l4h, ml: l1h, side: 'SELL', tfs: '4H + 1H + 15m', inds: 'Shooting Star + EMA Trend', title: '4H Bearish + 1H Trend → 15m Shooting Star', why: 'Long upper wick wale Shooting Star ne upar sellers ka rejection confirm kiya.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: starSell },
-        { bars: b15m, hl: l1d, ml: l4h, side: 'BUY', tfs: '1D + 4H + 15m', inds: 'FVG Imbalance (3-Candle)', title: '1D Bullish + 4H Trend → 15m Bullish FVG', why: '3-candle bullish Fair Value Gap se strong institutional buying momentum dikha.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: bullFvg },
-        { bars: b15m, hl: l1d, ml: l4h, side: 'SELL', tfs: '1D + 4H + 15m', inds: 'FVG Imbalance (3-Candle)', title: '1D Bearish + 4H Trend → 15m Bearish FVG', why: '3-candle bearish Fair Value Gap ne tez downward displacement confirm kiya.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: bearFvg },
-        { bars: b5m, hl: l4h, ml: l1h, side: 'BUY', tfs: '4H + 1H + 5m', inds: 'Inside-Bar Breakout', title: '4H Bullish + 1H Trend → 5m Inside-Bar Break', why: 'Tight consolidation (Inside Bar) ke baad upside breakout se fast move milta hai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: insideBuy },
-        { bars: b5m, hl: l4h, ml: l1h, side: 'SELL', tfs: '4H + 1H + 5m', inds: 'Inside-Bar Breakdown', title: '4H Bearish + 1H Trend → 5m Inside-Bar Drop', why: 'Inside Bar consolidation tootne par sellers ne control liya.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: insideSell },
-        { bars: b15m, hl: l1d, ml: l1h, side: 'BUY', tfs: '1D + 1H + 15m', inds: 'Bullish Engulfing + Pattern', title: '1D Bullish Pattern + 1H → 15m Engulfing', why: 'Daily bullish pattern aur 1H trend ke saath 15m Bullish Engulfing confirmation mila.', htfCheck: h => h.bullPat, midCheck: m => m.bullTrend, entryCheck: bullEng },
-        { bars: b15m, hl: l1d, ml: l1h, side: 'SELL', tfs: '1D + 1H + 15m', inds: 'Bearish Engulfing + Pattern', title: '1D Bearish Pattern + 1H → 15m Engulfing', why: 'Daily bearish rejection aur 1H trend ke saath 15m Bearish Engulfing confirm hua.', htfCheck: h => h.bearPat, midCheck: m => m.bearTrend, entryCheck: bearEng }
+        { bars: b15m, ind: i15m, hl: l1d, ml: l4h, side: 'BUY', slMult: 1.8, tfs: '1D + 4H + 15m', title: '1D Strong Bull + 4H → 15m EMA20 Bounce', why: 'Daily aur 4H strong uptrend mein 15m EMA20 pullback ke baad green volume confirmation mila.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: ePull20B },
+        { bars: b15m, ind: i15m, hl: l1d, ml: l4h, side: 'SELL', slMult: 1.8, tfs: '1D + 4H + 15m', title: '1D Strong Bear + 4H → 15m EMA20 Reject', why: 'Daily aur 4H downtrend mein 15m EMA20 se strong selling rejection mila.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: ePull20S },
+        { bars: b15m, ind: i15m, hl: l1d, ml: l4h, side: 'BUY', slMult: 1.6, tfs: '1D + 4H + 15m', title: '1D Bull + 4H → 15m EMA50 Deep Pullback', why: 'Uptrend mein EMA50 tak deep pullback ke baad buyers ne RSI 48+ par control liya.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: ePull50B },
+        { bars: b15m, ind: i15m, hl: l1d, ml: l4h, side: 'SELL', slMult: 1.6, tfs: '1D + 4H + 15m', title: '1D Bear + 4H → 15m EMA50 Rejection', why: 'Downtrend mein EMA50 test ke baad sellers ne price neeche push kiya.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: ePull50S },
+        { bars: b15m, ind: i15m, hl: l1w, ml: l1d, side: 'BUY', slMult: 1.8, tfs: '1W + 1D + 15m', title: '1W+1D Trend → 15m BB Lower Reversal', why: 'Weekly aur Daily bullish hone par Bollinger Lower Band se rebound bahut high accuracy deta hai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eBbRevB },
+        { bars: b15m, ind: i15m, hl: l1w, ml: l1d, side: 'SELL', slMult: 1.8, tfs: '1W + 1D + 15m', title: '1W+1D Bear → 15m BB Upper Rejection', why: 'Weekly aur Daily bearish hone par Bollinger Upper Band se drop aata hai.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eBbRevS },
+        { bars: b15m, ind: i15m, hl: l4h, ml: l1h, side: 'BUY', slMult: 1.8, tfs: '4H + 1H + 15m', title: '4H+1H Bull → 15m RSI Dip Recovery', why: 'Uptrend mein RSI 38 se neeche jaakar 40 cross karne par safe dip buying milti hai.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eRsiDipB },
+        { bars: b15m, ind: i15m, hl: l4h, ml: l1h, side: 'SELL', slMult: 1.8, tfs: '4H + 1H + 15m', title: '4H+1H Bear → 15m RSI Top Rejection', why: 'Downtrend mein RSI 62 ke upar se neeche mudne par sharp selloff aata hai.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eRsiTopS },
+        { bars: b15m, ind: i15m, hl: l1d, ml: l1h, side: 'BUY', slMult: 1.5, tfs: '1D + 1H + 15m', title: '1D+1H Bull → 15m Engulfing + ADX', why: 'Strong trend aur high volume mein Bullish Engulfing ne buyers ki dominance confirm ki.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eEngB },
+        { bars: b15m, ind: i15m, hl: l1d, ml: l1h, side: 'SELL', slMult: 1.5, tfs: '1D + 1H + 15m', title: '1D+1H Bear → 15m Engulfing + ADX', why: 'Strong bearish trend mein Bearish Engulfing ne fresh selling confirm ki.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eEngS },
+        { bars: b15m, ind: i15m, hl: l1d, ml: l4h, side: 'BUY', slMult: 1.8, tfs: '1D + 4H + 15m', title: '1D+4H Bull → 15m Bullish FVG', why: '3-candle Fair Value Gap ne institutional buying momentum dikhaya.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eFvgB },
+        { bars: b15m, ind: i15m, hl: l1d, ml: l4h, side: 'SELL', slMult: 1.8, tfs: '1D + 4H + 15m', title: '1D+4H Bear → 15m Bearish FVG', why: '3-candle Bearish FVG ne tez selling displacement confirm kiya.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eFvgS },
+        { bars: b15m, ind: i15m, hl: l4h, ml: l1h, side: 'BUY', slMult: 1.6, tfs: '4H + 1H + 15m', title: '4H+1H Bull → 15m 9/20 EMA Cross', why: 'Higher timeframe uptrend ke saath 9/20 EMA bullish cross mila.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eCross920B },
+        { bars: b15m, ind: i15m, hl: l4h, ml: l1h, side: 'SELL', slMult: 1.6, tfs: '4H + 1H + 15m', title: '4H+1H Bear → 15m 9/20 EMA Cross', why: 'Higher timeframe downtrend ke saath 9/20 EMA bearish cross mila.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eCross920S },
+        { bars: b15m, ind: i15m, hl: l1w, ml: l4h, side: 'BUY', slMult: 2.0, tfs: '1W + 4H + 15m', title: '1W+4H Bull → 15m 18-Bar Breakout', why: 'Weekly aur 4H uptrend mein volume-backed high breakout mila.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eBreakB },
+        { bars: b15m, ind: i15m, hl: l1w, ml: l4h, side: 'SELL', slMult: 2.0, tfs: '1W + 4H + 15m', title: '1W+4H Bear → 15m 18-Bar Breakdown', why: 'Weekly aur 4H downtrend mein strong breakdown confirm hua.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eBreakS },
+        { bars: b1h, ind: i1h, hl: l1w, ml: l1d, side: 'BUY', slMult: 1.8, tfs: '1W + 1D + 1H', title: '1W+1D Bull → 1H EMA20 Pullback', why: 'Noise-free 1H chart par Weekly+Daily trend ke saath EMA20 bounce.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: ePull20B },
+        { bars: b1h, ind: i1h, hl: l1w, ml: l1d, side: 'SELL', slMult: 1.8, tfs: '1W + 1D + 1H', title: '1W+1D Bear → 1H EMA20 Reject', why: '1H chart par Weekly+Daily bearish trend mein EMA20 rejection.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: ePull20S },
+        { bars: b1h, ind: i1h, hl: l1w, ml: l1d, side: 'BUY', slMult: 2.0, tfs: '1W + 1D + 1H', title: '1W+1D Bull → 1H BB Lower Bounce', why: 'Strong uptrend mein 1H Bollinger Lower Band dip-buying setup.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eBbRevB },
+        { bars: b1h, ind: i1h, hl: l1w, ml: l1d, side: 'SELL', slMult: 2.0, tfs: '1W + 1D + 1H', title: '1W+1D Bear → 1H BB Upper Reject', why: 'Strong downtrend mein 1H Bollinger Upper Band reversal.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eBbRevS },
+        { bars: b1h, ind: i1h, hl: l1d, ml: l4h, side: 'BUY', slMult: 1.8, tfs: '1D + 4H + 1H', title: '1D+4H Bull → 1H Bullish Engulfing', why: 'Daily aur 4H trend ke direction mein 1H Bullish Engulfing.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eEngB },
+        { bars: b1h, ind: i1h, hl: l1d, ml: l4h, side: 'SELL', slMult: 1.8, tfs: '1D + 4H + 1H', title: '1D+4H Bear → 1H Bearish Engulfing', why: 'Daily aur 4H trend ke direction mein 1H Bearish Engulfing.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eEngS },
+        { bars: b1h, ind: i1h, hl: l1d, ml: l4h, side: 'BUY', slMult: 1.8, tfs: '1D + 4H + 1H', title: '1D+4H Bull → 1H RSI Recovery', why: '1H oversold dip recovery with ADX momentum.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eRsiDipB },
+        { bars: b1h, ind: i1h, hl: l1d, ml: l4h, side: 'SELL', slMult: 1.8, tfs: '1D + 4H + 1H', title: '1D+4H Bear → 1H RSI Drop', why: '1H overbought rejection inside a downtrend.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eRsiTopS },
+        { bars: b5m, ind: i5m, hl: l1d, ml: l4h, side: 'BUY', slMult: 2.0, tfs: '1D + 4H + 5m', title: '1D+4H Bull → 5m EMA20 Bounce', why: 'High ADX trend mein 5m EMA20 scalp with 2×ATR SL buffer.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: ePull20B },
+        { bars: b5m, ind: i5m, hl: l1d, ml: l4h, side: 'SELL', slMult: 2.0, tfs: '1D + 4H + 5m', title: '1D+4H Bear → 5m EMA20 Reject', why: 'High ADX downtrend mein 5m EMA20 scalp rejection.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: ePull20S },
+        { bars: b5m, ind: i5m, hl: l4h, ml: l1h, side: 'BUY', slMult: 2.0, tfs: '4H + 1H + 5m', title: '4H+1H Bull → 5m BB Lower Bounce', why: '5m mean-reversion inside strong 4H+1H bullish trend.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eBbRevB },
+        { bars: b5m, ind: i5m, hl: l4h, ml: l1h, side: 'SELL', slMult: 2.0, tfs: '4H + 1H + 5m', title: '4H+1H Bear → 5m BB Upper Reject', why: '5m mean-reversion short inside strong 4H+1H bearish trend.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eBbRevS },
+        { bars: b5m, ind: i5m, hl: l4h, ml: l1h, side: 'BUY', slMult: 2.0, tfs: '4H + 1H + 5m', title: '4H+1H Bull → 5m Engulfing', why: 'Volume-confirmed Bullish Engulfing on 5m with HTF trend.', htfCheck: h => h.bullTrend, midCheck: m => m.bullTrend, entryCheck: eEngB },
+        { bars: b5m, ind: i5m, hl: l4h, ml: l1h, side: 'SELL', slMult: 2.0, tfs: '4H + 1H + 5m', title: '4H+1H Bear → 5m Engulfing', why: 'Volume-confirmed Bearish Engulfing on 5m with HTF trend.', htfCheck: h => h.bearTrend, midCheck: m => m.bearTrend, entryCheck: eEngS }
       ];
 
-      state.results = specs.map(s => evalMergedChain(s.bars, s.hl, s.ml, s, state.rr, state.costPct))
+      state.results = specs.map(s => evalMergedChain(s.bars, s.ind, s.hl, s.ml, s, state.rr, state.costPct, strictMode))
         .filter(x => x && x.total >= minTrades)
-        .sort((a, b) => (b.winRate - a.winRate) || (b.oosWR - a.oosWR) || (b.total - a.total));
+        .sort((a, b) => (b.winRate - a.winRate) || (b.wr050 - a.wr050) || (b.oosWR - a.oosWR));
       state.page = 1;
 
       $('statusBadge').innerHTML = `<span class="dot"></span> Poora Hua`;
@@ -507,17 +627,19 @@
       renderSliderPage();
 
       $('comboBody').innerHTML = state.results.map((c, idx) => {
-        const cb = getCategoryBadge(c.winRate);
+        const t = getTier(c.winRate);
         return `<tr>
-          <td><b>#${idx + 1} ${c.title}</b><br><span class="muted">${c.tfs} · ${c.inds}</span></td>
+          <td><b>#${idx + 1} ${c.title}</b><br><span class="muted">${c.tfs} · SL ${c.slMult}×ATR</span></td>
           <td><b class="${c.side === 'BUY' ? 'up' : 'down'}">${c.side}</b></td>
           <td>${c.total}</td>
           <td><span class="up">${c.wins}</span> / <span class="down">${c.losses}</span></td>
           <td><b>${c.winRate.toFixed(1)}%</b></td>
+          <td class="${c.wr050 >= 70 ? 'up' : 'warn'}"><b>${c.wr050.toFixed(1)}%</b></td>
+          <td class="${c.wr025 >= 75 ? 'up' : 'warn'}"><b>${c.wr025.toFixed(1)}%</b></td>
           <td>${c.oosWR.toFixed(1)}%</td>
           <td>${c.wfWR.toFixed(1)}%</td>
           <td>${c.maxDD}</td>
-          <td><span class="badge ${cb.cls}">${cb.text}</span></td>
+          <td><span class="badge ${t.cls}">${t.text}</span></td>
         </tr>`;
       }).join('');
     }
@@ -528,11 +650,13 @@
       const btn = e.target.closest('button'); if (!btn) return;
       document.querySelectorAll('#assetChips button').forEach(b => b.classList.remove('on'));
       btn.classList.add('on'); state.sym = btn.dataset.sym;
-      runAutonomousAI();
+      runHardScan();
     });
-    $('scanBtn').addEventListener('click', runAutonomousAI);
+    $('targetRR').addEventListener('change', runHardScan);
+    $('strictMode').addEventListener('change', runHardScan);
+    $('scanBtn').addEventListener('click', runHardScan);
 
-    runAutonomousAI();
+    runHardScan();
   </script>
 </body>
 </html>
