@@ -41,7 +41,7 @@
     .badge.buy { background: rgba(52,211,153,.22); border-color: var(--up); color: var(--up); font-weight: 700; }
     .badge.sell { background: rgba(251,113,133,.20); border-color: var(--down); color: var(--down); font-weight: 700; }
     .badge.wait { background: rgba(251,191,36,.18); border-color: var(--warn); color: var(--warn); font-weight: 700; }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.3s infinite; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.0s infinite; }
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
     button, select, input {
@@ -85,7 +85,7 @@
     <div class="card">
       <div class="head">
         <h1>📡 Forex Live Trade — Real-Time Entry</h1>
-        <span class="badge live" id="statusBadge"><span class="dot"></span> Live Syncing</span>
+        <span class="badge live" id="statusBadge"><span class="dot"></span> Live Tick</span>
       </div>
 
       <div class="chips" id="assetChips">
@@ -117,11 +117,11 @@
             <option value="2.0">2.0× ATR (Safe Buffer)</option>
           </select>
         </label>
-        <label>Auto Refresh
+        <label>Candle Scan Speed
           <select id="autoSec">
-            <option value="3" selected>Har 3 Second (TradingView Sync)</option>
-            <option value="5">Har 5 Second (Fast)</option>
-            <option value="10">Har 10 Second</option>
+            <option value="1">Har 1 Second (Ultra Fast)</option>
+            <option value="3" selected>Har 3 Second (Smooth)</option>
+            <option value="5">Har 5 Second (Light)</option>
           </select>
         </label>
         <label style="justify-content:flex-end;">
@@ -130,8 +130,8 @@
       </div>
 
       <div class="live-bar">
-        <span><span class="dot"></span> <b>Live Price (IST):</b> <span id="liveRate">Loading...</span></span>
-        <span class="muted" id="lastSync">Sync pending...</span>
+        <span><span class="dot"></span> <b>Live Price (IST):</b> <span id="liveRate">Connecting...</span></span>
+        <span class="muted" id="lastSync">WebSocket syncing...</span>
       </div>
     </div>
 
@@ -183,7 +183,7 @@
       if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
     });
 
-    const state = { sym: 'XAUUSD', timer: null, busy: false, lastSource: '' };
+    const state = { sym: 'XAUUSD', timer: null, busy: false, lastSource: '', ws: null, livePrice: null, liveSrc: '', lastTickPrice: null };
     const $ = id => document.getElementById(id);
 
     function getISTParts(ts) {
@@ -203,10 +203,58 @@
     }
     function fmtIST(ts) {
       const p = getISTParts(ts);
-      return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute}:${p.second} IST`;
+      const ms = String(new Date(ts).getMilliseconds()).padStart(3, '0');
+      return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute}:${p.second}.${ms} IST`;
     }
     function fmtPrice(n) {
       return Number(n).toFixed(2);
+    }
+
+    function updateLivePriceUI(price, src) {
+      if (!Number.isFinite(price)) return;
+      const cls = state.lastTickPrice === null ? 'up' : (price >= state.lastTickPrice ? 'up' : 'down');
+      state.lastTickPrice = price;
+      state.livePrice = price;
+      state.liveSrc = src || state.liveSrc || 'Live';
+      $('liveRate').innerHTML = `<b class="${cls}">$${fmtPrice(price)}</b> <span class="muted">(${state.liveSrc})</span>`;
+      $('lastSync').textContent = `Tick: ${fmtIST(Date.now())}`;
+      const liveCardPrice = document.getElementById('liveCardPrice');
+      if (liveCardPrice) liveCardPrice.textContent = `$${fmtPrice(price)}`;
+    }
+
+    // Millisecond WebSocket live stream for BTCUSD / ETHUSD (Coinbase USD - matches TradingView)
+    function connectLiveWS(sym) {
+      if (state.ws) {
+        try { state.ws.close(); } catch {}
+        state.ws = null;
+      }
+      if (sym === 'XAUUSD') return;
+      const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
+      try {
+        const ws = new WebSocket('wss://ws-feed.exchange.coinbase.com');
+        state.ws = ws;
+        ws.onopen = () => {
+          ws.send(JSON.stringify({
+            type: 'subscribe',
+            product_ids: [product],
+            channels: ['ticker']
+          }));
+          $('statusBadge').innerHTML = `<span class="dot"></span> WS LIVE (ms)`;
+        };
+        ws.onmessage = (ev) => {
+          if (state.sym !== sym) return;
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'ticker' && msg.price) {
+              const p = parseFloat(msg.price);
+              if (Number.isFinite(p)) updateLivePriceUI(p, 'Coinbase WS USD');
+            }
+          } catch {}
+        };
+        ws.onerror = () => {
+          $('statusBadge').innerHTML = `<span class="dot"></span> Live Sync`;
+        };
+      } catch {}
     }
 
     function calcEMA(closes, len) {
@@ -250,19 +298,21 @@
       }
     }
 
-    // Real-time spot USD price to match TradingView USD charts (BTCUSD, ETHUSD, XAUUSD)
     async function fetchSpotUSD(sym) {
       if (sym === 'BTCUSD' || sym === 'ETHUSD') {
+        if (state.ws && state.ws.readyState === 1 && state.livePrice) {
+          return { price: state.livePrice, src: 'Coinbase WS USD' };
+        }
         const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
         try {
-          const j = await fetchWithTimeout(`https://api.coinbase.com/v2/prices/${product}/spot`, 2200);
+          const j = await fetchWithTimeout(`https://api.coinbase.com/v2/prices/${product}/spot`, 2000);
           const amt = parseFloat(j?.data?.amount);
           if (Number.isFinite(amt)) return { price: amt, src: 'Coinbase USD' };
         } catch {}
       }
       if (sym === 'XAUUSD') {
         try {
-          const j = await fetchWithTimeout('/api/xauusd-live?tf=5m', 2500);
+          const j = await fetchWithTimeout('/api/xauusd-live?tf=5m', 2200);
           const amt = parseFloat(j?.latestPrice);
           if (Number.isFinite(amt)) return { price: amt, src: 'Gold Live (GC=F)' };
         } catch {}
@@ -271,7 +321,6 @@
     }
 
     async function fetchCandles(sym, tf, limit = 120) {
-      // Exact USD spot candles from Coinbase for BTCUSD & ETHUSD
       if (sym !== 'XAUUSD') {
         const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
         const granMap = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
@@ -290,7 +339,6 @@
         }
       }
 
-      // Fast fallback: Binance Vision / Binance API
       const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
       const hosts = [
         'https://data-api.binance.vision',
@@ -323,7 +371,6 @@
       const slMult = parseFloat($('slMult').value) || 1.5;
 
       try {
-        $('statusBadge').innerHTML = `<span class="dot"></span> Fast Scan...`;
         const [bars, htfBars, spot] = await Promise.all([
           fetchCandles(state.sym, tf, 120),
           fetchCandles(state.sym, tf === '5m' ? '1h' : '4h', 100),
@@ -337,10 +384,9 @@
 
         const last = bars[bars.length - 1];
         const prev = bars[bars.length - 2];
-        const displayPrice = spot?.price ?? last.c;
+        const displayPrice = spot?.price ?? state.livePrice ?? last.c;
         const srcLabel = spot?.src ?? (state.lastSource || 'Live');
-        $('liveRate').innerHTML = `<b class="up">$${fmtPrice(displayPrice)}</b> <span class="muted">(${srcLabel})</span>`;
-        $('lastSync').textContent = `Last update: ${fmtIST(Date.now())}`;
+        updateLivePriceUI(displayPrice, srcLabel);
 
         const closes = bars.map(x => x.c);
         const ema9 = calcEMA(closes, 9);
@@ -381,7 +427,9 @@
           signals.push({ name: 'Live RSI Overbought Drop', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'RSI 62 se upar jaakar wapas neeche mud raha hai aur red candle rejection mila hai.' });
         }
 
-        $('statusBadge').innerHTML = `<span class="dot"></span> Live Active`;
+        if (!(state.ws && state.ws.readyState === 1)) {
+          $('statusBadge').innerHTML = `<span class="dot"></span> Live Active`;
+        }
         $('signalCount').textContent = signals.length ? `${signals.length} Live Entry Active` : 'Wait Mode';
 
         if (!signals.length) {
@@ -393,12 +441,12 @@
             </div>
             <div class="kpi-grid">
               <div class="kpi"><div class="k-lbl">HTF Trend</div><div class="k-val">${bias}</div></div>
-              <div class="kpi"><div class="k-lbl">Live Price</div><div class="k-val">$${fmtPrice(displayPrice)}</div></div>
+              <div class="kpi"><div class="k-lbl">Live Price</div><div class="k-val" id="liveCardPrice">$${fmtPrice(displayPrice)}</div></div>
               <div class="kpi"><div class="k-lbl">RSI (14)</div><div class="k-val">${rsi[i].toFixed(1)}</div></div>
               <div class="kpi"><div class="k-lbl">ATR (14)</div><div class="k-val">${fmtPrice(curAtr)}</div></div>
             </div>
             <div class="logic-box">
-              <b>💡 Status:</b> Market abhi entry zone par nahi hai. Auto-refresh har ${$('autoSec').value} second mein live candle check kar raha hai — jaise hi clean entry banegi, yahan BUY/SELL card aa jayega.
+              <b>💡 Status:</b> BTC/ETH par millisecond WebSocket live chal raha hai. Jaise hi clean entry banegi, yahan BUY/SELL card aa jayega.
             </div>
           </div>`;
           return;
@@ -446,7 +494,11 @@
     $('assetChips').addEventListener('click', e => {
       const btn = e.target.closest('button'); if (!btn) return;
       document.querySelectorAll('#assetChips button').forEach(b => b.classList.remove('on'));
-      btn.classList.add('on'); state.sym = btn.dataset.sym;
+      btn.classList.add('on');
+      state.sym = btn.dataset.sym;
+      state.livePrice = null;
+      state.lastTickPrice = null;
+      connectLiveWS(state.sym);
       checkLiveTrades();
     });
     $('liveTF').addEventListener('change', checkLiveTrades);
@@ -455,6 +507,7 @@
     $('autoSec').addEventListener('change', () => { resetTimer(); checkLiveTrades(); });
     $('refreshBtn').addEventListener('click', checkLiveTrades);
 
+    connectLiveWS(state.sym);
     checkLiveTrades();
     resetTimer();
   </script>
