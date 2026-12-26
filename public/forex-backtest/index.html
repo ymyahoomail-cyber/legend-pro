@@ -58,6 +58,10 @@
       border: 1px solid var(--up); border-radius: 12px; padding: 11px 12px;
       font-size: 13px; line-height: 1.5;
     }
+    .hist-box {
+      background: linear-gradient(135deg, rgba(251,191,36,.10), rgba(52,211,153,.10));
+      border: 1px solid var(--warn); border-radius: 12px; padding: 11px 12px;
+    }
     .rank-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 8px; margin-top: 8px; }
     .rank-card {
       background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px;
@@ -102,7 +106,6 @@
         <button data-tf="1M">Monthly</button>
       </div>
 
-      <!-- Searchable All Indicators Dropdown Box -->
       <div class="ind-box">
         <label id="indCountLabel">Search Indicator (Loading...)
           <input id="indSearch" type="text" placeholder="Type SMC, FVG, UT Bot, RSI, EMA..." />
@@ -118,6 +121,14 @@
             <option value="both">Both (Call + Put)</option>
             <option value="call">CALL (Long / High Break)</option>
             <option value="put">PUT (Short / Low Break)</option>
+          </select>
+        </label>
+        <label>Max Live Data
+          <select id="maxCandles">
+            <option value="1000">1,000 Candles (Fast)</option>
+            <option value="3000">3,000 Candles</option>
+            <option value="5000">5,000 Candles</option>
+            <option value="10000" selected>10,000 Candles (Max)</option>
           </select>
         </label>
         <label>Period / Val 1
@@ -143,13 +154,23 @@
       </div>
     </div>
 
+    <!-- Full 2017-2026 Historical Summary Card (Connected to GitHub JSONs) -->
+    <div class="card" id="histCard" style="display:none;">
+      <div class="head" style="margin-bottom:6px;">
+        <strong>📊 Full Multi-Year Archive (2017–2026) — Supertrend (6, 1.5)</strong>
+        <span class="badge top" id="histBadge">Loaded</span>
+      </div>
+      <div class="hist-box" id="histSummary"></div>
+      <div class="rank-grid" id="histGrid"></div>
+    </div>
+
     <div class="card">
       <div class="ai-box" id="aiSummary">Real live market data load ho raha hai...</div>
     </div>
 
     <div class="card">
       <div class="head">
-        <strong>🏆 Candle Break Ranking (Best → Worst)</strong>
+        <strong>🏆 Live Candle Break Ranking (Best → Worst)</strong>
         <span class="badge" id="rankCount">0 signals</span>
       </div>
       <div class="rank-grid" id="rankGrid"></div>
@@ -217,169 +238,113 @@
 
     // 2. Full Technical + SMC + Price Action + Community-Style Indicator Library (100+ Real Indicators)
     const ALL_INDICATORS = [
-      // Core Trend & Moving Averages
-      'Supertrend',
-      'Future Supertrend',
-      'Supertrend (EMA Based)',
-      'Supertrend (SMA Based)',
-      'SMA (Simple Moving Average)',
-      'EMA (Exponential Moving Average)',
-      'WMA (Weighted Moving Average)',
-      'DEMA (Double EMA)',
-      'TEMA (Triple EMA)',
-      'HMA (Hull Moving Average)',
-      'VWMA (Volume Weighted MA)',
-      'SMMA / RMA (Smoothed MA)',
-      'KAMA (Kaufman Adaptive MA)',
-      'ALMA (Arnaud Legoux MA)',
-      'McGinley Dynamic',
-      'Zero Lag EMA (ZLEMA)',
-      'LSMA (Least Squares MA)',
-      'T3 Moving Average (Tillson)',
-      'FRAMA (Fractal Adaptive MA)',
-      'VIDYA (Variable Index Dynamic Avg)',
-      'JMA (Jurik Moving Average)',
-      'EMA Ribbon (9/21/50/200)',
-      'Golden / Death Cross (50/200)',
-      'Ichimoku Cloud',
-      'Parabolic SAR',
-      'Alligator (Bill Williams)',
-      'Aroon',
-      'Aroon Oscillator',
-      'ADX (Average Directional Index)',
-      'DMI (+DI / -DI)',
-      'Vortex Indicator',
-      'Zig Zag',
-      'Linear Regression Channel',
-      'HalfTrend',
-      'SSL Channel',
-      'Coral Trend Indicator',
-      'UT Bot Alerts',
-      'AlphaTrend',
-      'Nadaraya-Watson Envelope',
-      'Trend Magic',
-
-      // Smart Money Concepts (SMC) & Price Action
-      'SMC (Smart Money Concepts)',
-      'Order Block (OB)',
-      'Bullish / Bearish Order Block',
-      'Breaker Block',
-      'Mitigation Block',
-      'Fair Value Gap (FVG)',
-      'Inverse Fair Value Gap (IFVG)',
-      'Liquidity Sweep (Buy/Sell Side)',
-      'Equal Highs / Equal Lows (EQH/EQL)',
-      'Break of Structure (BOS)',
-      'Change of Character (CHoCH)',
-      'Market Structure Shift (MSS)',
-      'Inducement (IDM)',
-      'Premium / Discount Zones',
-      'Supply & Demand Zones',
-      'Support & Resistance (Auto)',
-      'Opening Range Breakout (ORB)',
-      'London Session Breakout',
-      'New York Session Breakout',
-      'Asian Session Range Sweep',
-      'Previous Day High/Low (PDH/PDL)',
-      'Previous Week High/Low (PWH/PWL)',
-      'Inside Bar Breakout',
-      'Outside Bar / Engulfing',
-      'Pin Bar / Hammer',
-      'Shooting Star / Inverted Hammer',
-      'Doji / Dragonfly / Gravestone',
-      'Morning Star / Evening Star',
-      'Three White Soldiers / Black Crows',
-      'Fair Value Gap Fill Strategy',
-
-      // Momentum & Oscillators
-      'RSI (Relative Strength Index)',
-      'RSI Divergence',
-      'Stochastic Oscillator',
-      'Stochastic RSI',
-      'MACD',
-      'MACD Histogram',
-      'MACD Zero-Lag',
-      'CCI (Commodity Channel Index)',
-      'Williams %R',
-      'ROC (Rate of Change)',
-      'Momentum',
-      'Awesome Oscillator (AO)',
-      'Accelerator Oscillator (AC)',
-      'Ultimate Oscillator',
-      'TRIX',
-      'TSI (True Strength Index)',
-      'Fisher Transform',
-      'Connors RSI',
-      'Chande Momentum Oscillator (CMO)',
-      'Squeeze Momentum (LazyBear)',
-      'WaveTrend Oscillator',
-      'Schaff Trend Cycle (STC)',
-      'QQE Mod',
-      'Coppock Curve',
-      'KST (Know Sure Thing)',
-      'Detrended Price Oscillator (DPO)',
-      'Balance of Power (BOP)',
-      'Elder Ray Index (Bull/Bear Power)',
-      'RVI (Relative Vigor Index)',
-      'DeMarker Indicator',
-      'Percent Price Oscillator (PPO)',
-
-      // Volatility & Channels
-      'Bollinger Bands',
-      'Bollinger Band Width',
-      'Bollinger %B',
-      'Keltner Channels',
-      'Donchian Channels',
-      'ATR (Average True Range)',
-      'ATR Trailing Stop',
-      'Standard Deviation',
-      'Chandelier Exit',
-      'Chaikin Volatility',
-      'Historical Volatility (HV)',
-      'Mass Index',
-      'Price Channel',
-      'Envelopes (MA)',
-      'Super Smoother',
-      'Gator Oscillator',
-      'Fractal (Bill Williams)',
-
-      // Volume & Order Flow
-      'VWAP',
-      'Anchored VWAP',
-      'OBV (On-Balance Volume)',
-      'MFI (Money Flow Index)',
-      'Chaikin Money Flow (CMF)',
-      'Chaikin Oscillator',
-      'Accumulation/Distribution (A/D)',
-      'Force Index',
-      'Ease of Movement (EOM)',
-      'Volume Profile (VPVR)',
-      'Volume Weighted MACD',
-      'Klinger Volume Oscillator',
-      'Negative Volume Index (NVI)',
-      'Positive Volume Index (PVI)',
-      'Price Volume Trend (PVT)',
-      'CVD (Cumulative Volume Delta)',
-      'Relative Volume (RVOL)',
-
-      // Pivots, Fibonacci & Chart Types
-      'Pivot Points (Standard)',
-      'Pivot Points (Camarilla)',
-      'Pivot Points (Fibonacci)',
-      'Pivot Points (Woodie)',
-      'Fibonacci Retracement',
-      'Fibonacci Extension',
-      'Auto Pitchfork (Andrews)',
-      'Gann Fan / Angles',
-      'Heikin Ashi',
-      'Renko',
-      'Kagi',
-      'Point & Figure'
+      'Supertrend', 'Future Supertrend', 'Supertrend (EMA Based)', 'Supertrend (SMA Based)',
+      'SMA (Simple Moving Average)', 'EMA (Exponential Moving Average)', 'WMA (Weighted Moving Average)',
+      'DEMA (Double EMA)', 'TEMA (Triple EMA)', 'HMA (Hull Moving Average)', 'VWMA (Volume Weighted MA)',
+      'SMMA / RMA (Smoothed MA)', 'KAMA (Kaufman Adaptive MA)', 'ALMA (Arnaud Legoux MA)',
+      'McGinley Dynamic', 'Zero Lag EMA (ZLEMA)', 'LSMA (Least Squares MA)', 'T3 Moving Average (Tillson)',
+      'FRAMA (Fractal Adaptive MA)', 'VIDYA (Variable Index Dynamic Avg)', 'JMA (Jurik Moving Average)',
+      'EMA Ribbon (9/21/50/200)', 'Golden / Death Cross (50/200)', 'Ichimoku Cloud', 'Parabolic SAR',
+      'Alligator (Bill Williams)', 'Aroon', 'Aroon Oscillator', 'ADX (Average Directional Index)',
+      'DMI (+DI / -DI)', 'Vortex Indicator', 'Zig Zag', 'Linear Regression Channel', 'HalfTrend',
+      'SSL Channel', 'Coral Trend Indicator', 'UT Bot Alerts', 'AlphaTrend', 'Nadaraya-Watson Envelope',
+      'Trend Magic', 'SMC (Smart Money Concepts)', 'Order Block (OB)', 'Bullish / Bearish Order Block',
+      'Breaker Block', 'Mitigation Block', 'Fair Value Gap (FVG)', 'Inverse Fair Value Gap (IFVG)',
+      'Liquidity Sweep (Buy/Sell Side)', 'Equal Highs / Equal Lows (EQH/EQL)', 'Break of Structure (BOS)',
+      'Change of Character (CHoCH)', 'Market Structure Shift (MSS)', 'Inducement (IDM)',
+      'Premium / Discount Zones', 'Supply & Demand Zones', 'Support & Resistance (Auto)',
+      'Opening Range Breakout (ORB)', 'London Session Breakout', 'New York Session Breakout',
+      'Asian Session Range Sweep', 'Previous Day High/Low (PDH/PDL)', 'Previous Week High/Low (PWH/PWL)',
+      'Inside Bar Breakout', 'Outside Bar / Engulfing', 'Pin Bar / Hammer', 'Shooting Star / Inverted Hammer',
+      'Doji / Dragonfly / Gravestone', 'Morning Star / Evening Star', 'Three White Soldiers / Black Crows',
+      'Fair Value Gap Fill Strategy', 'RSI (Relative Strength Index)', 'RSI Divergence',
+      'Stochastic Oscillator', 'Stochastic RSI', 'MACD', 'MACD Histogram', 'MACD Zero-Lag',
+      'CCI (Commodity Channel Index)', 'Williams %R', 'ROC (Rate of Change)', 'Momentum',
+      'Awesome Oscillator (AO)', 'Accelerator Oscillator (AC)', 'Ultimate Oscillator', 'TRIX',
+      'TSI (True Strength Index)', 'Fisher Transform', 'Connors RSI', 'Chande Momentum Oscillator (CMO)',
+      'Squeeze Momentum (LazyBear)', 'WaveTrend Oscillator', 'Schaff Trend Cycle (STC)', 'QQE Mod',
+      'Coppock Curve', 'KST (Know Sure Thing)', 'Detrended Price Oscillator (DPO)',
+      'Balance of Power (BOP)', 'Elder Ray Index (Bull/Bear Power)', 'RVI (Relative Vigor Index)',
+      'DeMarker Indicator', 'Percent Price Oscillator (PPO)', 'Bollinger Bands', 'Bollinger Band Width',
+      'Bollinger %B', 'Keltner Channels', 'Donchian Channels', 'ATR (Average True Range)',
+      'ATR Trailing Stop', 'Standard Deviation', 'Chandelier Exit', 'Chaikin Volatility',
+      'Historical Volatility (HV)', 'Mass Index', 'Price Channel', 'Envelopes (MA)', 'Super Smoother',
+      'Gator Oscillator', 'Fractal (Bill Williams)', 'VWAP', 'Anchored VWAP', 'OBV (On-Balance Volume)',
+      'MFI (Money Flow Index)', 'Chaikin Money Flow (CMF)', 'Chaikin Oscillator',
+      'Accumulation/Distribution (A/D)', 'Force Index', 'Ease of Movement (EOM)',
+      'Volume Profile (VPVR)', 'Volume Weighted MACD', 'Klinger Volume Oscillator',
+      'Negative Volume Index (NVI)', 'Positive Volume Index (PVI)', 'Price Volume Trend (PVT)',
+      'CVD (Cumulative Volume Delta)', 'Relative Volume (RVOL)', 'Pivot Points (Standard)',
+      'Pivot Points (Camarilla)', 'Pivot Points (Fibonacci)', 'Pivot Points (Woodie)',
+      'Fibonacci Retracement', 'Fibonacci Extension', 'Auto Pitchfork (Andrews)', 'Gann Fan / Angles',
+      'Heikin Ashi', 'Renko', 'Kagi', 'Point & Figure'
     ];
 
-    const state = { sym: 'XAUUSD', tf: '5m', ind: 'Supertrend', csvCandles: null };
+    const state = { sym: 'XAUUSD', tf: '5m', ind: 'Supertrend', csvCandles: null, hist1m: null, histOther: null };
     const $ = id => document.getElementById(id);
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    function ordinal(n) {
+      if (n === 2) return '2nd';
+      if (n === 3) return '3rd';
+      return `${n}th`;
+    }
+
+    // Load pre-computed 2017-2026 JSON summaries once
+    async function loadHistoricalSummaries() {
+      try {
+        const [r1, ro] = await Promise.allSettled([
+          fetch('./btc_eth_1m_summary.json'),
+          fetch('./btc_eth_other_tf_summary.json')
+        ]);
+        if (r1.status === 'fulfilled' && r1.value.ok) state.hist1m = await r1.value.json();
+        if (ro.status === 'fulfilled' && ro.value.ok) state.histOther = await ro.value.json();
+        renderHistoricalArchive();
+      } catch {}
+    }
+
+    function renderHistoricalArchive() {
+      const card = $('histCard');
+      const pair = state.sym === 'BTCUSD' ? 'BTCUSDT' : state.sym === 'ETHUSD' ? 'ETHUSDT' : null;
+      if (!pair) { card.style.display = 'none'; return; }
+
+      let block = null;
+      let rangeTxt = '2017-08 to 2026-11';
+      if (state.tf === '1m' && state.hist1m?.symbols?.[pair]) {
+        const s = state.hist1m.symbols[pair];
+        rangeTxt = s.range || rangeTxt;
+        block = { totalCandles: s.totalCandles, monthsLoaded: s.monthsLoaded, breakdown: s.breakdown || [] };
+      } else if (state.histOther?.symbols?.[pair]?.timeframes?.[state.tf]) {
+        const s = state.histOther.symbols[pair];
+        rangeTxt = s.range || rangeTxt;
+        block = s.timeframes[state.tf];
+      }
+
+      if (!block || !block.breakdown?.length) {
+        card.style.display = 'none';
+        return;
+      }
+
+      card.style.display = 'block';
+      const totalTrades = block.breakdown.reduce((a, x) => a + x.total, 0);
+      const totalWins = block.breakdown.reduce((a, x) => a + x.win, 0);
+      const overallWR = totalTrades ? ((totalWins / totalTrades) * 100).toFixed(2) : '0.00';
+      $('histBadge').textContent = `${Number(block.totalCandles || 0).toLocaleString()} Candles`;
+      $('histSummary').innerHTML =
+        `<b>${state.sym} (${state.tf}) · Range: ${rangeTxt}</b> (${block.monthsLoaded || 'All'} months)<br>` +
+        `Total Historical Closed Trades: <b>${totalTrades.toLocaleString()}</b> · Overall Win Rate: <b class="up">${overallWR}%</b>`;
+
+      $('histGrid').innerHTML = block.breakdown.map((g, i) => `
+        <div class="rank-card ${i === 0 ? 'best' : ''}">
+          <div class="rk-top">
+            <strong>#${i + 1} ${ordinal(g.breakCandle)} Candle</strong>
+            <span class="badge ${i === 0 ? 'top' : ''}">${g.winRate}% Win</span>
+          </div>
+          <div class="rk-meta">Total: <b>${g.total.toLocaleString()}</b> · <span class="up">W:${g.win.toLocaleString()}</span> · <span class="down">L:${g.loss.toLocaleString()}</span></div>
+          <div class="rk-meta">Avg Move: <b class="up">$${g.avgMove}</b> · Avg SL: <b class="down">$${g.avgSL}</b></div>
+        </div>
+      `).join('');
+    }
 
     function populateIndicators(filter = '') {
       const q = filter.trim().toLowerCase();
@@ -405,16 +370,28 @@
       return `${y}-${mo}-${da} (${day}) ${hh}:${mm}`;
     }
 
-    async function fetchBinance(sym, tf) {
+    async function fetchBinanceMax(sym, tf, targetCount = 10000) {
       const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : sym === 'ETHUSD' ? 'ETHUSDT' : null;
       if (!pair) return null;
+      let all = [];
+      let endTime = null;
+      const maxBatches = Math.ceil(targetCount / 1000);
       try {
-        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000`);
-        if (!res.ok) return null;
-        const rows = await res.json();
-        return rows.map(r => ({ ts: r[0], t: fmtDate(r[0], tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+        for (let b = 0; b < maxBatches; b++) {
+          const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000` + (endTime ? `&endTime=${endTime}` : '');
+          $('dataSourceBadge').textContent = `Loading ${all.length}/${targetCount}...`;
+          const res = await fetch(url);
+          if (!res.ok) break;
+          const rows = await res.json();
+          if (!Array.isArray(rows) || !rows.length) break;
+          const batch = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+          all = batch.concat(all);
+          if (rows.length < 1000) break;
+          endTime = rows[0][0] - 1;
+        }
+        return all.length > 20 ? all : null;
       } catch {
-        return null;
+        return all.length > 20 ? all : null;
       }
     }
 
@@ -450,7 +427,6 @@
       if (lowerName.includes('supertrend') || lowerName.includes('ut bot') || lowerName.includes('halftrend') || lowerName.includes('alphatrend')) {
         return computeSupertrend(candles, period, mult);
       }
-
       const dir = new Array(n).fill(1);
       if (lowerName.includes('rsi') || lowerName.includes('stoch') || lowerName.includes('mfi') || lowerName.includes('cci')) {
         const p = Math.max(2, period);
@@ -466,7 +442,6 @@
         }
         return dir;
       }
-
       if (lowerName.includes('ema') || lowerName.includes('sma') || lowerName.includes('wma') || lowerName.includes('ma') || lowerName.includes('vwap') || lowerName.includes('macd') || lowerName.includes('ichimoku')) {
         const p = Math.max(2, period);
         const k = 2 / (p + 1);
@@ -477,14 +452,7 @@
         }
         return dir;
       }
-
       return computeSupertrend(candles, period, mult);
-    }
-
-    function ordinal(n) {
-      if (n === 2) return '2nd';
-      if (n === 3) return '3rd';
-      return `${n}th`;
     }
 
     function runAnalysis(candles) {
@@ -534,14 +502,15 @@
         }
         trades.push({ t: sig.t, side: flipUp ? 'CALL' : 'PUT', breakNum, entry, sl, target, result, maxFav, risk });
       }
-
-      renderOutput(trades, maxBreak);
+      renderOutput(trades, maxBreak, candles);
     }
 
-    function renderOutput(trades, maxBreak) {
+    function renderOutput(trades, maxBreak, candles) {
       const closed = trades.filter(t => t.result !== 'OPEN');
       const fmt = n => state.sym === 'XAUUSD' ? n.toFixed(2) : n.toFixed(1);
-      $('rankCount').textContent = `${closed.length} closed signals`;
+      const fromDt = candles[0]?.t || '';
+      const toDt = candles[candles.length - 1]?.t || '';
+      $('rankCount').textContent = `${closed.length} closed signals (${candles.length} candles)`;
 
       const groups = [];
       for (let b = 2; b <= maxBreak; b++) {
@@ -554,7 +523,6 @@
         const avgSL = list.reduce((a, x) => a + x.risk, 0) / list.length;
         groups.push({ b, label: `${ordinal(b)} Candle`, total: list.length, win, loss, wr, avgFav, avgSL });
       }
-
       groups.sort((a, b) => (b.wr - a.wr) || (b.avgFav - a.avgFav) || (b.total - a.total));
 
       if (!groups.length) {
@@ -571,7 +539,8 @@
       ).join('<br>');
 
       $('aiSummary').innerHTML =
-        `<b>🤖 AI Analysis (${state.sym} · ${state.tf} · ${state.ind} · ${sideTxt}):</b><br>` +
+        `<b>🤖 Live Analysis (${state.sym} · ${state.tf} · ${state.ind} · ${sideTxt}):</b><br>` +
+        `<span style="font-size:11.5px;color:var(--muted);">Range: ${fromDt} → ${toDt} (${candles.length} live candles)</span><br>` +
         `Signal ke baad jab <b class="up">${best.label}</b> ne High/Low toda, tab sabse zyada <b>${best.wr.toFixed(1)}%</b> baar target hit huwa (avg move <b>$${fmt(best.avgFav)}</b>, avg SL <b>$${fmt(best.avgSL)}</b>).<br><br>` +
         `${lines}`;
 
@@ -586,7 +555,7 @@
         </div>
       `).join('');
 
-      $('tradeBody').innerHTML = trades.slice().reverse().slice(0, 80).map(t => {
+      $('tradeBody').innerHTML = trades.slice().reverse().slice(0, 120).map(t => {
         const cls = t.result === 'WIN' ? 'up' : t.result === 'LOSS' ? 'down' : 'warn';
         return `<tr>
           <td>${t.t}</td>
@@ -602,13 +571,15 @@
     }
 
     async function refresh() {
+      renderHistoricalArchive();
       if (state.csvCandles && state.csvCandles.length > 20) {
         $('dataSourceBadge').textContent = `CSV (${state.csvCandles.length} candles)`;
         runAnalysis(state.csvCandles);
         return;
       }
+      const target = Math.max(1000, parseInt($('maxCandles').value) || 10000);
       $('dataSourceBadge').textContent = `Loading Live...`;
-      const live = await fetchBinance(state.sym, state.tf);
+      const live = await fetchBinanceMax(state.sym, state.tf, target);
       if (live && live.length > 20) {
         const srcName = state.sym === 'XAUUSD' ? 'Live Gold PAXGUSDT' : 'Binance Live';
         $('dataSourceBadge').textContent = `${srcName} (${live.length} candles)`;
@@ -635,6 +606,7 @@
       refresh();
     });
 
+    $('maxCandles').addEventListener('change', refresh);
     $('runBtn').addEventListener('click', refresh);
 
     $('csvInput').addEventListener('change', async e => {
@@ -646,6 +618,7 @@
       if (parsed.length > 20) { state.csvCandles = parsed; refresh(); }
     });
 
+    loadHistoricalSummaries();
     refresh();
   </script>
 </body>
