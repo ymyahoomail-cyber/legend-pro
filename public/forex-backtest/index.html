@@ -38,6 +38,9 @@
     h1 { font-size: 16px; margin: 0; }
     .badge { font-size: 10.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
     .badge.top { background: rgba(52,211,153,.18); border-color: var(--up); color: var(--up); font-weight: 700; }
+    .badge.live { background: rgba(52,211,153,.15); border-color: var(--up); color: var(--up); font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
     button, select, input {
       font: inherit; color: var(--text); background: var(--soft);
@@ -53,6 +56,12 @@
     .ind-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
     @media (max-width: 600px) { .ind-box { grid-template-columns: 1fr; } }
     label { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--muted); }
+    .live-bar {
+      margin-top: 8px; padding: 7px 10px; border-radius: 10px;
+      background: rgba(52,211,153,.08); border: 1px solid rgba(52,211,153,.28);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+      font-size: 11.5px;
+    }
     .ai-box {
       background: linear-gradient(135deg, rgba(52,211,153,.12), rgba(232,69,107,.12));
       border: 1px solid var(--up); border-radius: 12px; padding: 11px 12px;
@@ -84,7 +93,7 @@
     <div class="card">
       <div class="head">
         <h1>🌍 Forex Backtest — AI Breakout Analyzer</h1>
-        <span class="badge" id="dataSourceBadge">Ready</span>
+        <span class="badge live" id="dataSourceBadge"><span class="dot"></span> LIVE Ready</span>
       </div>
 
       <div class="chips" id="assetChips">
@@ -148,9 +157,10 @@
         </label>
       </div>
 
-      <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span class="muted" style="margin:0;">Exact multi-year data ke liye CSV upload karo:</span>
-        <input id="csvInput" type="file" accept=".csv" style="padding:3px 6px;min-height:28px;font-size:11px;max-width:220px;" />
+      <!-- Choose file removed -> Pure Live Auto-Update Bar -->
+      <div class="live-bar">
+        <span><span class="dot"></span> <b>100% Live Connected:</b> <span id="liveLastPrice">Syncing...</span></span>
+        <span class="muted" style="margin:0;" id="liveSyncStatus">Har nayi candle apne-आप update hogi</span>
       </div>
     </div>
 
@@ -236,7 +246,7 @@
       if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
     });
 
-    // 2. Full Technical + SMC + Price Action + Community-Style Indicator Library (100+ Real Indicators)
+    // 2. Full Technical + SMC + Price Action + Community-Style Indicator Library (147 Real Indicators)
     const ALL_INDICATORS = [
       'Supertrend', 'Future Supertrend', 'Supertrend (EMA Based)', 'Supertrend (SMA Based)',
       'SMA (Simple Moving Average)', 'EMA (Exponential Moving Average)', 'WMA (Weighted Moving Average)',
@@ -280,7 +290,7 @@
       'Heikin Ashi', 'Renko', 'Kagi', 'Point & Figure'
     ];
 
-    const state = { sym: 'XAUUSD', tf: '5m', ind: 'Supertrend', csvCandles: null, hist1m: null, histOther: null };
+    const state = { sym: 'XAUUSD', tf: '5m', ind: 'Supertrend', liveCandles: [], hist1m: null, histOther: null, isFetching: false };
     const $ = id => document.getElementById(id);
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -290,7 +300,6 @@
       return `${n}th`;
     }
 
-    // Load pre-computed 2017-2026 JSON summaries once
     async function loadHistoricalSummaries() {
       try {
         const [r1, ro] = await Promise.allSettled([
@@ -359,7 +368,7 @@
     }
     populateIndicators();
     $('indSearch').addEventListener('input', e => populateIndicators(e.target.value));
-    $('indSelect').addEventListener('change', e => { state.ind = e.target.value; refresh(); });
+    $('indSelect').addEventListener('change', e => { state.ind = e.target.value; if (state.liveCandles.length) runAnalysis(state.liveCandles); else refresh(); });
 
     function fmtDate(ts, tf) {
       const d = new Date(ts);
@@ -379,7 +388,7 @@
       try {
         for (let b = 0; b < maxBatches; b++) {
           const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000` + (endTime ? `&endTime=${endTime}` : '');
-          $('dataSourceBadge').textContent = `Loading ${all.length}/${targetCount}...`;
+          $('dataSourceBadge').innerHTML = `<span class="dot"></span> Loading ${all.length}/${targetCount}...`;
           const res = await fetch(url);
           if (!res.ok) break;
           const rows = await res.json();
@@ -393,6 +402,39 @@
       } catch {
         return all.length > 20 ? all : null;
       }
+    }
+
+    // Real-time delta sync: har 10 second mein sirf latest 5 candles fetch karke array mein merge karo (fast & instant)
+    async function autoSyncLatestCandles() {
+      if (state.isFetching || !state.liveCandles.length) return;
+      const pair = state.sym === 'XAUUSD' ? 'PAXGUSDT' : state.sym === 'BTCUSD' ? 'BTCUSDT' : state.sym === 'ETHUSD' ? 'ETHUSDT' : null;
+      if (!pair) return;
+      try {
+        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${state.tf}&limit=5`);
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length) return;
+
+        let updated = false;
+        const latest = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], state.tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+        for (const bar of latest) {
+          const idx = state.liveCandles.findIndex(x => x.ts === bar.ts);
+          if (idx !== -1) {
+            state.liveCandles[idx] = bar;
+            updated = true;
+          } else if (bar.ts > state.liveCandles[state.liveCandles.length - 1].ts) {
+            state.liveCandles.push(bar);
+            updated = true;
+          }
+        }
+        if (updated) {
+          const last = state.liveCandles[state.liveCandles.length - 1];
+          const fmt = state.sym === 'XAUUSD' ? last.c.toFixed(2) : last.c.toFixed(1);
+          $('liveLastPrice').innerHTML = `<b class="up">$${fmt}</b> (${last.t})`;
+          $('liveSyncStatus').textContent = `Auto-updated • ${new Date().toLocaleTimeString()}`;
+          runAnalysis(state.liveCandles);
+        }
+      } catch {}
     }
 
     function computeSupertrend(candles, period, mult) {
@@ -571,22 +613,25 @@
     }
 
     async function refresh() {
+      state.isFetching = true;
       renderHistoricalArchive();
-      if (state.csvCandles && state.csvCandles.length > 20) {
-        $('dataSourceBadge').textContent = `CSV (${state.csvCandles.length} candles)`;
-        runAnalysis(state.csvCandles);
-        return;
-      }
       const target = Math.max(1000, parseInt($('maxCandles').value) || 10000);
-      $('dataSourceBadge').textContent = `Loading Live...`;
+      $('dataSourceBadge').innerHTML = `<span class="dot"></span> Loading Live...`;
       const live = await fetchBinanceMax(state.sym, state.tf, target);
+      state.isFetching = false;
       if (live && live.length > 20) {
+        state.liveCandles = live;
         const srcName = state.sym === 'XAUUSD' ? 'Live Gold PAXGUSDT' : 'Binance Live';
-        $('dataSourceBadge').textContent = `${srcName} (${live.length} candles)`;
+        $('dataSourceBadge').innerHTML = `<span class="dot"></span> ${srcName} (${live.length})`;
+        const last = live[live.length - 1];
+        const fmt = state.sym === 'XAUUSD' ? last.c.toFixed(2) : last.c.toFixed(1);
+        $('liveLastPrice').innerHTML = `<b class="up">$${fmt}</b> (${last.t})`;
+        $('liveSyncStatus').textContent = `Auto-sync ON (every 10s)`;
         runAnalysis(live);
       } else {
         $('dataSourceBadge').textContent = `Live Fetch Error`;
-        $('aiSummary').innerHTML = `⚠️ Real live market data fetch nahi ho paya (<b>${state.sym} · ${state.tf}</b>). Fake/demo data band hai — Refresh dabayein ya CSV upload karein.`;
+        $('liveLastPrice').textContent = `Retry pending...`;
+        $('aiSummary').innerHTML = `⚠️ Real live market data fetch nahi ho paya (<b>${state.sym} · ${state.tf}</b>). Analyze Now dabayein.`;
         $('rankGrid').innerHTML = '';
         $('tradeBody').innerHTML = '';
       }
@@ -595,31 +640,25 @@
     $('assetChips').addEventListener('click', e => {
       const btn = e.target.closest('button'); if (!btn) return;
       document.querySelectorAll('#assetChips button').forEach(b => b.classList.remove('on'));
-      btn.classList.add('on'); state.sym = btn.dataset.sym; state.csvCandles = null;
+      btn.classList.add('on'); state.sym = btn.dataset.sym;
       refresh();
     });
 
     $('tfChips').addEventListener('click', e => {
       const btn = e.target.closest('button'); if (!btn) return;
       document.querySelectorAll('#tfChips button').forEach(b => b.classList.remove('on'));
-      btn.classList.add('on'); state.tf = btn.dataset.tf; state.csvCandles = null;
+      btn.classList.add('on'); state.tf = btn.dataset.tf;
       refresh();
     });
 
+    $('sideFilter').addEventListener('change', () => { if (state.liveCandles.length) runAnalysis(state.liveCandles); });
     $('maxCandles').addEventListener('change', refresh);
     $('runBtn').addEventListener('click', refresh);
 
-    $('csvInput').addEventListener('change', async e => {
-      const f = e.target.files?.[0]; if (!f) return;
-      const lines = (await f.text()).trim().split(/\r?\n/).slice(1);
-      const parsed = lines.map(l => l.split(',')).filter(c => c.length >= 5).map(c => ({
-        t: c[0].trim(), o: +c[1], h: +c[2], l: +c[3], c: +c[4],
-      })).filter(c => Number.isFinite(c.c) && c.c > 0);
-      if (parsed.length > 20) { state.csvCandles = parsed; refresh(); }
-    });
-
     loadHistoricalSummaries();
     refresh();
+    // Auto-update every 10 seconds for any new candle across all timeframes
+    setInterval(autoSyncLatestCandles, 10000);
   </script>
 </body>
 </html>
