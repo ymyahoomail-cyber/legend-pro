@@ -190,7 +190,7 @@
     <header>
       <div>
         <h1>🧠 Forex Strategy Maker — XAUUSD (Gold)</h1>
-        <p>17 साल (2009–2025) असली 5-मिनट HistData बैकटेस्ट से लॉक की गई रणनीति</p>
+        <p>5-मिनट (17 साल वेरिफ़ाइड) और 1-मिनट फ़ोकस्ड मॉड्यूल</p>
       </div>
       <div>
         <span class="badge badge-gold">🔒 #1 Locked: 10:00 UTC Rule</span>
@@ -200,7 +200,7 @@
     <!-- Live Session Timer & Quick Signal Calculator -->
     <div class="card">
       <h2>
-        <span>⏱️ लाइव सेशन स्टेटस & सिग्नल कैलकुलेटर</span>
+        <span>⏱️ लाइव सेशन स्टेटस & सिग्नल कैलकुलेटर (5m / 1m)</span>
         <span id="sessionBadge" class="badge badge-red">जांच हो रही है...</span>
       </h2>
       <div class="signal-box">
@@ -217,8 +217,12 @@
       </div>
 
       <div style="margin-top:14px;">
-        <div class="stat-label" style="margin-bottom:6px;">5-मिनट ब्रेकआउट कैंडल चेक (बॉडी ≥ 60% + SL/0.50R टारगेट)</div>
+        <div class="stat-label" style="margin-bottom:6px;">ब्रेकआउट कैंडल चेक (बॉडी ≥ 60% + SL / 0.50R टारगेट)</div>
         <div class="controls">
+          <select id="calcTf">
+            <option value="5m" selected>5 Minute</option>
+            <option value="1m">1 Minute</option>
+          </select>
           <input type="number" step="0.01" id="cOpen" placeholder="Open (e.g. 2650)" />
           <input type="number" step="0.01" id="cHigh" placeholder="High (e.g. 2654)" />
           <input type="number" step="0.01" id="cLow" placeholder="Low (e.g. 2649)" />
@@ -232,9 +236,9 @@
     <!-- Key KPI Cards -->
     <div class="grid">
       <div class="stat-card">
-        <div class="stat-label">कुल अवधि (Dataset)</div>
+        <div class="stat-label">कुल अवधि (5m Dataset)</div>
         <div class="stat-val gold">17 साल</div>
-        <div class="stat-label">2009 – 2025 (5m XAUUSD)</div>
+        <div class="stat-label">2009 – 2025 (XAUUSD 5m)</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">कुल ट्रेड्स (#5 Rule)</div>
@@ -257,12 +261,12 @@
     <div class="card">
       <h2>
         <span>🏆 #1 लॉक्ड विनर रूल — “कैसे ट्रेड करें”</span>
-        <span class="badge">VERIFIED 2009–2025</span>
+        <span class="badge">VERIFIED 2009–2025 (5m)</span>
       </h2>
       <div class="rule-box">
         <strong>Strategy: 20-Bar Breakout + EMA-50/200 Trend + London (10:00 UTC) + Strong Candle (60%+)</strong>
         <ul>
-          <li><strong>पेयर और टाइमफ़्रेम:</strong> XAUUSD (Gold) — <strong>5-Minute</strong> चार्ट</li>
+          <li><strong>पेयर और टाइमफ़्रेम:</strong> XAUUSD (Gold) — <strong>5-Minute</strong> (लॉक्ड बैकटेस्टेड) या <strong>1-Minute</strong> चार्ट</li>
           <li><strong>ट्रेडिंग समय:</strong> सिर्फ़ <strong>10:00 – 10:55 UTC</strong> (भारतीय समय: <strong>दोपहर 3:30 PM – 4:25 PM IST</strong>, सोमवार से शुक्रवार; रविवार को ट्रेड नहीं)</li>
           <li><strong>ट्रेंड फ़िल्टर:</strong>
             <ul>
@@ -270,12 +274,12 @@
               <li><strong>SELL:</strong> प्राइस EMA-50 और EMA-200 दोनों के नीचे हो, तथा <code>EMA-50 &lt; EMA-200</code> हो।</li>
             </ul>
           </li>
-          <li><strong>एंट्री ट्रिगर:</strong> 5-मिनट की कैंडल पिछली <strong>20 कैंडल्स का High (BUY)</strong> या <strong>Low (SELL)</strong> ब्रेक करे और उसकी <strong>बॉडी कम से कम 60%</strong> (मज़बूत कैंडल, छोटी विक) हो।</li>
+          <li><strong>एंट्री ट्रिगर:</strong> कैंडल पिछली <strong>20 कैंडल्स का High (BUY)</strong> या <strong>Low (SELL)</strong> ब्रेक करे और उसकी <strong>बॉडी कम से कम 60%</strong> (मज़बूत कैंडल, छोटी विक) हो।</li>
           <li><strong>SL (1.00R):</strong> ब्रेकआउट कैंडल का 1× रेंज (न्यूनतम 0.05% प्राइस रेंज)।</li>
-          <li><strong>टारगेट (0.50R):</strong> रिस्क का आधा फ़िक्स टारगेट (ऐतिहासिक विन रेट: <strong>68.1%</strong>)।</li>
+          <li><strong>टारगेट (0.50R):</strong> रिस्क का आधा फ़िक्स टारगेट (5m ऐतिहासिक विन रेट: <strong>68.1%</strong>)।</li>
         </ul>
         <div class="warn">
-          <strong>⚠️ स्प्रेड/स्लिपेज नोट:</strong> 0.50R टारगेट पर ब्रेक-ईवन 66.7% है और ऐतिहासिक विन रेट 68.1% है (मार्जिन +1.4%)। असली लाइव ट्रेडिंग में कम स्प्रेड वाला ब्रोकर और सही एंट्री ज़रूरी है।
+          <strong>⚠️ स्प्रेड/स्लिपेज नोट:</strong> 0.50R टारगेट पर ब्रेक-ईवन 66.7% है और 5m ऐतिहासिक विन रेट 68.1% है (मार्जिन +1.4%)। असली लाइव ट्रेडिंग में कम स्प्रेड वाला ब्रोकर और सही एंट्री ज़रूरी है।
         </div>
       </div>
     </div>
@@ -359,13 +363,13 @@
       </div>
     </div>
 
-    <!-- Optional CSV Runner (for future 2026+ data) -->
+    <!-- Optional CSV Runner (5m / 1m only) -->
     <div class="card">
-      <h2>📂 अपना नया CSV डेटा अपलोड करके टेस्ट करें (वैकल्पिक)</h2>
+      <h2>📂 अपना नया 5m या 1m CSV डेटा अपलोड करके टेस्ट करें</h2>
       <div class="controls">
         <select id="timeframeSelect">
           <option value="5m" selected>5 Minute (Locked Default)</option>
-          <option value="15m">15 Minute</option>
+          <option value="1m">1 Minute</option>
         </select>
         <select id="targetSelect">
           <option value="0.50" selected>0.50R Target (Winner)</option>
@@ -375,7 +379,7 @@
         <input type="file" id="csvFile" accept=".csv" />
         <button id="runBtn">बैकटेस्ट चलाएँ</button>
       </div>
-      <div id="uploadStatus">Colab से मिली कोई भी नई <code>Date,Open,High,Low,Close</code> CSV अपलोड करके #5 रूल चेक कर सकते हैं।</div>
+      <div id="uploadStatus">कोई भी नई 5m या 1m <code>Date,Open,High,Low,Close</code> CSV अपलोड करके #5 रूल चेक कर सकते हैं।</div>
     </div>
   </div>
 
@@ -388,7 +392,7 @@
       const istStr = istTime.toISOString().substr(11, 8);
       document.getElementById('liveClock').textContent = `${utcStr} UTC | ${istStr} IST`;
 
-      const dow = now.getUTCDay(); // 0=Sun, 6=Sat
+      const dow = now.getUTCDay();
       const hr = now.getUTCHours();
       const badge = document.getElementById('sessionBadge');
       const countdownEl = document.getElementById('countdownText');
@@ -419,8 +423,9 @@
     updateSessionClock();
     setInterval(updateSessionClock, 1000);
 
-    // 2. Quick 5m Candle Signal Calculator
+    // 2. Quick 5m / 1m Candle Signal Calculator
     document.getElementById('calcBtn').addEventListener('click', () => {
+      const tf = document.getElementById('calcTf').value;
       const o = parseFloat(document.getElementById('cOpen').value);
       const h = parseFloat(document.getElementById('cHigh').value);
       const l = parseFloat(document.getElementById('cLow').value);
@@ -443,8 +448,8 @@
       const tgt = isBuy ? c + risk * 0.50 : c - risk * 0.50;
 
       const statusText = isStrong
-        ? `<span class="win-high">✅ STRONG CANDLE (${bodyPct.toFixed(1)}%) — ${isBuy ? 'BUY' : 'SELL'} सेटअप योग्य</span>`
-        : `<span class="win-low">❌ WEAK CANDLE (${bodyPct.toFixed(1)}%) — नियम के मुताबिक 60%+ बॉडी चाहिए</span>`;
+        ? `<span class="win-high">✅ [${tf}] STRONG CANDLE (${bodyPct.toFixed(1)}%) — ${isBuy ? 'BUY' : 'SELL'} सेटअप योग्य</span>`
+        : `<span class="win-low">❌ [${tf}] WEAK CANDLE (${bodyPct.toFixed(1)}%) — नियम के मुताबिक 60%+ बॉडी चाहिए</span>`;
 
       box.innerHTML = `
         <div>${statusText}</div>
@@ -497,10 +502,11 @@
       tbody.appendChild(tr);
     });
 
-    // 4. Optional client-side CSV scanner for the locked #5 rule
+    // 4. Optional client-side CSV scanner (5m / 1m)
     document.getElementById('runBtn').addEventListener('click', () => {
       const fileInput = document.getElementById('csvFile');
       const status = document.getElementById('uploadStatus');
+      const tf = document.getElementById('timeframeSelect').value;
       const targetR = parseFloat(document.getElementById('targetSelect').value);
 
       if (!fileInput.files.length) {
@@ -580,7 +586,7 @@
 
         const total = wins + losses;
         const pct = total ? ((wins / total) * 100).toFixed(1) : '0.0';
-        status.innerHTML = `✅ टेस्ट पूरा: <strong>${total}</strong> ट्रेड्स | <strong>WIN (${targetR.toFixed(2)}R): ${pct}%</strong> | SL: ${losses}`;
+        status.innerHTML = `✅ [${tf}] टेस्ट पूरा: <strong>${total}</strong> ट्रेड्स | <strong>WIN (${targetR.toFixed(2)}R): ${pct}%</strong> | SL: ${losses}`;
       };
       reader.readAsText(fileInput.files[0]);
     });
