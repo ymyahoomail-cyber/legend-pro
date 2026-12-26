@@ -41,7 +41,8 @@
     .badge.buy { background: rgba(52,211,153,.22); border-color: var(--up); color: var(--up); font-weight: 700; }
     .badge.sell { background: rgba(251,113,133,.20); border-color: var(--down); color: var(--down); font-weight: 700; }
     .badge.wait { background: rgba(251,191,36,.18); border-color: var(--warn); color: var(--warn); font-weight: 700; }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.3s infinite; }
+    .badge.acc { background: rgba(52,211,153,.18); border-color: var(--up); color: var(--up); font-weight: 700; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.0s infinite; }
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
     .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
     button, select, input {
@@ -84,8 +85,8 @@
   <div class="wrap">
     <div class="card">
       <div class="head">
-        <h1>📡 Forex Live Trade — Real-Time Entry</h1>
-        <span class="badge live" id="statusBadge"><span class="dot"></span> Live Syncing</span>
+        <h1>📡 Forex Live Trade — 3-Layer Confluence</h1>
+        <span class="badge live" id="statusBadge"><span class="dot"></span> Live Tick</span>
       </div>
 
       <div class="chips" id="assetChips">
@@ -104,24 +105,25 @@
         </label>
         <label>Target Mode (R:R)
           <select id="targetRR">
-            <option value="0.25">1 : 0.25 (Scalp)</option>
+            <option value="0.25">1 : 0.25 (High Win)</option>
             <option value="0.5">1 : 0.50 (Half Target)</option>
             <option value="1.0" selected>1 : 1.00 (Full Target)</option>
             <option value="1.5">1 : 1.50 (Big Move)</option>
           </select>
         </label>
-        <label>ATR SL Multiplier
+        <label>ATR SL Multiplier (Tight)
           <select id="slMult">
-            <option value="1.2">1.2× ATR (Tight)</option>
-            <option value="1.5" selected>1.5× ATR (Standard)</option>
-            <option value="2.0">2.0× ATR (Safe Buffer)</option>
+            <option value="0.8">0.8× ATR (Ultra Tight)</option>
+            <option value="1.0" selected>1.0× ATR (Tight SL)</option>
+            <option value="1.2">1.2× ATR (Balanced)</option>
+            <option value="1.5">1.5× ATR (Standard)</option>
           </select>
         </label>
-        <label>Auto Refresh
+        <label>Candle Scan Speed
           <select id="autoSec">
-            <option value="3" selected>Har 3 Second (TradingView Sync)</option>
-            <option value="5">Har 5 Second (Fast)</option>
-            <option value="10">Har 10 Second</option>
+            <option value="1">Har 1 Second (Ultra Fast)</option>
+            <option value="3" selected>Har 3 Second (Smooth)</option>
+            <option value="5">Har 5 Second (Light)</option>
           </select>
         </label>
         <label style="justify-content:flex-end;">
@@ -130,14 +132,14 @@
       </div>
 
       <div class="live-bar">
-        <span><span class="dot"></span> <b>Live Price (IST):</b> <span id="liveRate">Loading...</span></span>
-        <span class="muted" id="lastSync">Sync pending...</span>
+        <span><span class="dot"></span> <b>Live Price (IST):</b> <span id="liveRate">Connecting...</span></span>
+        <span class="muted" id="lastSync">WebSocket syncing...</span>
       </div>
     </div>
 
     <div class="card">
       <div class="head">
-        <strong>🔥 Live Trade Entry Status (Abhi Ke Real Market Signal)</strong>
+        <strong>🔥 High-Confluence Live Entry (4H + 1H + 15m + 5m)</strong>
         <span class="badge" id="signalCount">Checking...</span>
       </div>
       <div class="trade-list" id="liveList">
@@ -150,6 +152,25 @@
   </div>
 
   <script>
+    const TG_BOT_TOKEN = 'APNA_BOT_TOKEN_YAHAN_DALO';
+    const TG_CHAT_ID = '7859587528';
+    const sentAlerts = new Set();
+
+    async function sendTelegramAlert(text) {
+      if (!TG_BOT_TOKEN || TG_BOT_TOKEN === '9094352417:AAFRrmZSY5FaVjEcG7i2j6Q0Fhy9AM3dfX0') return;
+      try {
+        await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: TG_CHAT_ID,
+            text,
+            parse_mode: 'HTML'
+          })
+        });
+      } catch (e) {}
+    }
+
     function applyLegendProTheme() {
       try {
         const hex = localStorage.getItem('legend_pro_accent');
@@ -183,7 +204,7 @@
       if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
     });
 
-    const state = { sym: 'XAUUSD', timer: null, busy: false, lastSource: '' };
+    const state = { sym: 'XAUUSD', timer: null, busy: false, lastSource: '', ws: null, livePrice: null, liveSrc: '', lastTickPrice: null };
     const $ = id => document.getElementById(id);
 
     function getISTParts(ts) {
@@ -203,10 +224,46 @@
     }
     function fmtIST(ts) {
       const p = getISTParts(ts);
-      return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute}:${p.second} IST`;
+      const ms = String(new Date(ts).getMilliseconds()).padStart(3, '0');
+      return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute}:${p.second}.${ms} IST`;
     }
-    function fmtPrice(n) {
-      return Number(n).toFixed(2);
+    function fmtPrice(n) { return Number(n).toFixed(2); }
+
+    function updateLivePriceUI(price, src) {
+      if (!Number.isFinite(price)) return;
+      const cls = state.lastTickPrice === null ? 'up' : (price >= state.lastTickPrice ? 'up' : 'down');
+      state.lastTickPrice = price;
+      state.livePrice = price;
+      state.liveSrc = src || state.liveSrc || 'Live';
+      $('liveRate').innerHTML = `<b class="${cls}">$${fmtPrice(price)}</b> <span class="muted">(${state.liveSrc})</span>`;
+      $('lastSync').textContent = `Tick: ${fmtIST(Date.now())}`;
+      const liveCardPrice = document.getElementById('liveCardPrice');
+      if (liveCardPrice) liveCardPrice.textContent = `$${fmtPrice(price)}`;
+    }
+
+    function connectLiveWS(sym) {
+      if (state.ws) { try { state.ws.close(); } catch {} state.ws = null; }
+      if (sym === 'XAUUSD') return;
+      const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
+      try {
+        const ws = new WebSocket('wss://ws-feed.exchange.coinbase.com');
+        state.ws = ws;
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ type: 'subscribe', product_ids: [product], channels: ['ticker'] }));
+          $('statusBadge').innerHTML = `<span class="dot"></span> WS LIVE (ms)`;
+        };
+        ws.onmessage = (ev) => {
+          if (state.sym !== sym) return;
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'ticker' && msg.price) {
+              const p = parseFloat(msg.price);
+              if (Number.isFinite(p)) updateLivePriceUI(p, 'Coinbase WS USD');
+            }
+          } catch {}
+        };
+        ws.onerror = () => { $('statusBadge').innerHTML = `<span class="dot"></span> Live Sync`; };
+      } catch {}
     }
 
     function calcEMA(closes, len) {
@@ -238,6 +295,40 @@
       return out;
     }
 
+    function backtestRule(bars, ema9, ema20, ema50, rsi, atr, ruleKey, rr, slMult) {
+      let wins = 0, total = 0;
+      for (let k = 50; k < bars.length - 2; k++) {
+        const c = bars[k], p = bars[k - 1];
+        let side = null;
+        if (ruleKey === 'conf_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 52 && rsi[k] <= 68 && p.l <= ema20[k - 1] && c.c > ema20[k] && c.c > c.o) side = 'BUY';
+        else if (ruleKey === 'conf_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 48 && rsi[k] >= 32 && p.h >= ema20[k - 1] && c.c < ema20[k] && c.c < c.o) side = 'SELL';
+        else if (ruleKey === 'mom_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 54 && rsi[k] <= 70 && c.c > p.h) side = 'BUY';
+        else if (ruleKey === 'mom_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 46 && rsi[k] >= 30 && c.c < p.l) side = 'SELL';
+        else if (ruleKey === 'rsi_bull' && rsi[k - 1] < 36 && rsi[k] >= 36 && c.c > c.o) side = 'BUY';
+        else if (ruleKey === 'rsi_bear' && rsi[k - 1] > 64 && rsi[k] <= 64 && c.c < c.o) side = 'SELL';
+        if (!side) continue;
+
+        const entry = c.c;
+        const r = Math.max(atr[k], entry * 0.0004) * slMult;
+        const tp = side === 'BUY' ? entry + r * rr : entry - r * rr;
+        const sl = side === 'BUY' ? entry - r : entry + r;
+        let outcome = null;
+        for (let j = k + 1; j < bars.length; j++) {
+          const b = bars[j];
+          if (side === 'BUY') {
+            if (b.l <= sl) { outcome = 0; break; }
+            if (b.h >= tp) { outcome = 1; break; }
+          } else {
+            if (b.h >= sl) { outcome = 0; break; }
+            if (b.l <= tp) { outcome = 1; break; }
+          }
+        }
+        if (outcome !== null) { total++; wins += outcome; }
+      }
+      if (!total) return { pct: null, wins: 0, total: 0 };
+      return { pct: (wins / total) * 100, wins, total };
+    }
+
     async function fetchWithTimeout(url, ms = 3200) {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), ms);
@@ -245,24 +336,24 @@
         const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return await res.json();
-      } finally {
-        clearTimeout(t);
-      }
+      } finally { clearTimeout(t); }
     }
 
-    // Real-time spot USD price to match TradingView USD charts (BTCUSD, ETHUSD, XAUUSD)
     async function fetchSpotUSD(sym) {
       if (sym === 'BTCUSD' || sym === 'ETHUSD') {
+        if (state.ws && state.ws.readyState === 1 && state.livePrice) {
+          return { price: state.livePrice, src: 'Coinbase WS USD' };
+        }
         const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
         try {
-          const j = await fetchWithTimeout(`https://api.coinbase.com/v2/prices/${product}/spot`, 2200);
+          const j = await fetchWithTimeout(`https://api.coinbase.com/v2/prices/${product}/spot`, 2000);
           const amt = parseFloat(j?.data?.amount);
           if (Number.isFinite(amt)) return { price: amt, src: 'Coinbase USD' };
         } catch {}
       }
       if (sym === 'XAUUSD') {
         try {
-          const j = await fetchWithTimeout('/api/xauusd-live?tf=5m', 2500);
+          const j = await fetchWithTimeout('/api/xauusd-live?tf=5m', 2200);
           const amt = parseFloat(j?.latestPrice);
           if (Number.isFinite(amt)) return { price: amt, src: 'Gold Live (GC=F)' };
         } catch {}
@@ -270,8 +361,7 @@
       return null;
     }
 
-    async function fetchCandles(sym, tf, limit = 120) {
-      // Exact USD spot candles from Coinbase for BTCUSD & ETHUSD
+    async function fetchCandles(sym, tf, limit = 180) {
       if (sym !== 'XAUUSD') {
         const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
         const granMap = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 };
@@ -289,13 +379,8 @@
           } catch {}
         }
       }
-
-      // Fast fallback: Binance Vision / Binance API
       const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
-      const hosts = [
-        'https://data-api.binance.vision',
-        'https://api.binance.com'
-      ];
+      const hosts = ['https://data-api.binance.vision', 'https://api.binance.com'];
       let lastErr = null;
       for (const h of hosts) {
         try {
@@ -308,9 +393,7 @@
           }
           state.lastSource = h.includes('vision') ? 'Binance Vision' : 'Binance';
           return bars;
-        } catch (e) {
-          lastErr = e;
-        }
+        } catch (e) { lastErr = e; }
       }
       throw lastErr || new Error('API unreachable');
     }
@@ -320,16 +403,15 @@
       state.busy = true;
       const tf = $('liveTF').value;
       const rr = parseFloat($('targetRR').value) || 1.0;
-      const slMult = parseFloat($('slMult').value) || 1.5;
+      const slMult = parseFloat($('slMult').value) || 1.0;
 
       try {
-        $('statusBadge').innerHTML = `<span class="dot"></span> Fast Scan...`;
         const [bars, htfBars, spot] = await Promise.all([
-          fetchCandles(state.sym, tf, 120),
-          fetchCandles(state.sym, tf === '5m' ? '1h' : '4h', 100),
+          fetchCandles(state.sym, tf, 180),
+          fetchCandles(state.sym, tf === '5m' ? '1h' : '4h', 120),
           fetchSpotUSD(state.sym)
         ]);
-        if (bars.length < 50 || htfBars.length < 45) {
+        if (bars.length < 55 || htfBars.length < 45) {
           $('statusBadge').textContent = 'Low Data';
           $('liveList').innerHTML = `<div class="trade-card"><div class="title">⚠️ Live data kam mila (retry ho raha hai)</div></div>`;
           return;
@@ -337,10 +419,9 @@
 
         const last = bars[bars.length - 1];
         const prev = bars[bars.length - 2];
-        const displayPrice = spot?.price ?? last.c;
+        const displayPrice = spot?.price ?? state.livePrice ?? last.c;
         const srcLabel = spot?.src ?? (state.lastSource || 'Live');
-        $('liveRate').innerHTML = `<b class="up">$${fmtPrice(displayPrice)}</b> <span class="muted">(${srcLabel})</span>`;
-        $('lastSync').textContent = `Last update: ${fmtIST(Date.now())}`;
+        updateLivePriceUI(displayPrice, srcLabel);
 
         const closes = bars.map(x => x.c);
         const ema9 = calcEMA(closes, 9);
@@ -353,77 +434,101 @@
         const hEma20 = calcEMA(hCloses, 20);
         const hEma50 = calcEMA(hCloses, 50);
         const hLast = hCloses.length - 1;
-        const hBull = hCloses[hLast] >= hEma20[hLast] && hEma20[hLast] >= hEma50[hLast];
-        const hBear = hCloses[hLast] <= hEma20[hLast] && hEma20[hLast] <= hEma50[hLast];
+        const hBull = hCloses[hLast] > hEma20[hLast] && hEma20[hLast] > hEma50[hLast];
+        const hBear = hCloses[hLast] < hEma20[hLast] && hEma20[hLast] < hEma50[hLast];
 
         const i = bars.length - 1;
-        const curAtr = Math.max(atr[i], displayPrice * 0.0005);
+        const curAtr = Math.max(atr[i], displayPrice * 0.0004);
         const risk = curAtr * slMult;
 
         const signals = [];
 
-        if (hBull && prev.l <= ema20[i - 1] && last.c > ema20[i] && last.c > last.o) {
-          signals.push({ name: 'HTF Bull + EMA20 Bounce', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'Higher timeframe uptrend mein price EMA20 support se green candle ke saath bounce kar raha hai.' });
+        if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 52 && rsi[i] <= 68 && prev.l <= ema20[i - 1] && last.c > ema20[i] && last.c > last.o) {
+          signals.push({ key: 'conf_bull', name: '3-Layer Bull Confluence (Tight SL)', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'HTF uptrend + EMA 9/20/50 bullish + RSI 52–68 + EMA20 bounce green candle.' });
         }
-        if (hBear && prev.h >= ema20[i - 1] && last.c < ema20[i] && last.c < last.o) {
-          signals.push({ name: 'HTF Bear + EMA20 Rejection', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'Higher timeframe downtrend mein price EMA20 resistance se reject hokar neeche ja raha hai.' });
+        if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 48 && rsi[i] >= 32 && prev.h >= ema20[i - 1] && last.c < ema20[i] && last.c < last.o) {
+          signals.push({ key: 'conf_bear', name: '3-Layer Bear Confluence (Tight SL)', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'HTF downtrend + EMA 9/20/50 bearish + RSI 32–48 + EMA20 rejection red candle.' });
         }
-        if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 52 && rsi[i] <= 72 && last.c > prev.h) {
-          signals.push({ name: 'Live Trend Momentum Breakout', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'EMA 9/20/50 bullish alignment, RSI 52–72 strength zone, aur pichhle candle high ke upar live breakout.' });
+        if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 54 && rsi[i] <= 70 && last.c > prev.h) {
+          signals.push({ key: 'mom_bull', name: 'HTF Bull Momentum Breakout', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'HTF uptrend + EMA 9/20/50 align + RSI 54–70 + pichhle high ke upar breakout.' });
         }
-        if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 48 && rsi[i] >= 28 && last.c < prev.l) {
-          signals.push({ name: 'Live Trend Momentum Breakdown', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'EMA 9/20/50 bearish alignment, RSI 28–48 selling pressure, aur pichhle candle low ke neeche breakdown.' });
+        if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 46 && rsi[i] >= 30 && last.c < prev.l) {
+          signals.push({ key: 'mom_bear', name: 'HTF Bear Momentum Breakdown', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'HTF downtrend + EMA 9/20/50 align + RSI 30–46 + pichhle low ke neeche breakdown.' });
         }
-        if (rsi[i - 1] < 38 && rsi[i] >= 38 && last.c > last.o) {
-          signals.push({ name: 'Live RSI Oversold Recovery', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'RSI 38 se neeche jaakar wapas upar nikal raha hai aur green candle reversal confirm hua hai.' });
+        if (hBull && rsi[i - 1] < 36 && rsi[i] >= 36 && last.c > last.o) {
+          signals.push({ key: 'rsi_bull', name: 'HTF Bull RSI Reversal', side: 'BUY', entry: displayPrice, sl: displayPrice - risk, why: 'Bade trend mein oversold RSI 36 recovery + green reversal candle.' });
         }
-        if (rsi[i - 1] > 62 && rsi[i] <= 62 && last.c < last.o) {
-          signals.push({ name: 'Live RSI Overbought Drop', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'RSI 62 se upar jaakar wapas neeche mud raha hai aur red candle rejection mila hai.' });
+        if (hBear && rsi[i - 1] > 64 && rsi[i] <= 64 && last.c < last.o) {
+          signals.push({ key: 'rsi_bear', name: 'HTF Bear RSI Rejection', side: 'SELL', entry: displayPrice, sl: displayPrice + risk, why: 'Bade trend mein overbought RSI 64 drop + red rejection candle.' });
         }
 
-        $('statusBadge').innerHTML = `<span class="dot"></span> Live Active`;
-        $('signalCount').textContent = signals.length ? `${signals.length} Live Entry Active` : 'Wait Mode';
+        if (!(state.ws && state.ws.readyState === 1)) $('statusBadge').innerHTML = `<span class="dot"></span> Live Active`;
+        $('signalCount').textContent = signals.length ? `${signals.length} Confluence Entry` : 'Wait Mode';
 
         if (!signals.length) {
-          const bias = hBull ? 'BULLISH (BUY side dekho)' : hBear ? 'BEARISH (SELL side dekho)' : 'SIDEWAYS (Wait karo)';
+          const bias = hBull ? 'BULLISH (Sirf BUY)' : hBear ? 'BEARISH (Sirf SELL)' : 'SIDEWAYS (Wait)';
           $('liveList').innerHTML = `<div class="trade-card">
             <div class="head">
-              <div class="title">⏳ Abhi Koi Confirmed Live Entry Nahi Hai</div>
+              <div class="title">⏳ Abhi Koi High-Confluence Entry Nahi Hai</div>
               <span class="badge wait">WAIT</span>
             </div>
             <div class="kpi-grid">
               <div class="kpi"><div class="k-lbl">HTF Trend</div><div class="k-val">${bias}</div></div>
-              <div class="kpi"><div class="k-lbl">Live Price</div><div class="k-val">$${fmtPrice(displayPrice)}</div></div>
+              <div class="kpi"><div class="k-lbl">Live Price</div><div class="k-val" id="liveCardPrice">$${fmtPrice(displayPrice)}</div></div>
               <div class="kpi"><div class="k-lbl">RSI (14)</div><div class="k-val">${rsi[i].toFixed(1)}</div></div>
-              <div class="kpi"><div class="k-lbl">ATR (14)</div><div class="k-val">${fmtPrice(curAtr)}</div></div>
+              <div class="kpi"><div class="k-lbl">Tight SL (${slMult}×ATR)</div><div class="k-val">$${fmtPrice(risk)}</div></div>
             </div>
             <div class="logic-box">
-              <b>💡 Status:</b> Market abhi entry zone par nahi hai. Auto-refresh har ${$('autoSec').value} second mein live candle check kar raha hai — jaise hi clean entry banegi, yahan BUY/SELL card aa jayega.
+              <b>💡 Status:</b> Choppy/weak signals filter ho rahe hain. Jaise hi <b>HTF + EMA + RSI + Candle</b> ek saath match honge, yahan Tight SL, <b>Real Accuracy %</b> ke saath trade card aur <b>Telegram Alert</b> aa jayega.
             </div>
           </div>`;
           return;
         }
 
         $('liveList').innerHTML = signals.map(s => {
+          const bt1 = backtestRule(bars, ema9, ema20, ema50, rsi, atr, s.key, 1.0, slMult);
+          const bt05 = backtestRule(bars, ema9, ema20, ema50, rsi, atr, s.key, 0.5, slMult);
+          const acc1 = bt1.total ? `${bt1.pct.toFixed(1)}% (${bt1.wins}/${bt1.total})` : 'No history';
+          const acc05 = bt05.total ? `${bt05.pct.toFixed(1)}% (${bt05.wins}/${bt05.total})` : 'No history';
           const tpMain = s.side === 'BUY' ? s.entry + risk * rr : s.entry - risk * rr;
           const tp050 = s.side === 'BUY' ? s.entry + risk * 0.5 : s.entry - risk * 0.5;
           const tp025 = s.side === 'BUY' ? s.entry + risk * 0.25 : s.entry - risk * 0.25;
+
+          const alertId = `${state.sym}_${tf}_${s.key}_${last.ts}`;
+          if (!sentAlerts.has(alertId)) {
+            sentAlerts.add(alertId);
+            const icon = s.side === 'BUY' ? '🟢' : '🔴';
+            const msg = `${icon} <b>${s.side} LIVE — ${state.sym} (${tf.toUpperCase()})</b>\n`
+              + `<b>Entry:</b> $${fmtPrice(s.entry)}\n`
+              + `<b>SL:</b> $${fmtPrice(s.sl)}\n`
+              + `<b>Target (1:${rr}):</b> $${fmtPrice(tpMain)}\n`
+              + `<b>1:1 %:</b> ${acc1}\n`
+              + `<b>1:0.50 %:</b> ${acc05}\n`
+              + `<b>Time:</b> ${fmtIST(last.ts)}`;
+            sendTelegramAlert(msg);
+          }
+
           return `<div class="trade-card ${s.side === 'BUY' ? 'buy-card' : 'sell-card'}">
             <div class="head" style="margin-bottom:6px;">
               <div class="title">${s.side === 'BUY' ? '🟢' : '🔴'} ${s.name} — ${state.sym}</div>
-              <span class="badge ${s.side === 'BUY' ? 'buy' : 'sell'}">${s.side} LIVE</span>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="badge acc">1:1: ${acc1}</span>
+                <span class="badge acc">1:0.50: ${acc05}</span>
+                <span class="badge ${s.side === 'BUY' ? 'buy' : 'sell'}">${s.side} LIVE</span>
+              </div>
             </div>
             <div class="kpi-grid">
               <div class="kpi"><div class="k-lbl">Entry Price</div><div class="k-val">$${fmtPrice(s.entry)}</div></div>
-              <div class="kpi"><div class="k-lbl">Stop Loss (${slMult}×ATR)</div><div class="k-val down">$${fmtPrice(s.sl)}</div></div>
+              <div class="kpi"><div class="k-lbl">Tight SL (${slMult}×ATR)</div><div class="k-val down">$${fmtPrice(s.sl)}</div></div>
               <div class="kpi"><div class="k-lbl">Target (1:${rr})</div><div class="k-val up">$${fmtPrice(tpMain)}</div></div>
               <div class="kpi"><div class="k-lbl">1:0.50 Target</div><div class="k-val up">$${fmtPrice(tp050)}</div></div>
               <div class="kpi"><div class="k-lbl">1:0.25 Target</div><div class="k-val up">$${fmtPrice(tp025)}</div></div>
               <div class="kpi"><div class="k-lbl">Timeframe</div><div class="k-val">${tf.toUpperCase()}</div></div>
             </div>
             <div class="logic-box">
-              <b>💡 Trade Logic (Ye live entry kyun mili):</b><br>
-              ${s.why}<br>
+              <b>💡 Trade Logic:</b> ${s.why}<br>
+              <b>• 1:1 Accuracy (180 candles):</b> ${acc1}<br>
+              <b>• 1:0.50 Accuracy (180 candles):</b> ${acc05}<br>
               <b>• RSI(14):</b> ${rsi[i].toFixed(1)} | <b>ATR(14):</b> ${fmtPrice(curAtr)} | <b>Candle Time:</b> ${fmtIST(last.ts)}
             </div>
           </div>`;
@@ -432,9 +537,7 @@
         $('statusBadge').textContent = 'API Error';
         $('signalCount').textContent = 'Retry';
         $('liveList').innerHTML = `<div class="trade-card"><div class="title">⚠️ Live data fetch failed (${e.message || 'timeout'})</div><div class="muted">API slow ya blocked hai — "Live Check Now" dabao ya auto-retry hoga.</div></div>`;
-      } finally {
-        state.busy = false;
-      }
+      } finally { state.busy = false; }
     }
 
     function resetTimer() {
@@ -446,7 +549,11 @@
     $('assetChips').addEventListener('click', e => {
       const btn = e.target.closest('button'); if (!btn) return;
       document.querySelectorAll('#assetChips button').forEach(b => b.classList.remove('on'));
-      btn.classList.add('on'); state.sym = btn.dataset.sym;
+      btn.classList.add('on');
+      state.sym = btn.dataset.sym;
+      state.livePrice = null;
+      state.lastTickPrice = null;
+      connectLiveWS(state.sym);
       checkLiveTrades();
     });
     $('liveTF').addEventListener('change', checkLiveTrades);
@@ -455,6 +562,7 @@
     $('autoSec').addEventListener('change', () => { resetTimer(); checkLiveTrades(); });
     $('refreshBtn').addEventListener('click', checkLiveTrades);
 
+    connectLiveWS(state.sym);
     checkLiveTrades();
     resetTimer();
   </script>
