@@ -9,7 +9,7 @@ import { NewsDot } from './NewsDot';
 
 const page = (name: 'ChatHistory'|'Saved'|'Angel'|'MarketData'|'Settings') => lazy(() => import('./pages').then(m => ({ default: m[name] as React.ComponentType<any> })));
 const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('Angel'), MarketData = page('MarketData'), SettingsPage = page('Settings');
-type AppView = Page | 'backtest' | 'futures' | 'forex' | 'forex_maker' | 'forex_entry' | 'invest' | 'invest_future' | 'signal';
+type AppView = Page | 'backtest' | 'futures' | 'forex' | 'forex_maker' | 'forex_entry' | 'forex_live' | 'invest' | 'invest_future' | 'signal';
 export type AiMode = 'assistant' | 'stock';
 
 const STOCK_MARKET_SUB: [AppView, string, string][] = [
@@ -23,6 +23,7 @@ const FOREX_SUB: [AppView, string, string][] = [
   ['forex', '🌍', 'Forex Backtest'],
   ['forex_maker', '🧠', 'Forex Strategy Maker'],
   ['forex_entry', '🎯', 'Forex Strategy Entry'],
+  ['forex_live', '📡', 'Forex Live Trade'],
 ];
 
 const NAV_BOTTOM: [AppView|'new', string, string][] = [
@@ -39,6 +40,7 @@ const FUTURES_BACKTEST_URL = './futures-backtest/';
 const FOREX_BACKTEST_URL = './forex-backtest/';
 const FOREX_MAKER_URL = './forex-strategy-maker/';
 const FOREX_ENTRY_URL = './forex-strategy-entry/';
+const FOREX_LIVE_URL = './forex-live-trade/';
 const INVEST_URL = './invest/';
 const INVEST_FUTURE_URL = './invest-future/';
 const AI_MODE_KEY = 'legend_pro_mode';
@@ -422,7 +424,7 @@ export default function App() {
   const modeRef = useRef<HTMLDivElement|null>(null);
 
   const isStockActive = view === 'invest' || view === 'invest_future' || view === 'backtest' || view === 'futures';
-  const isForexActive = view === 'forex' || view === 'forex_maker' || view === 'forex_entry';
+  const isForexActive = view === 'forex' || view === 'forex_maker' || view === 'forex_entry' || view === 'forex_live';
 
   const setAiMode = useCallback((m: AiMode) => {
     setAiModeState(m);
@@ -502,7 +504,7 @@ export default function App() {
   const go = useCallback((p: AppView) => {
     setView(p);
     if (p === 'invest' || p === 'invest_future' || p === 'backtest' || p === 'futures') setStockOpen(true);
-    if (p === 'forex' || p === 'forex_maker' || p === 'forex_entry') setForexOpen(true);
+    if (p === 'forex' || p === 'forex_maker' || p === 'forex_entry' || p === 'forex_live') setForexOpen(true);
     setMenu(false);
     setModeMenu(false);
   }, []);
@@ -826,6 +828,7 @@ export default function App() {
               : view === 'forex' ? renderFrame('forex', 'Forex Backtest (XAUUSD · BTC · ETH)', FOREX_BACKTEST_URL)
               : view === 'forex_maker' ? renderFrame('forex_maker', 'Forex Strategy Maker (XAUUSD Gold)', FOREX_MAKER_URL)
               : view === 'forex_entry' ? renderFrame('forex_entry', 'Forex Strategy Entry — AI Khoj Engine', FOREX_ENTRY_URL)
+              : view === 'forex_live' ? renderFrame('forex_live', 'Forex Live Trade — Real-Time Entry', FOREX_LIVE_URL)
               : view === 'signal' ? <SignalBuilder metas={metas} onBack={() => go('chat')} />
               : <main className="page" key={view}><Suspense fallback={<div className="skeleton tall" />}>
                 {view === 'history' && <ChatHistory chats={[...chats].sort((a, b) => b.updatedAt - a.updatedAt)} current={chat.id} open={open} rename={rename} remove={remove} />}
