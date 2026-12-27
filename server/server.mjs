@@ -95,7 +95,7 @@ export function nearSR(bars, idx, side, atrVal, lookback = 60) {
     if (bars[k].l < lo) lo = bars[k].l;
   }
   const close = bars[idx].c;
-  const buf = atrVal * 1.0; // "just" = within 1 x ATR; closed beyond level is a breakout, not a block
+  const buf = atrVal * 1.0;
   if (side === 'BUY' && hi - close >= 0 && hi - close < buf) return true;
   if (side === 'SELL' && close - lo >= 0 && close - lo < buf) return true;
   return false;
@@ -181,9 +181,19 @@ export function calcADX(bars, len = 14) {
   return out;
 }
 
-// Optional entry filters. research.mjs picks one per rule; live applies the same one.
+// Optional entry filters + Step 3 Power Upgrade filters.
 const FILTER_CHECKS = {
   trend: (bars, k, ind, side) => k >= 200 && (side === 'BUY' ? bars[k].c > ind.ema200[k] : bars[k].c < ind.ema200[k]),
+  trend_strict: (bars, k, ind, side) => k >= 200 && (side === 'BUY'
+    ? ind.ema9[k] > ind.ema20[k] && ind.ema20[k] > ind.ema50[k] && ind.ema50[k] > ind.ema200[k]
+    : ind.ema9[k] < ind.ema20[k] && ind.ema20[k] < ind.ema50[k] && ind.ema50[k] < ind.ema200[k]),
+  atr_regime: (bars, k, ind) => {
+    if (k < 50 || !ind.atr[k]) return false;
+    let sum = 0;
+    for (let j = k - 50; j < k; j++) sum += ind.atr[j] || 0;
+    const avg = sum / 50;
+    return avg > 0 && ind.atr[k] >= avg * 0.8 && ind.atr[k] <= avg * 1.8;
+  },
   adx: (bars, k, ind) => ind.adx[k] >= 25,
   volume: (bars, k) => {
     if (k < 20) return false;
@@ -196,8 +206,25 @@ const FILTER_CHECKS = {
     const hour = new Date(bars[k].closeTs).getUTCHours();
     return hour >= 7 && hour < 20; // London + New York
   },
+  session_gold: (bars, k) => {
+    if (bars[k].closeTs === undefined) return false;
+    const hour = new Date(bars[k].closeTs).getUTCHours();
+    return hour >= 12 && hour < 20; // London/NY overlap
+  },
+  session_crypto: (bars, k) => {
+    if (bars[k].closeTs === undefined) return false;
+    const hour = new Date(bars[k].closeTs).getUTCHours();
+    return !(hour >= 2 && hour < 5);
+  },
+  power_buy: (bars, k, ind, side) => side === 'BUY' && FILTER_CHECKS.trend_strict(bars, k, ind, 'BUY') && FILTER_CHECKS.atr_regime(bars, k, ind) && ind.rsi[k] >= 48,
+  power_sell: (bars, k, ind, side) => side === 'SELL' && FILTER_CHECKS.trend_strict(bars, k, ind, 'SELL') && FILTER_CHECKS.atr_regime(bars, k, ind) && ind.rsi[k] <= 52,
 };
-export const FILTERS = ['none', 'trend', 'adx', 'volume', 'session', 'trend+adx', 'trend+volume', 'trend+session', 'adx+volume'];
+export const FILTERS = [
+  'none', 'trend', 'adx', 'volume', 'session',
+  'trend+adx', 'trend+volume', 'trend+session', 'adx+volume',
+  'trend_strict', 'atr_regime', 'session_gold', 'session_crypto',
+  'power_buy', 'power_sell', 'trend_strict+atr_regime', 'adx+atr_regime',
+];
 export function passesFilter(bars, k, ind, side, filter = 'none') {
   if (!filter || filter === 'none') return true;
   return filter.split('+').every(name => !!FILTER_CHECKS[name]?.(bars, k, ind, side));
@@ -274,7 +301,7 @@ export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars 
         if (b.l <= t2) { outcome = 'T2'; exitPrice = t2; exitIdx = j; break; }
       }
     }
-    if (outcome === 'EXPIRED' && k + maxHoldBars > bars.length - 1) break; // still open at end of data
+    if (outcome === 'EXPIRED' && k + maxHoldBars > bars.length - 1) break;
     const exitTs = bars[exitIdx].closeTs;
     if (exitTs !== undefined) {
       cooldownUntil = exitTs + 30 * 60000;
@@ -703,12 +730,12 @@ export function createApp(env = process.env) {
     serial: 0,
     paused: false,
     enabledStrategies: { A: true, B: true, C: true, D: true, E: true, F: true },
-    openTrades: [],     // { id, sym, tf, strategyId, side, entry, sl, t1, t2, risk, entryCloseTs, t1Hit, sent, logic }
-    closedTrades: [],   // last 200 closed trades
-    cooldowns: {},      // sym -> ms
-    dailySLCount: {},   // `${dateIST}:${sym}` -> count
+    openTrades: [],
+    closedTrades: [],
+    cooldowns: {},
+    dailySLCount: {},
     tgOffset: 0,
-    outbox: [],         // Telegram messages waiting to be resent
+    outbox: [],
     lastHeartbeatDay: '',
     lastDailySummaryDay: '',
     feedStale: false,
@@ -720,7 +747,7 @@ export function createApp(env = process.env) {
 
   let stateReady = !useRedis, restoredState = false;
   async function saveState() {
-    if (!useRedis || !stateReady) return; // never overwrite stored state before it has been read
+    if (!useRedis || !stateReady) return;
     await redisCmd(['SET', STATE_KEY, JSON.stringify(state)]);
   }
   async function loadState() {
@@ -774,7 +801,6 @@ export function createApp(env = process.env) {
     return ok;
   }
 
-  // Trade messages must not be lost: keep them until Telegram accepts them.
   async function notify(text) {
     state.outbox.push(String(text));
     if (state.outbox.length > 50) state.outbox.shift();
@@ -859,17 +885,16 @@ export function createApp(env = process.env) {
     }
   }
 
-  // Walks every 1m candle since the last check, so hits during downtime are not missed.
   async function trackOpenTrades1m() {
     for (const t of [...state.openTrades]) {
       const meta = ALERT_ASSETS[t.sym];
       if (!meta) continue;
-      const deadline = t.entryCloseTs + (TF_MS[t.tf] || 60000) * 100; // expiry: 100 candles of trade TF
+      const deadline = t.entryCloseTs + (TF_MS[t.tf] || 60000) * 100;
       let from = (t.lastCheckedTs || t.entryCloseTs) + 1;
       let lastClose = t.lastClose ?? t.entry;
       for (let page = 0; page < 50 && state.openTrades.includes(t); page++) {
         const data = await fetchBinanceKlines(meta.pair, '1m', 1000, from);
-        if (!data) break; // try again next scan from the same point
+        if (!data) break;
         for (const b of data.bars) {
           if (b.openTs >= deadline) { await closeTrade(t, 'EXPIRED', lastClose, deadline); break; }
           const buy = t.side === 'BUY';
@@ -877,7 +902,7 @@ export function createApp(env = process.env) {
           const hitT1 = buy ? b.h >= t.t1 : b.l <= t.t1;
           const hitT2 = buy ? b.h >= t.t2 : b.l <= t.t2;
           const at = Math.min(b.closeTs, nowServer());
-          if (hitSL) { await closeTrade(t, 'SL', t.sl, at); break; } // SL first
+          if (hitSL) { await closeTrade(t, 'SL', t.sl, at); break; }
           if (!t.t1Hit && hitT1) {
             t.t1Hit = true;
             await notify(`🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${meta.label} (${t.tf.toUpperCase()}) | ${t.side}\nPrice: $${t.t1.toFixed(meta.decimals)}\nHolding with same SL $${t.sl.toFixed(meta.decimals)} until T2 $${t.t2.toFixed(meta.decimals)}.\nTime: ${istString(at)} IST`);
@@ -934,7 +959,7 @@ export function createApp(env = process.env) {
       for (const sym of assets) {
         const meta = ALERT_ASSETS[sym];
         const slToday = state.dailySLCount[`${dateKeyIST(now)}:${sym}`] || 0;
-        if (slToday >= 3) continue; // paused for the day after 3 SL hits
+        if (slToday >= 3) continue;
         if (state.openTrades.some(t => t.sym === sym)) continue;
         if ((state.cooldowns[sym] || 0) > now) continue;
 
@@ -955,7 +980,7 @@ export function createApp(env = process.env) {
             const sig = evaluateSignal(closed, k, ind, rule.strategyId, meta.roundTripCostPct, rule.filter);
             if (!sig.ok) continue;
             const livePrice = data.bars[data.bars.length - 1]?.c ?? sig.entry;
-            if (Math.abs(livePrice - sig.entry) > sig.atr * 0.25) continue; // late signal skip
+            if (Math.abs(livePrice - sig.entry) > sig.atr * 0.25) continue;
 
             const dedupKey = `legend_pro:dedup:${sym}:${rule.strategyId}:${tf}:${sigBar.closeTs}`;
             if (useRedis) {
@@ -979,7 +1004,6 @@ export function createApp(env = process.env) {
       candidates.sort((a, b) => (Number(b.rule.verified === true) - Number(a.rule.verified === true)) || (b.rule.pctT2 - a.rule.pctT2) || (b.rule.pctT1 - a.rule.pctT1) || (b.rule.total - a.rule.total));
       for (const c of candidates) {
         if (state.openTrades.some(t => t.sym === c.sym)) continue;
-        // BTC & ETH same-direction lock
         if ((c.sym === 'BTCUSD' || c.sym === 'ETHUSD') && state.openTrades.some(t => (t.sym === 'BTCUSD' || t.sym === 'ETHUSD') && t.side === c.sig.side)) continue;
 
         state.serial++;
@@ -991,7 +1015,7 @@ export function createApp(env = process.env) {
           entryCloseTs: c.sigBar.closeTs, t1Hit: false, sent: false, logic: c.sig.logic,
         };
         state.openTrades.push(trade);
-        await saveState(); // Save BEFORE Telegram
+        await saveState();
 
         const d = c.meta.decimals;
         const tag = cfg.paperMode ? '[PAPER TRADE] ' : '';
@@ -1007,7 +1031,7 @@ export function createApp(env = process.env) {
           + `${liveStatsText(c.rule.strategyId, c.sym, c.tf)}\n`
           + `Logic: ${c.sig.logic}\n`
           + `Time: ${istString(c.sigBar.closeTs)} IST`;
-        trade.sent = true; // now owned by the outbox, which retries until delivered
+        trade.sent = true;
         await notify(msg);
       }
     } finally { scanning = false; }
