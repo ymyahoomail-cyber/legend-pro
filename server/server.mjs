@@ -38,9 +38,9 @@ export const TF_MS = {
 
 // Editable News Blackout List (UTC ISO timestamps). Engine warns on Telegram when no future dates remain.
 export const NEWS_BLACKOUT_EVENTS = [
-  // { name: 'US CPI', utc: '2027-01-13T13:30:00Z' },
-  // { name: 'US NFP', utc: '2027-01-08T13:30:00Z' },
-  // { name: 'US FOMC', utc: '2027-01-27T19:00:00Z' },
+  { name: 'US CPI', utc: '2027-01-13T13:30:00Z' },
+  { name: 'US NFP', utc: '2027-01-08T13:30:00Z' },
+  { name: 'US FOMC', utc: '2027-01-27T19:00:00Z' },
 ];
 
 export function checkNewsBlackout(nowMs = Date.now(), windowMin = 30) {
