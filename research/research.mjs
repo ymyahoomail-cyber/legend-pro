@@ -61,8 +61,10 @@ const day = ts => new Date(ts + 330 * 60000).toISOString().slice(0, 10);
 function summarize(trades) {
   const total = trades.length;
   const pct = n => (total ? +((n / total) * 100).toFixed(1) : 0);
+  const ctcCount = trades.filter(t => t.outcome === 'CTC').length;
   return {
     total,
+    ctcCount,
     pctT1: pct(trades.filter(t => t.hitT1 || t.outcome === 'T2').length),
     pctT2: pct(trades.filter(t => t.outcome === 'T2').length),
   };
@@ -83,7 +85,7 @@ export function strictGate(bars, trades) {
   if (all.pctT1 < 80 || all.pctT2 < 60) fails.push(`overall ${all.pctT1}% / ${all.pctT2}% (need 80 / 60)`);
   for (const [y, s] of Object.entries(years)) if (s.total >= 15 && (s.pctT1 < 70 || s.pctT2 < 50)) fails.push(`year ${y} weak`);
   for (const [name, s] of [['validation', validation], ['test', test]]) if (s.pctT1 < 75 || s.pctT2 < 55) fails.push(`${name} weak`);
-  return { verified: fails.length === 0, fails, years, validation, test };
+  return { verified: fails.length === 0, fails, years, validation, test, ctcCount: all.ctcCount };
 }
 
 function qualifies(res) {
@@ -102,7 +104,7 @@ function qualifiesOOS(res) {
 // Choose a filter using ONLY the older 80% of history; the newest 20% stays unseen.
 export function pickFilter(bars, strategyId, costPct) {
   const cut = Math.floor(bars.length * 0.8);
-  const run = filter => simulateTrades(bars, strategyId, { costPct, cooldownBars: 1, maxHoldBars: 100, filter });
+  const run = filter => simulateTrades(bars, strategyId, { costPct, cooldownBars: 1, maxHoldBars: 100, filter, ctcAfterT1: true });
   const older = res => summarize(res.trades.filter(t => t.k < cut));
   let best = { filter: 'none', full: run('none') };
   const base = older(best.full);
@@ -136,7 +138,7 @@ async function main() {
 
       for (const strategyId of strategies) {
         const { filter, full } = pickFilter(bars, strategyId, meta.roundTripCostPct);
-        const oos = simulateTrades(oosBars, strategyId, { costPct: meta.roundTripCostPct, cooldownBars: 1, maxHoldBars: 100, filter });
+        const oos = simulateTrades(oosBars, strategyId, { costPct: meta.roundTripCostPct, cooldownBars: 1, maxHoldBars: 100, filter, ctcAfterT1: true });
 
         if (full.total > 0) {
           const row = {
@@ -145,9 +147,11 @@ async function main() {
             strategyId,
             filter,
             total: full.total,
+            ctcCount: full.ctcCount ?? 0,
             pctT1: +full.pctT1.toFixed(1),
             pctT2: +full.pctT2.toFixed(1),
             oosTotal: oos.total,
+            oosCtcCount: oos.ctcCount ?? 0,
             oosPctT1: +oos.pctT1.toFixed(1),
             oosPctT2: +oos.pctT2.toFixed(1),
           };
@@ -167,6 +171,7 @@ async function main() {
           strategyId,
           version: STRATEGY_META[strategyId].version,
           filter,
+          ctcAfterT1: true,
           candlesCount: bars.length,
           startDate: day(bars[0].closeTs),
           endDate: day(bars[bars.length - 1].closeTs),
@@ -178,20 +183,22 @@ async function main() {
           total: full.total,
           winsT1: full.winsT1,
           winsT2: full.winsT2,
+          ctcCount: full.ctcCount ?? 0,
           losses: full.losses,
           expired: full.expired,
           pctT1: +full.pctT1.toFixed(1),
           pctT2: +full.pctT2.toFixed(1),
           oosTotal: oos.total,
+          oosCtcCount: oos.ctcCount ?? 0,
           oosPctT1: +oos.pctT1.toFixed(1),
           oosPctT2: +oos.pctT2.toFixed(1),
         });
-        console.log(`  ${gate.verified ? 'VERIFIED' : 'OBSERVATION'}: ${sym} ${tf} ${strategyId} | filter=${filter} | 1:0.5=${full.pctT1.toFixed(1)}% | 1:1=${full.pctT2.toFixed(1)}% (${full.winsT2}/${full.total}) | OOS 1:1=${oos.pctT2.toFixed(1)}%`);
+        console.log(`  ${gate.verified ? 'VERIFIED' : 'OBSERVATION'}: ${sym} ${tf} ${strategyId} | filter=${filter} | 1:0.5=${full.pctT1.toFixed(1)}% | 1:1=${full.pctT2.toFixed(1)}% (${full.winsT2}/${full.total}) | CTC=${full.ctcCount ?? 0} | OOS 1:1=${oos.pctT2.toFixed(1)}%`);
       }
 
       comboStats.sort((a, b) => (b.pctT2 - a.pctT2) || (b.pctT1 - a.pctT1));
       for (const s of comboStats.slice(0, 2)) {
-        console.log(`  TOP: ${s.sym} ${s.tf} ${s.strategyId} | T=${s.total} | 1:0.5=${s.pctT1}% | 1:1=${s.pctT2}% | OOS(T=${s.oosTotal}) 1:1=${s.oosPctT2}%`);
+        console.log(`  TOP: ${s.sym} ${s.tf} ${s.strategyId} | T=${s.total} | 1:0.5=${s.pctT1}% | 1:1=${s.pctT2}% | CTC=${s.ctcCount} | OOS(T=${s.oosTotal}) 1:1=${s.oosPctT2}%`);
       }
     }
   }
@@ -202,13 +209,14 @@ async function main() {
     .sort((a, b) => (b.pctT2 - a.pctT2) || (b.pctT1 - a.pctT1))
     .slice(0, 10)
     .forEach(s => {
-      console.log(`  ${s.sym} ${s.tf} ${s.strategyId} | T=${s.total} | 1:0.5=${s.pctT1}% | 1:1=${s.pctT2}% | OOS(T=${s.oosTotal}) 1:1=${s.oosPctT2}%`);
+      console.log(`  ${s.sym} ${s.tf} ${s.strategyId} | T=${s.total} | 1:0.5=${s.pctT1}% | 1:1=${s.pctT2}% | CTC=${s.ctcCount} | OOS(T=${s.oosTotal}) 1:1=${s.oosPctT2}%`);
     });
 
   rules.sort((a, b) => (b.pctT2 - a.pctT2) || (b.pctT1 - a.pctT1) || (b.total - a.total));
   console.log(`\nStrict 80/60 gate passed: ${rules.filter(r => r.verified).length} of ${rules.length} saved rules`);
   const payload = {
     updatedAt: new Date().toISOString(),
+    ctcAfterT1: true,
     rulesCount: rules.length,
     rules,
   };
