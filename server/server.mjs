@@ -108,9 +108,108 @@ export const STRATEGY_META = {
   D: { id: 'D', version: 'v1', side: 'SELL', name: 'Strategy D v1 — 20-Candle Low Breakdown (SELL)', rsiMin: 25, rsiMax: 45, bodyMin: 0.60, breakLookback: 20 },
   E: { id: 'E', version: 'v1', side: 'BUY', name: 'Strategy E v1 — RSI Oversold Reversal (BUY)', rsiCross: 30 },
   F: { id: 'F', version: 'v1', side: 'SELL', name: 'Strategy F v1 — RSI Overbought Reversal (SELL)', rsiCross: 70 },
+  G: { id: 'G', version: 'v1', side: 'BUY', name: 'Strategy G v1 — Previous Day Low Sweep Reversal (BUY)' },
+  H: { id: 'H', version: 'v1', side: 'SELL', name: 'Strategy H v1 — Previous Day High Sweep Reversal (SELL)' },
+  I: { id: 'I', version: 'v1', side: 'BUY', name: 'Strategy I v1 — Range Lower Band Return (BUY)' },
+  J: { id: 'J', version: 'v1', side: 'SELL', name: 'Strategy J v1 — Range Upper Band Return (SELL)' },
+  K: { id: 'K', version: 'v1', side: 'BUY', name: 'Strategy K v1 — Bullish Engulfing at Support (BUY)' },
+  L: { id: 'L', version: 'v1', side: 'SELL', name: 'Strategy L v1 — Bearish Engulfing at Resistance (SELL)' },
+  M: { id: 'M', version: 'v1', side: 'BUY', name: 'Strategy M v1 — Asia Range Breakout in London (BUY)' },
+  N: { id: 'N', version: 'v1', side: 'SELL', name: 'Strategy N v1 — Asia Range Breakdown in London (SELL)' },
 };
 
+// Previous UTC day's high/low for every candle (cached per candle array).
+const prevDayCache = new WeakMap();
+function prevDayLevels(bars) {
+  let c = prevDayCache.get(bars);
+  if (c && c.hi.length === bars.length) return c;
+  c = { hi: new Array(bars.length).fill(NaN), lo: new Array(bars.length).fill(NaN) };
+  let day, hi = -Infinity, lo = Infinity, prevHi = NaN, prevLo = NaN;
+  for (let i = 0; i < bars.length; i++) {
+    const d = Math.floor(bars[i].openTs / DAY);
+    if (d !== day) {
+      if (day !== undefined) { prevHi = hi; prevLo = lo; }
+      day = d; hi = -Infinity; lo = Infinity;
+    }
+    hi = Math.max(hi, bars[i].h); lo = Math.min(lo, bars[i].l);
+    c.hi[i] = prevHi; c.lo[i] = prevLo;
+  }
+  prevDayCache.set(bars, c);
+  return c;
+}
+function band(bars, k, len = 20) {
+  let sum = 0, sq = 0;
+  for (let j = k - len + 1; j <= k; j++) { sum += bars[j].c; sq += bars[j].c * bars[j].c; }
+  const mid = sum / len, sd = Math.sqrt(Math.max(sq / len - mid * mid, 0));
+  return { lower: mid - 2 * sd, upper: mid + 2 * sd };
+}
+function extreme(bars, from, to, key, pick) {
+  let v = bars[from][key];
+  for (let j = from + 1; j < to; j++) v = pick(v, bars[j][key]);
+  return v;
+}
+
+// Asia session (00:00-07:00 UTC) range of the same day, for London-hours signals on 1h or lower.
+function asiaRange(bars, k) {
+  const c = bars[k];
+  if (c.closeTs - c.openTs >= 3600000) return null;
+  const dayStart = Math.floor(c.openTs / DAY) * DAY, asiaEnd = dayStart + 7 * 3600000;
+  if (c.openTs < asiaEnd || c.openTs >= dayStart + 12 * 3600000) return null;
+  let hi = -Infinity, lo = Infinity, count = 0;
+  for (let j = k - 1; j >= 0 && bars[j].openTs >= dayStart; j--) {
+    if (bars[j].openTs >= asiaEnd) continue;
+    hi = Math.max(hi, bars[j].h); lo = Math.min(lo, bars[j].l); count++;
+  }
+  return count >= 6 ? { hi, lo } : null;
+}
+
 export const STRATEGIES = {
+  M(bars, k, ind) {
+    const r = asiaRange(bars, k), c = bars[k];
+    if (r && bars[k - 1].c <= r.hi && c.c > r.hi && c.c > c.o && ind.ema20[k] > ind.ema50[k]) return { side: 'BUY', logic: `London breakout above Asia range high ${r.hi.toFixed(2)}` };
+    return null;
+  },
+  N(bars, k, ind) {
+    const r = asiaRange(bars, k), c = bars[k];
+    if (r && bars[k - 1].c >= r.lo && c.c < r.lo && c.c < c.o && ind.ema20[k] < ind.ema50[k]) return { side: 'SELL', logic: `London breakdown below Asia range low ${r.lo.toFixed(2)}` };
+    return null;
+  },
+  G(bars, k, ind) {
+    const c = bars[k], level = prevDayLevels(bars).lo[k];
+    if (c.l < level && c.c > level && c.c > c.o && ind.rsi[k] <= 55) return { side: 'BUY', logic: `Swept previous day low ${level.toFixed(2)} and closed back above it` };
+    return null;
+  },
+  H(bars, k, ind) {
+    const c = bars[k], level = prevDayLevels(bars).hi[k];
+    if (c.h > level && c.c < level && c.c < c.o && ind.rsi[k] >= 45) return { side: 'SELL', logic: `Swept previous day high ${level.toFixed(2)} and closed back below it` };
+    return null;
+  },
+  I(bars, k, ind) {
+    if (k < 21 || ind.adx[k] >= 22) return null;
+    const c = bars[k], p = bars[k - 1];
+    if (p.c < band(bars, k - 1).lower && c.c > band(bars, k).lower && c.c > c.o) return { side: 'BUY', logic: `Range market (ADX ${ind.adx[k].toFixed(0)}), price returned inside lower band` };
+    return null;
+  },
+  J(bars, k, ind) {
+    if (k < 21 || ind.adx[k] >= 22) return null;
+    const c = bars[k], p = bars[k - 1];
+    if (p.c > band(bars, k - 1).upper && c.c < band(bars, k).upper && c.c < c.o) return { side: 'SELL', logic: `Range market (ADX ${ind.adx[k].toFixed(0)}), price returned inside upper band` };
+    return null;
+  },
+  K(bars, k, ind) {
+    if (k < 62) return null;
+    const c = bars[k], p = bars[k - 1];
+    const support = extreme(bars, k - 60, k - 1, 'l', Math.min);
+    if (p.c < p.o && c.c > c.o && c.c > p.o && c.o <= p.c * 1.0005 && Math.min(c.l, p.l) <= support + ind.atr[k]) return { side: 'BUY', logic: `Bullish engulfing near 60-candle support ${support.toFixed(2)}` };
+    return null;
+  },
+  L(bars, k, ind) {
+    if (k < 62) return null;
+    const c = bars[k], p = bars[k - 1];
+    const resistance = extreme(bars, k - 60, k - 1, 'h', Math.max);
+    if (p.c > p.o && c.c < c.o && c.c < p.o && c.o >= p.c * 0.9995 && Math.max(c.h, p.h) >= resistance - ind.atr[k]) return { side: 'SELL', logic: `Bearish engulfing near 60-candle resistance ${resistance.toFixed(2)}` };
+    return null;
+  },
   A(bars, k, ind) {
     const c = bars[k], rng = Math.max(c.h - c.l, 1e-9), bodyPct = Math.abs(c.c - c.o) / rng;
     if (ind.ema9[k] > ind.ema20[k] && ind.ema20[k] > ind.ema50[k] && c.l <= ind.ema20[k] && c.c > ind.ema20[k] && c.c > c.o && bodyPct >= 0.40 && ind.rsi[k] >= 45 && ind.rsi[k] <= 65) {
@@ -1001,7 +1100,7 @@ export function createApp(env = process.env) {
         if ((state.cooldowns[sym] || 0) > now) continue;
 
         for (const tf of ALERT_TIMEFRAMES) {
-          const matchingRules = rulesData.rules.filter(r => r.sym === sym && r.tf === tf && state.enabledStrategies[r.strategyId] && (!cfg.onlyVerified || r.verified === true));
+          const matchingRules = rulesData.rules.filter(r => r.sym === sym && r.tf === tf && state.enabledStrategies[r.strategyId] !== false && (!cfg.onlyVerified || r.verified === true));
           if (!matchingRules.length) continue;
 
           const data = await fetchBinanceKlines(meta.pair, tf, 1500);
