@@ -62,7 +62,7 @@ async function fetchDeepHistory(pair, tf, maxPages) {
 function qualifies(res) {
   if (res.total < MIN_TRADES) return false;
   if (res.pctT2 >= 60) return true;
-  if (res.pctT1 >= 70 && res.pctT2 >= 57) return true;
+  if (res.pctT1 >= 70 && res.pctT2 >= 55) return true;
   return false;
 }
 
