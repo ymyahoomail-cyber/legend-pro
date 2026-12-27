@@ -209,6 +209,7 @@ export function evaluateSignal(bars, k, ind, strategyId, costPct = 0.15) {
  * - 3-SL daily pause per IST day (MAX_DAILY_SL)
  * - SL checked FIRST before T1/T2 on every bar
  * - Expiry after maxHoldBars at exact candle close price
+ * - Uses consistent field name `t1Hit` (also read with fallback for legacy records)
  */
 export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownMs = COOLDOWN_MS, maxHoldBars = 100 } = {}) {
   const ind = buildIndicators(bars);
@@ -232,7 +233,7 @@ export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownMs = 
     const t1 = sig.side === 'BUY' ? entryPrice + risk * 0.5 : entryPrice - risk * 0.5;
     const t2 = sig.side === 'BUY' ? entryPrice + risk : entryPrice - risk;
 
-    let hitT1 = false, outcome = 'EXPIRED';
+    let t1Hit = false, outcome = 'EXPIRED';
     const maxJ = Math.min(bars.length - 1, k + maxHoldBars);
     let exitPrice = bars[maxJ].c, exitIdx = maxJ;
 
@@ -240,18 +241,18 @@ export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownMs = 
       const b = bars[j];
       if (sig.side === 'BUY') {
         if (b.l <= sl) { outcome = 'SL'; exitPrice = sl; exitIdx = j; break; }
-        if (!hitT1 && b.h >= t1) hitT1 = true;
+        if (!t1Hit && b.h >= t1) t1Hit = true;
         if (b.h >= t2) { outcome = 'T2'; exitPrice = t2; exitIdx = j; break; }
       } else {
         if (b.h >= sl) { outcome = 'SL'; exitPrice = sl; exitIdx = j; break; }
-        if (!hitT1 && b.l <= t1) hitT1 = true;
+        if (!t1Hit && b.l <= t1) t1Hit = true;
         if (b.l <= t2) { outcome = 'T2'; exitPrice = t2; exitIdx = j; break; }
       }
     }
 
     const exitTs = bars[exitIdx].closeTs || bars[exitIdx].openTs || sigCloseTs;
     total++;
-    if (hitT1 || outcome === 'T2') winsT1++;
+    if (t1Hit || outcome === 'T2') winsT1++;
     if (outcome === 'T2') winsT2++;
     else if (outcome === 'SL') {
       losses++;
@@ -261,7 +262,7 @@ export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownMs = 
 
     const rawRet = sig.side === 'BUY' ? (exitPrice - entryPrice) / entryPrice : (entryPrice - exitPrice) / entryPrice;
     const netRetPct = rawRet * 100 - costPct;
-    trades.push({ k, exitIdx, entryTs: sigCloseTs, exitTs, year: yearIST(sigCloseTs), side: sig.side, entry: entryPrice, exit: exitPrice, hitT1, outcome, netRetPct });
+    trades.push({ k, exitIdx, entryTs: sigCloseTs, exitTs, year: yearIST(sigCloseTs), side: sig.side, entry: entryPrice, exit: exitPrice, t1Hit, outcome, netRetPct });
     lastExitTs = exitTs;
     k = exitIdx;
   }
@@ -583,19 +584,23 @@ export function createApp(env = process.env) {
   // 24x7 ALERT ENGINE (Upstash Redis REST + rules.json + Telegram commands)
   // ============================================================================
   const useRedis = !!(cfg.redisUrl && cfg.redisToken);
+  // Returns { ok: boolean, result: any, error?: string } so failures are never confused with empty keys
   async function redisCmd(args) {
-    if (!useRedis) return null;
+    if (!useRedis) return { ok: false, result: null, error: 'Redis not configured' };
     try {
       const res = await fetch(cfg.redisUrl, {
         method: 'POST',
         headers: { Authorization: `Bearer ${cfg.redisToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(6000),
       });
-      if (!res.ok) return null;
+      if (!res.ok) return { ok: false, result: null, error: `HTTP ${res.status}` };
       const j = await res.json();
-      return j.result;
-    } catch { return null; }
+      if (j.error) return { ok: false, result: null, error: String(j.error) };
+      return { ok: true, result: j.result };
+    } catch (e) {
+      return { ok: false, result: null, error: e?.message || 'Network error' };
+    }
   }
 
   const STATE_KEY = 'legend_pro:state:v1';
@@ -603,66 +608,108 @@ export function createApp(env = process.env) {
     serial: 0,
     paused: false,
     enabledStrategies: { A: true, B: true, C: true, D: true, E: true, F: true },
-    openTrades: [],     // { id, sym, tf, strategyId, side, entry, sl, t1, t2, risk, entryCloseTs, lastCheckedTs, t1Hit, sent, logic }
+    openTrades: [],     // { id, sym, tf, strategyId, side, entry, sl, t1, t2, risk, entryCloseTs, lastCheckedTs, t1Hit, sent, alertText, logic }
     closedTrades: [],   // last 200 closed trades
     cooldowns: {},      // sym -> ms
     dailySLCount: {},   // `${dateIST}:${sym}` -> count
     tgOffset: 0,
   };
+  let stateLoaded = !useRedis; // Only block scan/save until Redis state is safely loaded
   let rulesData = { valid: false, rules: [], note: 'Not loaded' };
   let lastCandleByAsset = {};
   let serverTimeOffsetMs = 0;
   let scanning = false;
 
   async function saveState() {
-    if (!useRedis) return;
-    await redisCmd(['SET', STATE_KEY, JSON.stringify(state)]);
+    if (!useRedis || !stateLoaded) return false;
+    const r = await redisCmd(['SET', STATE_KEY, JSON.stringify(state)]);
+    if (!r.ok) console.error('Redis saveState failed:', r.error);
+    return r.ok;
   }
-  async function loadState() {
-    if (!useRedis) return false;
-    const raw = await redisCmd(['GET', STATE_KEY]);
-    if (!raw) return false;
-    try {
-      const parsed = JSON.parse(raw);
-      Object.assign(state, parsed);
-      return true;
-    } catch { return false; }
+
+  // Separates "read failed" from "key empty" and retries before allowing scan/save
+  async function loadStateWithRetry(attempts = 3) {
+    if (!useRedis) { stateLoaded = true; return { ok: true, restored: false }; }
+    for (let i = 0; i < attempts; i++) {
+      const r = await redisCmd(['GET', STATE_KEY]);
+      if (!r.ok) {
+        console.error(`Redis loadState attempt ${i + 1}/${attempts} failed: ${r.error}`);
+        await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+        continue;
+      }
+      if (r.result == null) {
+        stateLoaded = true;
+        return { ok: true, restored: false };
+      }
+      try {
+        const parsed = JSON.parse(r.result);
+        Object.assign(state, parsed);
+        // Normalize legacy hitT1 -> t1Hit across stored trades
+        for (const t of state.openTrades) { if (t.t1Hit == null && t.hitT1 != null) t.t1Hit = !!t.hitT1; }
+        for (const t of state.closedTrades) { if (t.t1Hit == null && t.hitT1 != null) t.t1Hit = !!t.hitT1; }
+        stateLoaded = true;
+        return { ok: true, restored: true };
+      } catch (e) {
+        console.error('Redis state JSON parse error:', e?.message || e);
+        return { ok: false, restored: false, error: 'Corrupt state JSON' };
+      }
+    }
+    return { ok: false, restored: false, error: 'Redis unreachable' };
   }
+
   async function loadRules() {
     try {
       const raw = await readFile(cfg.rulesFile, 'utf8');
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed.rules)) throw new Error('rules array missing');
-      // Empty rules array is valid — engine stays running and sends no signals
       rulesData = { valid: true, rules: parsed.rules, updatedAt: parsed.updatedAt || 'unknown' };
     } catch (e) {
       rulesData = { valid: false, rules: [], note: e?.message || 'rules.json missing or invalid' };
     }
   }
 
+  // Handles Telegram 429 by waiting retry_after and retrying the exact same chunk
   async function sendTG(text) {
     if (!cfg.tgToken || !cfg.tgChatId) return false;
     const str = String(text);
     const chunks = [];
     for (let i = 0; i < str.length; i += 3900) chunks.push(str.slice(i, i + 3900));
-    let ok = true;
     for (const chunk of chunks) {
-      try {
-        const res = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: cfg.tgChatId, text: chunk }),
-          signal: AbortSignal.timeout(8000),
-        });
-        if (res.status === 429) {
-          const j = await res.json().catch(() => ({}));
-          const waitSec = Number(j?.parameters?.retry_after || 2);
-          await new Promise(r => setTimeout(r, Math.min(waitSec, 15) * 1000));
-          ok = false;
-        } else if (!res.ok) ok = false;
-      } catch { ok = false; }
+      let sent = false;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: cfg.tgChatId, text: chunk }),
+            signal: AbortSignal.timeout(8000),
+          });
+          if (res.status === 429) {
+            const j = await res.json().catch(() => ({}));
+            const waitSec = Math.min(Number(j?.parameters?.retry_after || 2), 30);
+            await new Promise(r => setTimeout(r, waitSec * 1000));
+            continue;
+          }
+          if (res.ok) { sent = true; break; }
+          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+        } catch {
+          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+        }
+      }
+      if (!sent) return false;
     }
-    return ok;
+    return true;
+  }
+
+  // Fix #10: retry unsent open-trade alerts (including after restart)
+  async function retryUnsentAlerts() {
+    for (const t of state.openTrades) {
+      if (t.sent) continue;
+      const meta = ALERT_ASSETS[t.sym];
+      const text = t.alertText || `${cfg.paperMode ? '[PAPER TRADE] ' : ''}[RESENT ALERT] Serial #${t.id} | ${t.side} — ${meta?.label || t.sym} (${t.tf.toUpperCase()}) @ $${t.entry}`;
+      const ok = await sendTG(text);
+      if (ok) { t.sent = true; await saveState(); }
+    }
   }
 
   async function syncBinanceTime() {
@@ -721,11 +768,14 @@ export function createApp(env = process.env) {
     return day === 'Sat' || day === 'Sun';
   };
 
+  // Fix #8: consistent t1Hit check with legacy hitT1 fallback
+  const didHitT1 = t => !!(t.t1Hit || t.hitT1 || t.outcome === 'T2');
+
   function liveStatsText(strategyId, sym, tf) {
     const matched = state.closedTrades.filter(t => t.strategyId === strategyId && t.sym === sym && t.tf === tf);
     const total = matched.length;
     if (!total) return 'Live: 0 trades';
-    const w1 = matched.filter(t => t.hitT1 || t.outcome === 'T2').length;
+    const w1 = matched.filter(didHitT1).length;
     const w2 = matched.filter(t => t.outcome === 'T2').length;
     return `Live 1:0.50: ${((w1 / total) * 100).toFixed(1)}% (${w1}/${total}) | 1:1: ${((w2 / total) * 100).toFixed(1)}% (${w2}/${total})`;
   }
@@ -751,7 +801,6 @@ export function createApp(env = process.env) {
         for (const b of bars) {
           lastPrice = b.c;
           t.lastCheckedTs = b.openTs;
-          // Check expiry at exact candle close price
           if (b.closeTs >= expiryTs) {
             await closeTrade(t, 'EXPIRED', b.c, b.closeTs);
             closed = true;
@@ -775,11 +824,8 @@ export function createApp(env = process.env) {
           }
         }
         if (!closed) {
-          if (nowServer() >= expiryTs) {
-            await closeTrade(t, 'EXPIRED', lastPrice, expiryTs);
-          } else {
-            await saveState();
-          }
+          if (nowServer() >= expiryTs) await closeTrade(t, 'EXPIRED', lastPrice, expiryTs);
+          else await saveState();
         }
       }
     }
@@ -808,7 +854,13 @@ export function createApp(env = process.env) {
     if (scanning) return;
     scanning = true;
     try {
+      // Fix #9: Do not scan or overwrite state until Redis state is safely loaded
+      if (!stateLoaded) {
+        const res = await loadStateWithRetry(2);
+        if (!res.ok) return;
+      }
       await syncBinanceTime();
+      await retryUnsentAlerts();
       await trackOpenTrades1m();
       if (state.paused || !rulesData.valid || !rulesData.rules.length) return;
 
@@ -846,8 +898,12 @@ export function createApp(env = process.env) {
 
             const dedupKey = `legend_pro:dedup:${sym}:${rule.strategyId}:${tf}:${sigBar.closeTs}`;
             if (useRedis) {
-              const setOk = await redisCmd(['SET', dedupKey, '1', 'NX', 'EX', String(7 * 86400)]);
-              if (setOk !== 'OK') continue;
+              const setRes = await redisCmd(['SET', dedupKey, '1', 'NX', 'EX', String(7 * 86400)]);
+              if (!setRes.ok) {
+                console.error(`Redis dedup SET failed for ${dedupKey}: ${setRes.error}`);
+                continue; // Retry next scan rather than risking duplicate or silent loss
+              }
+              if (setRes.result !== 'OK') continue;
             }
             candidates.push({ sym, tf, rule, sig, sigBar, meta });
           }
@@ -863,26 +919,27 @@ export function createApp(env = process.env) {
         state.serial++;
         const slDist = Math.abs(c.sig.entry - c.sig.sl);
         const slPct = (slDist / c.sig.entry) * 100;
-        const trade = {
-          id: state.serial, sym: c.sym, tf: c.tf, strategyId: c.rule.strategyId, side: c.sig.side,
-          entry: c.sig.entry, sl: c.sig.sl, t1: c.sig.t1, t2: c.sig.t2, risk: c.sig.risk,
-          entryCloseTs: c.sigBar.closeTs, lastCheckedTs: c.sigBar.closeTs, t1Hit: false, sent: false, logic: c.sig.logic,
-        };
-        state.openTrades.push(trade);
-        await saveState();
-
         const d = c.meta.decimals;
         const tag = cfg.paperMode ? '[PAPER TRADE] ' : '';
-        const msg = `${tag}${c.sig.side === 'BUY' ? '🟢' : '🔴'} Serial #${trade.id} | ${c.sig.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'} — ${c.meta.label} (${c.tf.toUpperCase()})\n`
+        const msg = `${tag}${c.sig.side === 'BUY' ? '🟢' : '🔴'} Serial #${state.serial} | ${c.sig.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'} — ${c.meta.label} (${c.tf.toUpperCase()})\n`
           + `Strategy: ${STRATEGY_META[c.rule.strategyId]?.name || c.rule.strategyId}\n`
-          + `Entry (Closed Candle): $${trade.entry.toFixed(d)}\n`
-          + `SL: $${trade.sl.toFixed(d)} (${slDist.toFixed(d)} pts / ${slPct.toFixed(2)}%)\n`
-          + `Target 1:0.50: $${trade.t1.toFixed(d)} | Backtest: ${c.rule.pctT1.toFixed(1)}% (${c.rule.winsT1}/${c.rule.total})\n`
-          + `Target 1:1: $${trade.t2.toFixed(d)} | Backtest: ${c.rule.pctT2.toFixed(1)}% (${c.rule.winsT2}/${c.rule.total})\n`
+          + `Entry (Closed Candle): $${c.sig.entry.toFixed(d)}\n`
+          + `SL: $${c.sig.sl.toFixed(d)} (${slDist.toFixed(d)} pts / ${slPct.toFixed(2)}%)\n`
+          + `Target 1:0.50: $${c.sig.t1.toFixed(d)} | Backtest: ${c.rule.pctT1.toFixed(1)}% (${c.rule.winsT1}/${c.rule.total})\n`
+          + `Target 1:1: $${c.sig.t2.toFixed(d)} | Backtest: ${c.rule.pctT2.toFixed(1)}% (${c.rule.winsT2}/${c.rule.total})\n`
           + `Backtest Depth: ${c.rule.candlesCount} candles\n`
           + `${liveStatsText(c.rule.strategyId, c.sym, c.tf)}\n`
           + `Logic: ${c.sig.logic}\n`
           + `Time: ${istString(c.sigBar.closeTs)} IST`;
+
+        const trade = {
+          id: state.serial, sym: c.sym, tf: c.tf, strategyId: c.rule.strategyId, side: c.sig.side,
+          entry: c.sig.entry, sl: c.sig.sl, t1: c.sig.t1, t2: c.sig.t2, risk: c.sig.risk,
+          entryCloseTs: c.sigBar.closeTs, lastCheckedTs: c.sigBar.closeTs, t1Hit: false, sent: false, alertText: msg, logic: c.sig.logic,
+        };
+        state.openTrades.push(trade);
+        await saveState();
+
         const ok = await sendTG(msg);
         if (ok) { trade.sent = true; await saveState(); }
       }
@@ -902,9 +959,9 @@ export function createApp(env = process.env) {
         const text = String(msg.text || '').trim();
         const [cmd, arg1] = text.split(/\s+/);
         if (cmd === '/status') {
-          await sendTG(`Legend Pro Status\nMode: ${cfg.paperMode ? 'PAPER' : 'LIVE'}\nPaused: ${state.paused}\nRedis: ${useRedis ? 'Connected' : 'RAM only'}\nRules: ${rulesData.valid ? `${rulesData.rules.length} active` : `INVALID (${rulesData.note})`}\nOpen Trades: ${state.openTrades.length}\nSerial #: ${state.serial}`);
+          await sendTG(`Legend Pro Status\nMode: ${cfg.paperMode ? 'PAPER' : 'LIVE'}\nPaused: ${state.paused}\nRedis: ${useRedis ? (stateLoaded ? 'Connected' : 'READ FAILED — waiting') : 'RAM only'}\nRules: ${rulesData.valid ? `${rulesData.rules.length} active` : `INVALID (${rulesData.note})`}\nOpen Trades: ${state.openTrades.length}\nSerial #: ${state.serial}`);
         } else if (cmd === '/open') {
-          await sendTG(state.openTrades.length ? state.openTrades.map(t => `#${t.id} ${t.sym} ${t.tf} ${t.side} ${t.strategyId} @ $${t.entry}`).join('\n') : 'No open trades.');
+          await sendTG(state.openTrades.length ? state.openTrades.map(t => `#${t.id} ${t.sym} ${t.tf} ${t.side} ${t.strategyId} @ $${t.entry}${t.sent ? '' : ' [ALERT PENDING]'}`).join('\n') : 'No open trades.');
         } else if (cmd === '/pause') {
           state.paused = true; await saveState(); await sendTG('Engine PAUSED.');
         } else if (cmd === '/resume') {
@@ -919,7 +976,7 @@ export function createApp(env = process.env) {
           await sendTG(t ? JSON.stringify(t, null, 2) : `Trade #${id} not found.`);
         } else if (cmd === '/stats') {
           const tot = state.closedTrades.length;
-          const w1 = state.closedTrades.filter(t => t.hitT1 || t.outcome === 'T2').length;
+          const w1 = state.closedTrades.filter(didHitT1).length;
           const w2 = state.closedTrades.filter(t => t.outcome === 'T2').length;
           await sendTG(`Live Stats (${tot} closed)\n1:0.50: ${tot ? ((w1 / tot) * 100).toFixed(1) : 0}% (${w1}/${tot})\n1:1: ${tot ? ((w2 / tot) * 100).toFixed(1) : 0}% (${w2}/${tot})`);
         }
@@ -930,13 +987,14 @@ export function createApp(env = process.env) {
   let tgTimer = null, cmdTimer = null;
   async function startEngine() {
     await loadRules();
-    const restored = await loadState();
+    const loaded = await loadStateWithRetry(3);
     const news = checkNewsBlackout(Date.now(), 30);
     if (!useRedis) await sendTG('Warning: UPSTASH_REDIS_REST_URL/TOKEN missing. Running in RAM only (state resets on restart).');
+    else if (!loaded.ok) await sendTG(`Warning: Redis read failed (${loaded.error}). Engine will NOT scan or overwrite state until Redis recovers.`);
     if (!rulesData.valid) await sendTG(`Warning: rules.json missing or invalid (${rulesData.note}). Server running, NO signals will be sent.`);
-    else if (rulesData.rules.length === 0) await sendTG('Info: rules.json is valid with 0 qualifying rules (strict 80%/60% gate). Server running, NO signals will be sent.');
+    else if (rulesData.rules.length === 0) await sendTG('Info: rules.json is valid with 0 qualifying rules. Server running, NO signals will be sent.');
     if (!news.hasFuture) await sendTG('Warning: NEWS_BLACKOUT_EVENTS has no future CPI/NFP/FOMC dates left.');
-    if (restored) await sendTG(`Engine restarted. Restored Serial #${state.serial}, ${state.openTrades.length} open trade(s).`);
+    if (loaded.restored) await sendTG(`Engine restarted. Restored Serial #${state.serial}, ${state.openTrades.length} open trade(s).`);
     tgTimer = setInterval(() => { scanEngine().catch(() => {}); }, 60000);
     tgTimer.unref?.();
     cmdTimer = setInterval(() => { pollTelegramCommands().catch(() => {}); }, 5000);
@@ -1039,7 +1097,7 @@ export function createApp(env = process.env) {
   async function route(req, res) {
     await ready;
     const url = new URL(req.url, 'http://x'), path = url.pathname;
-    if (path === '/health') return json(res, 200, { ok: true, timeIST: istString(nowServer()), paperMode: cfg.paperMode, rulesValid: rulesData.valid, rulesCount: rulesData.rules.length, openTrades: state.openTrades.length, redis: useRedis });
+    if (path === '/health') return json(res, 200, { ok: true, timeIST: istString(nowServer()), paperMode: cfg.paperMode, rulesValid: rulesData.valid, rulesCount: rulesData.rules.length, openTrades: state.openTrades.length, redis: useRedis, stateLoaded });
     if (!path.startsWith('/api/')) return serveStatic(res, path);
     if (path === '/api/xauusd-live') {
       const cors = btCorsHeaders(req);
