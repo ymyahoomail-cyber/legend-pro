@@ -391,14 +391,17 @@ export function createApp(env = process.env) {
     throw fail(lastStatus, lastMsg);
   }
 
-  // ---- 24x7 Multi-Timeframe Telegram Alert Engine (XAUUSD + BTCUSD + ETHUSD) ----
-  // Anti-Glitch Locks: 1 active trade per asset at a time | NO simultaneous BUY+SELL | 30m cooldown after close
+  // ---- 24x7 Longest-History Multi-Strategy Engine (XAUUSD + BTCUSD + ETHUSD) ----
+  // Strategies: A, B, C, D, E, F | All TFs: 5m, 15m, 30m, 1h, 4h, 1d
+  // Closed-Candle Entry | S/R Filter | >=75% Accuracy Gate (1:1 OR 1:0.50) | Min 20 past trades | Anti-Glitch Locks
   const ALERT_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'];
   const MIN_ACCURACY_PCT = 75;
+  const MIN_BACKTEST_TRADES = 20;
   const COOLDOWN_MS = 30 * 60000;
+  const histCache = new Map(); // `${sym}_${tf}` -> bars[]
   const tgSent = new Set();
   const activeTrades = [];
-  const lastClosedAt = new Map(); // sym -> timestamp
+  const lastClosedAt = new Map();
   let tradeSerial = 0;
 
   const isWeekendIST = ms => {
@@ -433,19 +436,47 @@ export function createApp(env = process.env) {
     }
     return out;
   };
-  const btRuleStats = (bars, ema9, ema20, ema50, rsi, atr, ruleKey, rr, slMult = 1.0) => {
+
+  const nearSR = (bars, idx, side, atrVal) => {
+    let hi = -Infinity, lo = Infinity;
+    for (let k = Math.max(0, idx - 50); k < idx; k++) {
+      if (bars[k].h > hi) hi = bars[k].h;
+      if (bars[k].l < lo) lo = bars[k].l;
+    }
+    const price = bars[idx].c;
+    const buf = atrVal * 0.35;
+    if (side === 'BUY' && hi - price >= 0 && hi - price < buf) return true; // right under resistance
+    if (side === 'SELL' && price - lo >= 0 && price - lo < buf) return true; // right above support
+    return false;
+  };
+
+  const checkRule = (bars, k, ema9, ema20, ema50, rsi, key) => {
+    const c = bars[k], p = bars[k - 1];
+    if (key === 'A' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 50 && rsi[k] <= 70 && p.l <= ema20[k - 1] && c.c > ema20[k] && c.c > c.o) return 'BUY';
+    if (key === 'B' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 50 && rsi[k] >= 30 && p.h >= ema20[k - 1] && c.c < ema20[k] && c.c < c.o) return 'SELL';
+    if (key === 'C' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 52 && rsi[k] <= 72 && c.c > p.h) return 'BUY';
+    if (key === 'D' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 48 && rsi[k] >= 28 && c.c < p.l) return 'SELL';
+    if (key === 'E' && rsi[k - 1] < 38 && rsi[k] >= 38 && c.c > c.o) return 'BUY';
+    if (key === 'F' && rsi[k - 1] > 62 && rsi[k] <= 62 && c.c < c.o) return 'SELL';
+    return null;
+  };
+
+  const ruleMeta = (key, rVal, prevRVal) => ({
+    A: { name: 'Strategy A', side: 'BUY', logic: `EMA 9>20>50 uptrend pullback bounce on EMA 20 + Green candle + RSI ${rVal}` },
+    B: { name: 'Strategy B', side: 'SELL', logic: `EMA 9<20<50 downtrend rejection on EMA 20 + Red candle + RSI ${rVal}` },
+    C: { name: 'Strategy C', side: 'BUY', logic: `EMA bullish stack + Prev candle High breakout + RSI ${rVal}` },
+    D: { name: 'Strategy D', side: 'SELL', logic: `EMA bearish stack + Prev candle Low breakdown + RSI ${rVal}` },
+    E: { name: 'Strategy E', side: 'BUY', logic: `RSI oversold reversal (${prevRVal}→${rVal}) + Green candle` },
+    F: { name: 'Strategy F', side: 'SELL', logic: `RSI overbought reversal (${prevRVal}→${rVal}) + Red candle` },
+  })[key];
+
+  const btRuleStats = (bars, ema9, ema20, ema50, rsi, atr, key, rr, slMult = 1.0) => {
     let wins = 0, total = 0;
-    for (let k = 50; k < bars.length - 2; k++) {
-      const c = bars[k], p = bars[k - 1];
-      let side = null;
-      if (ruleKey === 'conf_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 50 && rsi[k] <= 70 && p.l <= ema20[k - 1] && c.c > ema20[k] && c.c > c.o) side = 'BUY';
-      else if (ruleKey === 'conf_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 50 && rsi[k] >= 30 && p.h >= ema20[k - 1] && c.c < ema20[k] && c.c < c.o) side = 'SELL';
-      else if (ruleKey === 'mom_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 52 && rsi[k] <= 72 && c.c > p.h) side = 'BUY';
-      else if (ruleKey === 'mom_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 48 && rsi[k] >= 28 && c.c < p.l) side = 'SELL';
-      else if (ruleKey === 'rsi_bull' && rsi[k - 1] < 38 && rsi[k] >= 38 && c.c > c.o) side = 'BUY';
-      else if (ruleKey === 'rsi_bear' && rsi[k - 1] > 62 && rsi[k] <= 62 && c.c < c.o) side = 'SELL';
+    for (let k = 52; k < bars.length - 3; k++) {
+      const side = checkRule(bars, k, ema9, ema20, ema50, rsi, key);
       if (!side) continue;
-      const entry = c.c;
+      if (nearSR(bars, k, side, atr[k])) continue;
+      const entry = bars[k].c;
       const r = Math.max(atr[k], entry * 0.0004) * slMult;
       const tp = side === 'BUY' ? entry + r * rr : entry - r * rr;
       const sl = side === 'BUY' ? entry - r : entry + r;
@@ -465,6 +496,7 @@ export function createApp(env = process.env) {
     const pct = total ? (wins / total) * 100 : 0;
     return { wins, total, pct, text: total ? `${pct.toFixed(1)}% (${wins}/${total})` : 'No history' };
   };
+
   async function sendTG(text) {
     if (!cfg.tgToken || cfg.tgToken === 'APNA_BOT_TOKEN_YAHAN_DALO' || !cfg.tgChatId) return;
     try {
@@ -476,63 +508,76 @@ export function createApp(env = process.env) {
       });
     } catch {}
   }
-  async function fetchAlertCandles(sym, tf, limit = 180) {
-    if (sym !== 'XAUUSD') {
-      const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
-      const gMap = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400, '1d': 86400 };
-      const g = gMap[tf];
-      if (g) {
+
+  async function fetchBinancePaged(pair, tf, pages = 2) {
+    const out = [];
+    let endTime = '';
+    for (let p = 0; p < pages; p++) {
+      let fetched = null;
+      for (const h of ['https://data-api.binance.vision', 'https://api.binance.com']) {
         try {
-          const res = await fetch(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=${g}`, { signal: AbortSignal.timeout(8000) });
-          if (res.ok) {
-            const rows = await res.json();
-            if (Array.isArray(rows) && rows.length >= 55) {
-              return rows.slice(0, limit).reverse().map(r => ({ ts: r[0] * 1000, o: +r[3], h: +r[2], l: +r[1], c: +r[4], v: +r[5] }));
-            }
-          }
+          const url = `${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000${endTime ? `&endTime=${endTime}` : ''}`;
+          const res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+          if (!res.ok) continue;
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length) { fetched = rows; break; }
         } catch {}
       }
+      if (!fetched || !fetched.length) break;
+      out.unshift(...fetched.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] })));
+      endTime = fetched[0][0] - 1;
+      if (fetched.length < 1000) break;
     }
+    return out;
+  }
+
+  async function getLongestCandles(sym, tf) {
+    const key = `${sym}_${tf}`;
     const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
-    for (const h of ['https://data-api.binance.vision', 'https://api.binance.com']) {
-      try {
-        const res = await fetch(`${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}`, { signal: AbortSignal.timeout(8000) });
-        if (!res.ok) continue;
-        const rows = await res.json();
-        if (!Array.isArray(rows) || !rows.length) continue;
-        let bars = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
-        if (sym === 'XAUUSD' && tf !== '1d') {
-          const wk = bars.filter(x => !isWeekendIST(x.ts));
-          if (wk.length >= 55) bars = wk;
-        }
-        return bars;
-      } catch {}
+    let cached = histCache.get(key);
+    if (!cached || cached.length < 200) {
+      let bars = await fetchBinancePaged(pair, tf, 2); // ~2000 candles cached once
+      if (sym === 'XAUUSD' && tf !== '1d') bars = bars.filter(x => !isWeekendIST(x.ts));
+      if (bars.length >= 60) histCache.set(key, bars);
+      return bars;
     }
-    return null;
+    // Incremental update: fetch only latest 10 bars
+    const latest = await fetchBinancePaged(pair, tf, 1);
+    if (latest && latest.length) {
+      const map = new Map(cached.map(b => [b.ts, b]));
+      for (const b of latest.slice(-15)) {
+        if (sym === 'XAUUSD' && tf !== '1d' && isWeekendIST(b.ts)) continue;
+        map.set(b.ts, b);
+      }
+      const merged = [...map.values()].sort((a, b) => a.ts - b.ts).slice(-2500);
+      histCache.set(key, merged);
+      return merged;
+    }
+    return cached;
   }
 
   async function checkActiveTrades(sym, tf, lastBar) {
     for (let idx = activeTrades.length - 1; idx >= 0; idx--) {
       const t = activeTrades[idx];
-      if (t.sym !== sym || t.tf !== tf || lastBar.ts < t.entryTs) continue;
+      if (t.sym !== sym || t.tf !== tf || lastBar.ts <= t.entryTs) continue;
       let hit = null;
       if (t.side === 'BUY') {
         if (lastBar.l <= t.sl) hit = 'SL';
-        else if (lastBar.h >= t.tp) hit = 'TARGET';
+        else if (lastBar.h >= t.tp1) hit = 'TARGET 1:1';
       } else {
         if (lastBar.h >= t.sl) hit = 'SL';
-        else if (lastBar.l <= t.tp) hit = 'TARGET';
+        else if (lastBar.l <= t.tp1) hit = 'TARGET 1:1';
       }
       if (!hit) continue;
       activeTrades.splice(idx, 1);
       lastClosedAt.set(sym, Date.now());
-      const icon = hit === 'TARGET' ? '✅' : '❌';
-      const label = hit === 'TARGET' ? 'TARGET HIT (SUCCESS)' : 'SL HIT (STOP LOSS)';
+      const icon = hit === 'SL' ? '❌' : '✅';
+      const label = hit === 'SL' ? 'SL HIT (STOP LOSS)' : 'TARGET HIT (SUCCESS)';
       const sideLabel = t.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT';
-      const msg = `${icon} <b>${label} — Serial #${t.id}</b>\n`
+      const msg = `${icon} <b>${label} — Serial #${t.id} (${t.strategy})</b>\n`
         + `<b>Asset:</b> ${t.sym} (${t.tf.toUpperCase()}) · ${sideLabel}\n`
         + `<b>Entry:</b> $${t.entry.toFixed(2)}\n`
-        + `<b>Exit:</b> $${(hit === 'TARGET' ? t.tp : t.sl).toFixed(2)}\n`
+        + `<b>Exit:</b> $${(hit === 'SL' ? t.sl : t.tp1).toFixed(2)}\n`
         + `<b>Time:</b> ${istString(Date.now())} IST`;
       await sendTG(msg);
     }
@@ -550,15 +595,14 @@ export function createApp(env = process.env) {
         const candidates = [];
         for (const tf of ALERT_TIMEFRAMES) {
           try {
-            const bars = await fetchAlertCandles(sym, tf, 180);
-            if (!bars || bars.length < 55) continue;
-            const i = bars.length - 1;
-            const last = bars[i], prev = bars[i - 1];
+            const bars = await getLongestCandles(sym, tf);
+            if (!bars || bars.length < 100) continue;
+            const liveBar = bars[bars.length - 1];
+            const i = bars.length - 2; // Strictly CLOSED candle for entry
+            const closedBar = bars[i];
 
-            // Always monitor active trades for Target / SL Hit
-            await checkActiveTrades(sym, tf, last);
+            await checkActiveTrades(sym, tf, liveBar);
 
-            // If this asset already has an open trade or is in cooldown, skip collecting new signals
             const hasOpenTrade = activeTrades.some(t => t.sym === sym);
             const inCooldown = Date.now() - (lastClosedAt.get(sym) || 0) < COOLDOWN_MS;
             if (hasOpenTrade || inCooldown) continue;
@@ -566,67 +610,56 @@ export function createApp(env = process.env) {
             const closes = bars.map(x => x.c);
             const ema9 = calcEMA(closes, 9), ema20 = calcEMA(closes, 20), ema50 = calcEMA(closes, 50);
             const rsi = calcRSI(closes, 14), atr = calcATR(bars, 14);
-            const entry = last.c;
+            const entry = closedBar.c;
             const risk = Math.max(atr[i], entry * 0.0004) * slMult;
-            const rVal = rsi[i].toFixed(1);
+            const rVal = rsi[i].toFixed(1), prevRVal = rsi[i - 1].toFixed(1);
 
-            const sigs = [];
-            if (ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 50 && rsi[i] <= 70 && prev.l <= ema20[i - 1] && last.c > ema20[i] && last.c > last.o) {
-              sigs.push({ key: 'conf_bull', side: 'BUY', logic: `EMA 9 > EMA 20 > EMA 50 uptrend, price ne EMA 20 touch karke bounce diya, green candle close + RSI ${rVal}` });
-            }
-            if (ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 50 && rsi[i] >= 30 && prev.h >= ema20[i - 1] && last.c < ema20[i] && last.c < last.o) {
-              sigs.push({ key: 'conf_bear', side: 'SELL', logic: `EMA 9 < EMA 20 < EMA 50 downtrend, price ne EMA 20 touch karke rejection diya, red candle close + RSI ${rVal}` });
-            }
-            if (ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 52 && rsi[i] <= 72 && last.c > prev.h) {
-              sigs.push({ key: 'mom_bull', side: 'BUY', logic: `EMA teeno bullish order mein hain, pichhli candle ka High break karke close + RSI ${rVal}` });
-            }
-            if (ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 48 && rsi[i] >= 28 && last.c < prev.l) {
-              sigs.push({ key: 'mom_bear', side: 'SELL', logic: `EMA teeno bearish order mein hain, pichhli candle ka Low break karke neeche close + RSI ${rVal}` });
-            }
-            if (rsi[i - 1] < 38 && rsi[i] >= 38 && last.c > last.o) {
-              sigs.push({ key: 'rsi_bull', side: 'BUY', logic: `RSI oversold zone se wapas upar muda (${rsi[i - 1].toFixed(1)} → ${rVal}) aur green candle bani` });
-            }
-            if (rsi[i - 1] > 62 && rsi[i] <= 62 && last.c < last.o) {
-              sigs.push({ key: 'rsi_bear', side: 'SELL', logic: `RSI overbought zone se neeche gira (${rsi[i - 1].toFixed(1)} → ${rVal}) aur red candle bani` });
-            }
+            for (const ruleKey of ['A', 'B', 'C', 'D', 'E', 'F']) {
+              const side = checkRule(bars, i, ema9, ema20, ema50, rsi, ruleKey);
+              if (!side) continue;
+              if (nearSR(bars, i, side, atr[i])) continue; // S/R protection lock
 
-            for (const s of sigs) {
-              const alertId = `${sym}_${tf}_${s.key}_${last.ts}`;
+              const alertId = `${sym}_${tf}_${ruleKey}_${closedBar.ts}`;
               if (tgSent.has(alertId)) continue;
-              const st1 = btRuleStats(bars, ema9, ema20, ema50, rsi, atr, s.key, 1.0, slMult);
-              const st05 = btRuleStats(bars, ema9, ema20, ema50, rsi, atr, s.key, 0.5, slMult);
-              const bestPct = Math.max(st1.pct, st05.pct);
-              const bestTotal = Math.max(st1.total, st05.total);
-              if (bestTotal < 4 || bestPct < MIN_ACCURACY_PCT) continue;
 
-              candidates.push({ sym, tf, s, alertId, last, entry, risk, st1, st05, bestPct, bestTotal });
+              const st1 = btRuleStats(bars, ema9, ema20, ema50, rsi, atr, ruleKey, 1.0, slMult);
+              const st05 = btRuleStats(bars, ema9, ema20, ema50, rsi, atr, ruleKey, 0.5, slMult);
+              const total = Math.max(st1.total, st05.total);
+              const bestPct = Math.max(st1.pct, st05.pct);
+
+              // Gate: Min 20 trades AND (1:1 >= 75% OR 1:0.50 >= 75%)
+              if (total < MIN_BACKTEST_TRADES || bestPct < MIN_ACCURACY_PCT) continue;
+
+              candidates.push({ sym, tf, ruleKey, side, alertId, closedBar, entry, risk, st1, st05, bestPct, total, rVal, prevRVal, barsCount: bars.length });
             }
           } catch {}
         }
 
-        // Anti-Glitch: Pick ONLY THE SINGLE BEST signal across all timeframes for this asset
+        // Anti-Glitch: Pick ONLY THE SINGLE BEST signal across all timeframes/strategies
         if (candidates.length > 0 && !activeTrades.some(t => t.sym === sym)) {
-          candidates.sort((a, b) => (b.bestPct - a.bestPct) || (b.bestTotal - a.bestTotal));
-          const pick = candidates[0];
-          tgSent.add(pick.alertId);
+          candidates.sort((a, b) => (b.bestPct - a.bestPct) || (b.total - a.total));
+          const p = candidates[0];
+          const meta = ruleMeta(p.ruleKey, p.rVal, p.prevRVal);
+          tgSent.add(p.alertId);
           if (tgSent.size > 1000) tgSent.delete(tgSent.values().next().value);
 
           tradeSerial++;
           const serial = tradeSerial;
-          const sl = pick.s.side === 'BUY' ? pick.entry - pick.risk : pick.entry + pick.risk;
-          const tp = pick.s.side === 'BUY' ? pick.entry + pick.risk : pick.entry - pick.risk;
-          activeTrades.push({ id: serial, sym: pick.sym, tf: pick.tf, side: pick.s.side, entry: pick.entry, sl, tp, entryTs: pick.last.ts });
+          const sl = p.side === 'BUY' ? p.entry - p.risk : p.entry + p.risk;
+          const tp05 = p.side === 'BUY' ? p.entry + p.risk * 0.5 : p.entry - p.risk * 0.5;
+          const tp1 = p.side === 'BUY' ? p.entry + p.risk : p.entry - p.risk;
+          activeTrades.push({ id: serial, sym: p.sym, tf: p.tf, side: p.side, strategy: meta.name, entry: p.entry, sl, tp05, tp1, entryTs: p.closedBar.ts });
 
-          const icon = pick.s.side === 'BUY' ? '🟢' : '🔴';
-          const sideLabel = pick.s.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT';
-          const msg = `${icon} <b>Serial #${serial} | ${sideLabel} — ${pick.sym} (${pick.tf.toUpperCase()})</b>\n`
-            + `<b>Entry:</b> $${pick.entry.toFixed(2)}\n`
+          const icon = p.side === 'BUY' ? '🟢' : '🔴';
+          const sideLabel = p.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT';
+          const msg = `${icon} <b>Serial #${serial} | ${meta.name} | ${sideLabel} — ${p.sym} (${p.tf.toUpperCase()})</b>\n`
+            + `<b>Entry (Closed Candle):</b> $${p.entry.toFixed(2)}\n`
             + `<b>SL:</b> $${sl.toFixed(2)}\n`
-            + `<b>Target (1:1):</b> $${tp.toFixed(2)}\n`
-            + `<b>1:1 %:</b> ${pick.st1.text}\n`
-            + `<b>1:0.50 %:</b> ${pick.st05.text}\n`
-            + `<b>Logic:</b> ${pick.s.logic}\n`
-            + `<b>Time:</b> ${istString(pick.last.ts)} IST`;
+            + `<b>Target (1:0.50):</b> $${tp05.toFixed(2)} | <b>Accuracy:</b> ${p.st05.text}\n`
+            + `<b>Target (1:1):</b> $${tp1.toFixed(2)} | <b>Accuracy:</b> ${p.st1.text}\n`
+            + `<b>Backtest Depth:</b> ${p.barsCount} candles\n`
+            + `<b>Logic:</b> ${meta.logic}\n`
+            + `<b>Time:</b> ${istString(p.closedBar.ts)} IST`;
           await sendTG(msg);
         }
       }
