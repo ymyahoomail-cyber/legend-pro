@@ -1,0 +1,31 @@
+name: Legend Pro Deep-History Research
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 22 * * *' # Roz 04:00 AM IST
+
+permissions:
+  contents: write
+
+jobs:
+  run-research:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run research engine
+        run: node research/research.mjs
+
+      - name: Commit updated rules.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/rules.json
+          git diff --cached --quiet || (git commit -m "chore: update server/rules.json" && git push)
