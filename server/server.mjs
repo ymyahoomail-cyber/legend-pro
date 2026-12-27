@@ -1,4 +1,4 @@
-// Legend Pro — backend for Angel One SmartAPI. Node 22+, no npm packages.
+// Legend Pro — backend for Angel One SmartAPI + 24x7 Alert Engine. Node 22+, no npm packages.
 // Secrets come from environment variables only. Broker tokens stay on this server.
 import http from 'node:http';
 import { createHmac, createHash, randomBytes, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
@@ -8,11 +8,235 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const IST = 330 * 60000, DAY = 86400000;
-const istString = ms => new Date(ms + IST).toISOString().slice(0, 16).replace('T', ' ');
+export const istString = ms => new Date(ms + IST).toISOString().slice(0, 16).replace('T', ' ');
 /** Angel One sessions end at midnight IST. */
 export const nextMidnightIST = (now = Date.now()) => (Math.floor((now + IST) / DAY) + 1) * DAY - IST;
 
 export const INTERVALS = { '1m': ['ONE_MINUTE', 30], '3m': ['THREE_MINUTE', 60], '5m': ['FIVE_MINUTE', 100], '15m': ['FIFTEEN_MINUTE', 200], '30m': ['THIRTY_MINUTE', 200], '1h': ['ONE_HOUR', 400], '1d': ['ONE_DAY', 2000] };
+
+// ============================================================================
+// SHARED TRADING ENGINE CORE (Exported for research/research.mjs — zero side effects)
+// ============================================================================
+
+export const ALERT_ASSETS = {
+  XAUUSD: { pair: 'PAXGUSDT', label: 'XAUUSD (PAXG data)', decimals: 2, roundTripCostPct: Number(process.env.COST_GOLD_PCT ?? 0.04) },
+  BTCUSD: { pair: 'BTCUSDT', label: 'BTCUSD', decimals: 2, roundTripCostPct: Number(process.env.COST_CRYPTO_PCT ?? 0.15) },
+  ETHUSD: { pair: 'ETHUSDT', label: 'ETHUSD', decimals: 2, roundTripCostPct: Number(process.env.COST_CRYPTO_PCT ?? 0.15) },
+};
+
+export const ALERT_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'];
+
+export const TF_MS = {
+  '1m': 60000,
+  '5m': 5 * 60000,
+  '15m': 15 * 60000,
+  '30m': 30 * 60000,
+  '1h': 60 * 60000,
+  '4h': 4 * 60 * 60000,
+  '1d': 24 * 60 * 60000,
+};
+
+// Editable News Blackout List (UTC ISO timestamps). Engine warns on Telegram when no future dates remain.
+export const NEWS_BLACKOUT_EVENTS = [
+  // { name: 'US CPI', utc: '2027-01-13T13:30:00Z' },
+  // { name: 'US NFP', utc: '2027-01-08T13:30:00Z' },
+  // { name: 'US FOMC', utc: '2027-01-27T19:00:00Z' },
+];
+
+export function checkNewsBlackout(nowMs = Date.now(), windowMin = 30) {
+  let hasFuture = false;
+  for (const ev of NEWS_BLACKOUT_EVENTS) {
+    const t = Date.parse(ev.utc);
+    if (!Number.isFinite(t)) continue;
+    if (t > nowMs) hasFuture = true;
+    if (Math.abs(nowMs - t) <= windowMin * 60000) {
+      return { blocked: true, event: ev.name, timeIST: istString(t), hasFuture };
+    }
+  }
+  return { blocked: false, event: null, timeIST: null, hasFuture };
+}
+
+export function calcEMA(closes, len) {
+  const k = 2 / (len + 1), out = new Array(closes.length);
+  out[0] = closes[0] || 0;
+  for (let i = 1; i < closes.length; i++) out[i] = closes[i] * k + out[i - 1] * (1 - k);
+  return out;
+}
+
+export function calcRSI(closes, len = 14) {
+  const out = new Array(closes.length).fill(50);
+  let g = 0, l = 0;
+  for (let i = 1; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    const up = Math.max(0, d), dn = Math.max(0, -d);
+    if (i <= len) { g += up / len; l += dn / len; }
+    else { g = (g * (len - 1) + up) / len; l = (l * (len - 1) + dn) / len; }
+    out[i] = l === 0 ? 100 : 100 - (100 / (1 + g / l));
+  }
+  return out;
+}
+
+export function calcATR(bars, len = 14) {
+  const out = new Array(bars.length).fill(0);
+  for (let i = 0; i < bars.length; i++) {
+    const tr = i === 0 ? (bars[i].h - bars[i].l)
+      : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
+    out[i] = i < len ? (i === 0 ? tr : out[i - 1] + (tr - out[i - 1]) / (i + 1))
+      : (out[i - 1] * (len - 1) + tr) / len;
+  }
+  return out;
+}
+
+export function nearSR(bars, idx, side, atrVal, lookback = 60) {
+  if (idx < lookback) return false;
+  let hi = -Infinity, lo = Infinity;
+  for (let k = idx - lookback; k < idx; k++) {
+    if (bars[k].h > hi) hi = bars[k].h;
+    if (bars[k].l < lo) lo = bars[k].l;
+  }
+  const close = bars[idx].c;
+  const buf = atrVal * 1.0; // "just" = within 1 x ATR; closed beyond level is a breakout, not a block
+  if (side === 'BUY' && hi - close >= 0 && hi - close < buf) return true;
+  if (side === 'SELL' && close - lo >= 0 && close - lo < buf) return true;
+  return false;
+}
+
+export const STRATEGY_META = {
+  A: { id: 'A', version: 'v1', side: 'BUY', name: 'Strategy A v1 — EMA Pullback Bounce (BUY)', rsiMin: 45, rsiMax: 65, bodyMin: 0.40 },
+  B: { id: 'B', version: 'v1', side: 'SELL', name: 'Strategy B v1 — EMA Pullback Rejection (SELL)', rsiMin: 35, rsiMax: 55, bodyMin: 0.40 },
+  C: { id: 'C', version: 'v1', side: 'BUY', name: 'Strategy C v1 — 20-Candle High Breakout (BUY)', rsiMin: 55, rsiMax: 75, bodyMin: 0.60, breakLookback: 20 },
+  D: { id: 'D', version: 'v1', side: 'SELL', name: 'Strategy D v1 — 20-Candle Low Breakdown (SELL)', rsiMin: 25, rsiMax: 45, bodyMin: 0.60, breakLookback: 20 },
+  E: { id: 'E', version: 'v1', side: 'BUY', name: 'Strategy E v1 — RSI Oversold Reversal (BUY)', rsiCross: 30 },
+  F: { id: 'F', version: 'v1', side: 'SELL', name: 'Strategy F v1 — RSI Overbought Reversal (SELL)', rsiCross: 70 },
+};
+
+export const STRATEGIES = {
+  A(bars, k, ind) {
+    const c = bars[k], rng = Math.max(c.h - c.l, 1e-9), bodyPct = Math.abs(c.c - c.o) / rng;
+    if (ind.ema9[k] > ind.ema20[k] && ind.ema20[k] > ind.ema50[k] && c.l <= ind.ema20[k] && c.c > ind.ema20[k] && c.c > c.o && bodyPct >= 0.40 && ind.rsi[k] >= 45 && ind.rsi[k] <= 65) {
+      return { side: 'BUY', logic: `EMA 9>20>50, low touched EMA20, bullish close above EMA20, body ${(bodyPct * 100).toFixed(0)}%, RSI ${ind.rsi[k].toFixed(1)}` };
+    }
+    return null;
+  },
+  B(bars, k, ind) {
+    const c = bars[k], rng = Math.max(c.h - c.l, 1e-9), bodyPct = Math.abs(c.c - c.o) / rng;
+    if (ind.ema9[k] < ind.ema20[k] && ind.ema20[k] < ind.ema50[k] && c.h >= ind.ema20[k] && c.c < ind.ema20[k] && c.c < c.o && bodyPct >= 0.40 && ind.rsi[k] >= 35 && ind.rsi[k] <= 55) {
+      return { side: 'SELL', logic: `EMA 9<20<50, high touched EMA20, bearish close below EMA20, body ${(bodyPct * 100).toFixed(0)}%, RSI ${ind.rsi[k].toFixed(1)}` };
+    }
+    return null;
+  },
+  C(bars, k, ind) {
+    if (k < 21) return null;
+    const c = bars[k], rng = Math.max(c.h - c.l, 1e-9), bodyPct = Math.abs(c.c - c.o) / rng;
+    let hi20 = -Infinity;
+    for (let j = k - 20; j < k; j++) if (bars[j].h > hi20) hi20 = bars[j].h;
+    if (c.c > hi20 && c.c > c.o && bodyPct >= 0.60 && ind.rsi[k] >= 55 && ind.rsi[k] <= 75) {
+      return { side: 'BUY', logic: `Closed above 20-candle high, strong bullish body ${(bodyPct * 100).toFixed(0)}%, RSI ${ind.rsi[k].toFixed(1)}` };
+    }
+    return null;
+  },
+  D(bars, k, ind) {
+    if (k < 21) return null;
+    const c = bars[k], rng = Math.max(c.h - c.l, 1e-9), bodyPct = Math.abs(c.c - c.o) / rng;
+    let lo20 = Infinity;
+    for (let j = k - 20; j < k; j++) if (bars[j].l < lo20) lo20 = bars[j].l;
+    if (c.c < lo20 && c.c < c.o && bodyPct >= 0.60 && ind.rsi[k] >= 25 && ind.rsi[k] <= 45) {
+      return { side: 'SELL', logic: `Closed below 20-candle low, strong bearish body ${(bodyPct * 100).toFixed(0)}%, RSI ${ind.rsi[k].toFixed(1)}` };
+    }
+    return null;
+  },
+  E(bars, k, ind) {
+    if (k < 1) return null;
+    const c = bars[k], p = bars[k - 1];
+    if (ind.rsi[k - 1] < 30 && ind.rsi[k] >= 30 && c.c > c.o && c.c > p.h) {
+      return { side: 'BUY', logic: `RSI crossed above 30 (${ind.rsi[k - 1].toFixed(1)}->${ind.rsi[k].toFixed(1)}), bullish close above prev high` };
+    }
+    return null;
+  },
+  F(bars, k, ind) {
+    if (k < 1) return null;
+    const c = bars[k], p = bars[k - 1];
+    if (ind.rsi[k - 1] > 70 && ind.rsi[k] <= 70 && c.c < c.o && c.c < p.l) {
+      return { side: 'SELL', logic: `RSI crossed below 70 (${ind.rsi[k - 1].toFixed(1)}->${ind.rsi[k].toFixed(1)}), bearish close below prev low` };
+    }
+    return null;
+  },
+};
+
+export function buildIndicators(bars) {
+  const closes = bars.map(b => b.c);
+  return {
+    ema9: calcEMA(closes, 9),
+    ema20: calcEMA(closes, 20),
+    ema50: calcEMA(closes, 50),
+    rsi: calcRSI(closes, 14),
+    atr: calcATR(bars, 14),
+  };
+}
+
+export function evaluateSignal(bars, k, ind, strategyId, costPct = 0.15) {
+  const fn = STRATEGIES[strategyId];
+  if (!fn || k < 62 || k >= bars.length) return { ok: false, reason: 'Insufficient warmup candles' };
+  const c = bars[k];
+  const atrVal = ind.atr[k];
+  const range = c.h - c.l;
+  if (!Number.isFinite(atrVal) || atrVal <= 0) return { ok: false, reason: 'Dead market (ATR=0)' };
+  if (range > atrVal * 3) return { ok: false, reason: 'Spike candle (>3x ATR)' };
+  const entry = c.c;
+  const risk = atrVal * 1.5;
+  const costDist = entry * (costPct / 100);
+  if (risk <= costDist * 1.5) return { ok: false, reason: 'SL too small to cover fees+spread' };
+
+  const sig = fn(bars, k, ind);
+  if (!sig) return { ok: false, reason: `Rule ${strategyId} conditions not met` };
+  if (nearSR(bars, k, sig.side, atrVal, 60)) return { ok: false, reason: 'Blocked by S/R lock (within 1x ATR)' };
+
+  const sl = sig.side === 'BUY' ? entry - risk : entry + risk;
+  const t1 = sig.side === 'BUY' ? entry + risk * 0.5 : entry - risk * 0.5;
+  const t2 = sig.side === 'BUY' ? entry + risk : entry - risk;
+  return { ok: true, strategyId, side: sig.side, entry, sl, t1, t2, risk, atr: atrVal, logic: sig.logic };
+}
+
+export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars = 1, maxHoldBars = 100 } = {}) {
+  const ind = buildIndicators(bars);
+  let winsT1 = 0, winsT2 = 0, losses = 0, expired = 0, total = 0;
+  let lastExitIdx = -1;
+  const trades = [];
+
+  for (let k = 62; k < bars.length - 1; k++) {
+    if (lastExitIdx >= 0 && k - lastExitIdx < cooldownBars) continue;
+    const sig = evaluateSignal(bars, k, ind, strategyId, costPct);
+    if (!sig.ok) continue;
+
+    let hitT1 = false, outcome = 'EXPIRED', exitPrice = bars[Math.min(bars.length - 1, k + maxHoldBars)].c, exitIdx = Math.min(bars.length - 1, k + maxHoldBars);
+    for (let j = k + 1; j <= Math.min(bars.length - 1, k + maxHoldBars); j++) {
+      const b = bars[j];
+      if (sig.side === 'BUY') {
+        if (b.l <= sig.sl) { outcome = 'SL'; exitPrice = sig.sl; exitIdx = j; break; }
+        if (!hitT1 && b.h >= sig.t1) hitT1 = true;
+        if (b.h >= sig.t2) { outcome = 'T2'; exitPrice = sig.t2; exitIdx = j; break; }
+      } else {
+        if (b.h >= sig.sl) { outcome = 'SL'; exitPrice = sig.sl; exitIdx = j; break; }
+        if (!hitT1 && b.l <= sig.t1) hitT1 = true;
+        if (b.l <= sig.t2) { outcome = 'T2'; exitPrice = sig.t2; exitIdx = j; break; }
+      }
+    }
+    total++;
+    if (hitT1 || outcome === 'T2') winsT1++;
+    if (outcome === 'T2') winsT2++;
+    else if (outcome === 'SL') losses++;
+    else expired++;
+
+    const rawRet = sig.side === 'BUY' ? (exitPrice - sig.entry) / sig.entry : (sig.entry - exitPrice) / sig.entry;
+    const netRetPct = rawRet * 100 - costPct;
+    trades.push({ k, exitIdx, side: sig.side, entry: sig.entry, exit: exitPrice, hitT1, outcome, netRetPct });
+    lastExitIdx = exitIdx;
+    k = exitIdx;
+  }
+  const pctT1 = total ? (winsT1 / total) * 100 : 0;
+  const pctT2 = total ? (winsT2 / total) * 100 : 0;
+  return { total, winsT1, winsT2, losses, expired, pctT1, pctT2, trades };
+}
 
 /** SmartAPI WebSocket 2.0 packet (little endian, prices in paise). */
 export function parseTick(buf) {
@@ -37,8 +261,12 @@ export function createApp(env = process.env) {
     geminiModel: (env.GEMINI_MODEL || 'gemini-2.5-flash').trim(),
     groqKey: (env.GROQ_API_KEY || '').trim(),
     groqModel: (env.GROQ_MODEL || 'llama-3.1-8b-instant').trim(),
-    tgToken: (env.TG_BOT_TOKEN || '9094352417:AAFRrmZSY5FaVjEcG7i2j6Q0Fhy9AM3dfX0').trim(),
-    tgChatId: (env.TG_CHAT_ID || '7859587528').trim(),
+    tgToken: (env.TG_BOT_TOKEN || '').trim(),
+    tgChatId: (env.TG_CHAT_ID || '').trim(),
+    redisUrl: (env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/$/, ''),
+    redisToken: (env.UPSTASH_REDIS_REST_TOKEN || '').trim(),
+    paperMode: env.PAPER_MODE !== 'false',
+    rulesFile: env.RULES_FILE || join(HERE, 'rules.json'),
     renderOrigin: (env.RENDER_ORIGIN || '').trim().replace(/\/$/, ''),
     appDir: env.APP_DIR || join(HERE, '..', 'dist'), sessionFile: env.SESSION_FILE || join(HERE, '.session.enc'), secure: env.INSECURE_COOKIE !== '1',
     gap: Number(env.REQUEST_GAP_MS ?? 400),
@@ -229,20 +457,12 @@ export function createApp(env = process.env) {
           headers: { 'User-Agent': ua, Accept: 'application/json' },
           signal: AbortSignal.any([AbortSignal.timeout(12000), ...(signal ? [signal] : [])]),
         });
-        if (!res.ok) {
-          lastStatus = res.status === 429 ? 429 : 502;
-          lastMsg = `Yahoo Finance HTTP ${res.status}`;
-          continue;
-        }
+        if (!res.ok) { lastStatus = res.status === 429 ? 429 : 502; lastMsg = `Yahoo Finance HTTP ${res.status}`; continue; }
         const json = await res.json();
         const r0 = json?.chart?.result?.[0];
         const ts = r0?.timestamp;
         const q = r0?.indicators?.quote?.[0];
-        if (!r0 || !Array.isArray(ts) || !q) {
-          lastStatus = 502;
-          lastMsg = json?.chart?.error?.description || 'Empty Yahoo chart response.';
-          continue;
-        }
+        if (!r0 || !Array.isArray(ts) || !q) { lastStatus = 502; lastMsg = json?.chart?.error?.description || 'Empty Yahoo chart response.'; continue; }
         const candles = [];
         for (let i = 0; i < ts.length; i++) {
           const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
@@ -250,24 +470,16 @@ export function createApp(env = process.env) {
           const no = Number(o), nh = Number(h), nl = Number(l), nc = Number(c);
           if (!Number.isFinite(no) || !Number.isFinite(nh) || !Number.isFinite(nl) || !Number.isFinite(nc)) continue;
           const ist = new Date((Number(ts[i]) + 19800) * 1000).toISOString();
-          candles.push({
-            t: isIntraday ? ist.slice(0, 16).replace('T', ' ') : ist.slice(0, 10),
-            o: no, h: nh, l: nl, c: nc, v: Number(q.volume?.[i] ?? 0) || 0,
-          });
+          candles.push({ t: isIntraday ? ist.slice(0, 16).replace('T', ' ') : ist.slice(0, 10), o: no, h: nh, l: nl, c: nc, v: Number(q.volume?.[i] ?? 0) || 0 });
         }
-        if (!candles.length) {
-          lastStatus = 502;
-          lastMsg = 'No valid candles returned.';
-          continue;
-        }
+        if (!candles.length) { lastStatus = 502; lastMsg = 'No valid candles returned.'; continue; }
         const payload = { symbol: clean, tf, cached: false, provider: 'Yahoo Finance (via Render)', candles };
         if (btCache.size >= 300) btCache.delete(btCache.keys().next().value);
         btCache.set(cacheKey, { at: now, payload });
         return payload;
       } catch (e) {
         if (signal?.aborted) throw fail(499, 'Cancelled');
-        lastStatus = 502;
-        lastMsg = e?.name === 'TimeoutError' ? 'Yahoo timeout' : (e?.message || 'Yahoo fetch failed');
+        lastStatus = 502; lastMsg = e?.name === 'TimeoutError' ? 'Yahoo timeout' : (e?.message || 'Yahoo fetch failed');
       }
     }
     throw fail(lastStatus, lastMsg);
@@ -282,24 +494,17 @@ export function createApp(env = process.env) {
     const now = Date.now();
     const hit = xauCache.get(cacheKey);
     if (!force && hit && now - hit.at < 60000) return { ...hit.payload, cached: true };
-
     const hosts = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
     const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
     let lastStatus = 502, lastMsg = 'Gold live data unavailable.';
     for (const host of hosts) {
       const url = `${host}/v8/finance/chart/GC%3DF?interval=${cleanTf}&range=${range}&events=div%2Csplits`;
       try {
-        const res = await fetch(url, {
-          headers: { 'User-Agent': ua, Accept: 'application/json' },
-          signal: AbortSignal.any([AbortSignal.timeout(12000), ...(signal ? [signal] : [])]),
-        });
+        const res = await fetch(url, { headers: { 'User-Agent': ua, Accept: 'application/json' }, signal: AbortSignal.any([AbortSignal.timeout(12000), ...(signal ? [signal] : [])]) });
         if (!res.ok) { lastStatus = res.status === 429 ? 429 : 502; lastMsg = `Yahoo HTTP ${res.status}`; continue; }
         const json = await res.json();
-        const r0 = json?.chart?.result?.[0];
-        const ts = r0?.timestamp;
-        const q = r0?.indicators?.quote?.[0];
+        const r0 = json?.chart?.result?.[0], ts = r0?.timestamp, q = r0?.indicators?.quote?.[0];
         if (!r0 || !Array.isArray(ts) || !q) { lastStatus = 502; lastMsg = 'Empty gold response.'; continue; }
-
         const bars = [];
         for (let i = 0; i < ts.length; i++) {
           const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
@@ -309,381 +514,361 @@ export function createApp(env = process.env) {
           bars.push({ ts: Number(ts[i]), dt: new Date(Number(ts[i]) * 1000), o: no, h: nh, l: nl, c: nc });
         }
         if (bars.length < 210) { lastStatus = 502; lastMsg = 'Not enough candles for EMA-200.'; continue; }
-
-        const ema = (arr, span) => {
-          const k = 2 / (span + 1), out = new Array(arr.length);
-          out[0] = arr[0];
-          for (let i = 1; i < arr.length; i++) out[i] = arr[i] * k + out[i - 1] * (1 - k);
-          return out;
-        };
-        const closes = bars.map(b => b.c);
-        const ema50 = ema(closes, 50);
-        const ema200 = ema(closes, 200);
-
+        const closes = bars.map(b => b.c), ema50 = calcEMA(closes, 50), ema200 = calcEMA(closes, 200);
         let wins = 0, losses = 0, lastSignal = null;
         for (let i = 202; i < bars.length; i++) {
-          const d = bars[i].dt;
-          const dow = d.getUTCDay();
+          const d = bars[i].dt, dow = d.getUTCDay();
           if (dow === 0 || dow === 6 || d.getUTCHours() !== 10) continue;
-          const rng = Math.max(bars[i].h - bars[i].l, 1e-6);
-          const bodyPct = (Math.abs(bars[i].c - bars[i].o) / rng) * 100;
+          const rng = Math.max(bars[i].h - bars[i].l, 1e-6), bodyPct = (Math.abs(bars[i].c - bars[i].o) / rng) * 100;
           if (bodyPct < 60) continue;
           let hi20 = -Infinity, lo20 = Infinity;
-          for (let k = i - 20; k < i; k++) {
-            if (bars[k].h > hi20) hi20 = bars[k].h;
-            if (bars[k].l < lo20) lo20 = bars[k].l;
-          }
+          for (let k = i - 20; k < i; k++) { if (bars[k].h > hi20) hi20 = bars[k].h; if (bars[k].l < lo20) lo20 = bars[k].l; }
           const isBuy = bars[i].c > hi20 && bars[i].c > ema50[i] && ema50[i] > ema200[i];
           const isSell = bars[i].c < lo20 && bars[i].c < ema50[i] && ema50[i] < ema200[i];
           if (!isBuy && !isSell) continue;
-
-          const entry = bars[i].c;
-          const risk = Math.max(rng, entry * 0.0005);
-          const sl = isBuy ? entry - risk : entry + risk;
-          const tgt = isBuy ? entry + risk * 0.50 : entry - risk * 0.50;
+          const entry = bars[i].c, risk = Math.max(rng, entry * 0.0005), sl = isBuy ? entry - risk : entry + risk, tgt = isBuy ? entry + risk * 0.50 : entry - risk * 0.50;
           let outcome = 'OPEN';
           for (let j = i + 1; j < Math.min(bars.length, i + 60); j++) {
-            if (isBuy) {
-              if (bars[j].h >= tgt) { wins++; outcome = 'WIN'; break; }
-              if (bars[j].l <= sl) { losses++; outcome = 'SL'; break; }
-            } else {
-              if (bars[j].l <= tgt) { wins++; outcome = 'WIN'; break; }
-              if (bars[j].h >= sl) { losses++; outcome = 'SL'; break; }
-            }
+            if (isBuy) { if (bars[j].h >= tgt) { wins++; outcome = 'WIN'; break; } if (bars[j].l <= sl) { losses++; outcome = 'SL'; break; } }
+            else { if (bars[j].l <= tgt) { wins++; outcome = 'WIN'; break; } if (bars[j].h >= sl) { losses++; outcome = 'SL'; break; } }
           }
-          lastSignal = {
-            timeUTC: bars[i].dt.toISOString().slice(0, 16).replace('T', ' '),
-            side: isBuy ? 'BUY' : 'SELL',
-            entry: +entry.toFixed(2),
-            sl: +sl.toFixed(2),
-            target: +tgt.toFixed(2),
-            bodyPct: +bodyPct.toFixed(1),
-            outcome,
-          };
+          lastSignal = { timeUTC: bars[i].dt.toISOString().slice(0, 16).replace('T', ' '), side: isBuy ? 'BUY' : 'SELL', entry: +entry.toFixed(2), sl: +sl.toFixed(2), target: +tgt.toFixed(2), bodyPct: +bodyPct.toFixed(1), outcome };
         }
-
-        const lastBar = bars[bars.length - 1];
-        const total = wins + losses;
-        const payload = {
-          symbol: 'GC=F (Gold / XAUUSD proxy)',
-          tf: cleanTf,
-          range,
-          candlesCount: bars.length,
-          latestTimeUTC: lastBar.dt.toISOString().slice(0, 16).replace('T', ' '),
-          latestPrice: +lastBar.c.toFixed(2),
-          updatedAtIST: istString(now),
-          recentTrades: total,
-          wins,
-          losses,
-          winRate: total ? +((wins / total) * 100).toFixed(1) : 0,
-          lastSignal,
-          cached: false,
-          provider: 'Yahoo Finance GC=F (auto-fetch)',
-        };
+        const lastBar = bars[bars.length - 1], total = wins + losses;
+        const payload = { symbol: 'GC=F (Gold / XAUUSD proxy)', tf: cleanTf, range, candlesCount: bars.length, latestTimeUTC: lastBar.dt.toISOString().slice(0, 16).replace('T', ' '), latestPrice: +lastBar.c.toFixed(2), updatedAtIST: istString(now), recentTrades: total, wins, losses, winRate: total ? +((wins / total) * 100).toFixed(1) : 0, lastSignal, cached: false, provider: 'Yahoo Finance GC=F (auto-fetch)' };
         xauCache.set(cacheKey, { at: now, payload });
         return payload;
       } catch (e) {
         if (signal?.aborted) throw fail(499, 'Cancelled');
-        lastStatus = 502;
-        lastMsg = e?.name === 'TimeoutError' ? 'Timeout' : (e?.message || 'Fetch error');
+        lastStatus = 502; lastMsg = e?.name === 'TimeoutError' ? 'Timeout' : (e?.message || 'Fetch error');
       }
     }
     throw fail(lastStatus, lastMsg);
   }
 
-  // ---- 24x7 HARDCORE DEEP-HISTORY MULTI-STRATEGY ENGINE (XAUUSD + BTCUSD + ETHUSD) ----
-  // Depth: up to 30,000 candles cached incrementally | Strategies: A–F (unique tags for easy copy-paste)
-  // Floor: Min 30 past trades AND 1:1 >= 70% | Priority: HIGHEST 1:1 accuracy wins first
-  // Anti-Glitch: Closed Candle Entry | S/R Lock | 1 active trade/asset | NO BUY+SELL conflict | 30m Cooldown
-  const ALERT_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'];
-  const MAX_HISTORY_PAGES = 30;
-  const MIN_BACKTEST_TRADES = 30;
-  const MIN_RR1_FLOOR_PCT = 70;
-  const COOLDOWN_MS = 30 * 60000;
-  const histCache = new Map();
-  const tgSent = new Set();
-  const activeTrades = [];
-  const lastClosedAt = new Map();
-  let tradeSerial = 0;
+  // ============================================================================
+  // 24x7 ALERT ENGINE (Upstash Redis REST + rules.json + Telegram commands)
+  // ============================================================================
+  const useRedis = !!(cfg.redisUrl && cfg.redisToken);
+  async function redisCmd(args) {
+    if (!useRedis) return null;
+    try {
+      const res = await fetch(cfg.redisUrl, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cfg.redisToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) return null;
+      const j = await res.json();
+      return j.result;
+    } catch { return null; }
+  }
+
+  const STATE_KEY = 'legend_pro:state:v1';
+  const state = {
+    serial: 0,
+    paused: false,
+    enabledStrategies: { A: true, B: true, C: true, D: true, E: true, F: true },
+    openTrades: [],     // { id, sym, tf, strategyId, side, entry, sl, t1, t2, risk, entryCloseTs, t1Hit, sent, logic }
+    closedTrades: [],   // last 200 closed trades
+    cooldowns: {},      // sym -> ms
+    dailySLCount: {},   // `${dateIST}:${sym}` -> count
+    tgOffset: 0,
+  };
+  let rulesData = { valid: false, rules: [], note: 'Not loaded' };
+  let lastCandleByAsset = {};
+  let serverTimeOffsetMs = 0;
+  let scanning = false;
+
+  async function saveState() {
+    if (!useRedis) return;
+    await redisCmd(['SET', STATE_KEY, JSON.stringify(state)]);
+  }
+  async function loadState() {
+    if (!useRedis) return false;
+    const raw = await redisCmd(['GET', STATE_KEY]);
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(raw);
+      Object.assign(state, parsed);
+      return true;
+    } catch { return false; }
+  }
+  async function loadRules() {
+    try {
+      const raw = await readFile(cfg.rulesFile, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed.rules)) throw new Error('rules array missing');
+      rulesData = { valid: true, rules: parsed.rules, updatedAt: parsed.updatedAt || 'unknown' };
+    } catch (e) {
+      rulesData = { valid: false, rules: [], note: e?.message || 'rules.json missing or invalid' };
+    }
+  }
+
+  async function sendTG(text) {
+    if (!cfg.tgToken || !cfg.tgChatId) return false;
+    const str = String(text);
+    const chunks = [];
+    for (let i = 0; i < str.length; i += 3900) chunks.push(str.slice(i, i + 3900));
+    let ok = true;
+    for (const chunk of chunks) {
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: cfg.tgChatId, text: chunk }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.status === 429) {
+          const j = await res.json().catch(() => ({}));
+          const waitSec = Number(j?.parameters?.retry_after || 2);
+          await new Promise(r => setTimeout(r, Math.min(waitSec, 15) * 1000));
+          ok = false;
+        } else if (!res.ok) ok = false;
+      } catch { ok = false; }
+    }
+    return ok;
+  }
+
+  async function syncBinanceTime() {
+    try {
+      const res = await fetch('https://data-api.binance.vision/api/v3/time', { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) return;
+      const j = await res.json();
+      if (j?.serverTime) serverTimeOffsetMs = Number(j.serverTime) - Date.now();
+    } catch {}
+  }
+  const nowServer = () => Date.now() + serverTimeOffsetMs;
+
+  async function fetchBinanceKlines(pair, tf, limit = 1000) {
+    for (const h of ['https://data-api.binance.vision', 'https://api.binance.com']) {
+      try {
+        const res = await fetch(`${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}`, { signal: AbortSignal.timeout(9000) });
+        if (!res.ok) continue;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length) continue;
+        const srvNow = nowServer();
+        const bars = rows.map(r => ({
+          openTs: Number(r[0]), o: Number(r[1]), h: Number(r[2]), l: Number(r[3]), c: Number(r[4]), v: Number(r[5]), closeTs: Number(r[6]),
+        }));
+        return { bars, closed: bars.filter(b => b.closeTs < srvNow) };
+      } catch {}
+    }
+    return null;
+  }
 
   const isWeekendIST = ms => {
     const day = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date(ms));
     return day === 'Sat' || day === 'Sun';
   };
-  const calcEMA = (closes, len) => {
-    const k = 2 / (len + 1), out = new Array(closes.length);
-    out[0] = closes[0] || 0;
-    for (let i = 1; i < closes.length; i++) out[i] = closes[i] * k + out[i - 1] * (1 - k);
-    return out;
-  };
-  const calcRSI = (closes, len = 14) => {
-    const out = new Array(closes.length).fill(50);
-    let g = 0, l = 0;
-    for (let i = 1; i < closes.length; i++) {
-      const d = closes[i] - closes[i - 1];
-      const up = Math.max(0, d), dn = Math.max(0, -d);
-      if (i <= len) { g += up / len; l += dn / len; }
-      else { g = (g * (len - 1) + up) / len; l = (l * (len - 1) + dn) / len; }
-      out[i] = l === 0 ? 100 : 100 - (100 / (1 + g / l));
-    }
-    return out;
-  };
-  const calcATR = (bars, len = 14) => {
-    const out = new Array(bars.length).fill(0);
-    for (let i = 0; i < bars.length; i++) {
-      const tr = i === 0 ? (bars[i].h - bars[i].l)
-        : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
-      out[i] = i < len ? ((i === 0 ? tr : out[i - 1] + (tr - out[i - 1]) / (i + 1)))
-        : (out[i - 1] * (len - 1) + tr) / len;
-    }
-    return out;
-  };
+  const dateKeyIST = ms => new Date(ms + IST).toISOString().slice(0, 10);
 
-  const nearSR = (bars, idx, side, atrVal) => {
-    let hi = -Infinity, lo = Infinity;
-    for (let k = Math.max(0, idx - 60); k < idx; k++) {
-      if (bars[k].h > hi) hi = bars[k].h;
-      if (bars[k].l < lo) lo = bars[k].l;
-    }
-    const price = bars[idx].c;
-    const buf = atrVal * 0.40;
-    if (side === 'BUY' && hi - price >= 0 && hi - price < buf) return true;
-    if (side === 'SELL' && price - lo >= 0 && price - lo < buf) return true;
-    return false;
-  };
+  function liveStatsText(strategyId, sym, tf) {
+    const matched = state.closedTrades.filter(t => t.strategyId === strategyId && t.sym === sym && t.tf === tf);
+    const total = matched.length;
+    if (!total) return 'Live: 0 trades';
+    const w1 = matched.filter(t => t.hitT1 || t.outcome === 'T2').length;
+    const w2 = matched.filter(t => t.outcome === 'T2').length;
+    return `Live 1:0.50: ${((w1 / total) * 100).toFixed(1)}% (${w1}/${total}) | 1:1: ${((w2 / total) * 100).toFixed(1)}% (${w2}/${total})`;
+  }
 
-  const checkRule = (bars, k, ema9, ema20, ema50, rsi, key) => {
-    const c = bars[k], p = bars[k - 1];
-    const rng = Math.max(c.h - c.l, 1e-8);
-    const bodyOk = Math.abs(c.c - c.o) / rng >= 0.35;
-    if (key === 'A' && bodyOk && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 50 && rsi[k] <= 70 && p.l <= ema20[k - 1] && c.c > ema20[k] && c.c > c.o) return 'BUY';
-    if (key === 'B' && bodyOk && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 50 && rsi[k] >= 30 && p.h >= ema20[k - 1] && c.c < ema20[k] && c.c < c.o) return 'SELL';
-    if (key === 'C' && bodyOk && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 52 && rsi[k] <= 72 && c.c > p.h) return 'BUY';
-    if (key === 'D' && bodyOk && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 48 && rsi[k] >= 28 && c.c < p.l) return 'SELL';
-    if (key === 'E' && bodyOk && rsi[k - 1] < 38 && rsi[k] >= 38 && c.c > c.o) return 'BUY';
-    if (key === 'F' && bodyOk && rsi[k - 1] > 62 && rsi[k] <= 62 && c.c < c.o) return 'SELL';
-    return null;
-  };
-
-  const ruleMeta = (key, rVal, prevRVal) => ({
-    A: { name: 'Strategy A — EMA Pullback Bounce (BUY)', logic: `EMA 9>20>50 + EMA20 Pullback Bounce + Strong Green Body + S/R Clear + RSI ${rVal}` },
-    B: { name: 'Strategy B — EMA Pullback Rejection (SELL)', logic: `EMA 9<20<50 + EMA20 Pullback Rejection + Strong Red Body + S/R Clear + RSI ${rVal}` },
-    C: { name: 'Strategy C — Prev High Breakout (BUY)', logic: `EMA Bullish Stack + Prev High Breakout + Strong Body + S/R Clear + RSI ${rVal}` },
-    D: { name: 'Strategy D — Prev Low Breakdown (SELL)', logic: `EMA Bearish Stack + Prev Low Breakdown + Strong Body + S/R Clear + RSI ${rVal}` },
-    E: { name: 'Strategy E — RSI Oversold Reversal (BUY)', logic: `RSI Oversold Reversal (${prevRVal}→${rVal}) + Strong Green Body + S/R Clear` },
-    F: { name: 'Strategy F — RSI Overbought Reversal (SELL)', logic: `RSI Overbought Reversal (${prevRVal}→${rVal}) + Strong Red Body + S/R Clear` },
-  })[key];
-
-  const btRuleStats = (bars, ema9, ema20, ema50, rsi, atr, key, rr, slMult = 1.0) => {
-    let wins = 0, total = 0;
-    for (let k = 62; k < bars.length - 3; k++) {
-      const side = checkRule(bars, k, ema9, ema20, ema50, rsi, key);
-      if (!side) continue;
-      if (nearSR(bars, k, side, atr[k])) continue;
-      const entry = bars[k].c;
-      const r = Math.max(atr[k], entry * 0.0004) * slMult;
-      const tp = side === 'BUY' ? entry + r * rr : entry - r * rr;
-      const sl = side === 'BUY' ? entry - r : entry + r;
-      let outcome = null;
-      for (let j = k + 1; j < bars.length; j++) {
-        const b = bars[j];
-        if (side === 'BUY') {
-          if (b.l <= sl) { outcome = 0; break; }
-          if (b.h >= tp) { outcome = 1; break; }
-        } else {
-          if (b.h >= sl) { outcome = 0; break; }
-          if (b.l <= tp) { outcome = 1; break; }
+  async function trackOpenTrades1m() {
+    if (!state.openTrades.length) return;
+    const bySym = new Map();
+    for (const t of state.openTrades) { if (!bySym.has(t.sym)) bySym.set(t.sym, []); bySym.get(t.sym).push(t); }
+    for (const [sym, trades] of bySym.entries()) {
+      const meta = ALERT_ASSETS[sym];
+      if (!meta) continue;
+      const data = await fetchBinanceKlines(meta.pair, '1m', 30);
+      if (!data) continue;
+      for (const t of trades) {
+        const bars = data.bars.filter(b => b.openTs >= t.entryCloseTs);
+        for (const b of bars) {
+          if (t.side === 'BUY') {
+            if (b.l <= t.sl) { await closeTrade(t, 'SL', t.sl); break; }
+            if (!t.t1Hit && b.h >= t.t1) {
+              t.t1Hit = true; await saveState();
+              await sendTG(`🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${meta.label} (${t.tf.toUpperCase()}) | ${t.side}\nPrice: $${t.t1.toFixed(meta.decimals)}\nHolding with same SL $${t.sl.toFixed(meta.decimals)} until T2 $${t.t2.toFixed(meta.decimals)}.`);
+            }
+            if (b.h >= t.t2) { await closeTrade(t, 'T2', t.t2); break; }
+          } else {
+            if (b.h >= t.sl) { await closeTrade(t, 'SL', t.sl); break; }
+            if (!t.t1Hit && b.l <= t.t1) {
+              t.t1Hit = true; await saveState();
+              await sendTG(`🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${meta.label} (${t.tf.toUpperCase()}) | ${t.side}\nPrice: $${t.t1.toFixed(meta.decimals)}\nHolding with same SL $${t.sl.toFixed(meta.decimals)} until T2 $${t.t2.toFixed(meta.decimals)}.`);
+            }
+            if (b.l <= t.t2) { await closeTrade(t, 'T2', t.t2); break; }
+          }
+        }
+        // Expire after 100 candles of trade's TF
+        const elapsed = nowServer() - t.entryCloseTs;
+        if (state.openTrades.includes(t) && elapsed >= (TF_MS[t.tf] || 60000) * 100) {
+          const lastC = data.bars[data.bars.length - 1]?.c ?? t.entry;
+          await closeTrade(t, 'EXPIRED', lastC);
         }
       }
-      if (outcome !== null) { total++; wins += outcome; }
     }
-    const pct = total ? (wins / total) * 100 : 0;
-    return { wins, total, pct, text: total ? `${pct.toFixed(1)}% (${wins}/${total})` : 'No history' };
-  };
+  }
 
-  async function sendTG(text) {
-    if (!cfg.tgToken || cfg.tgToken === 'APNA_BOT_TOKEN_YAHAN_DALO' || !cfg.tgChatId) return;
+  async function closeTrade(t, outcome, exitPrice) {
+    const idx = state.openTrades.indexOf(t);
+    if (idx === -1) return;
+    state.openTrades.splice(idx, 1);
+    const now = nowServer();
+    t.outcome = outcome; t.exit = exitPrice; t.exitTs = now;
+    state.closedTrades.unshift(t);
+    if (state.closedTrades.length > 200) state.closedTrades.pop();
+    state.cooldowns[t.sym] = now + 30 * 60000;
+    if (outcome === 'SL') {
+      const k = `${dateKeyIST(now)}:${t.sym}`;
+      state.dailySLCount[k] = (state.dailySLCount[k] || 0) + 1;
+    }
+    await saveState();
+    const meta = ALERT_ASSETS[t.sym];
+    const icon = outcome === 'SL' ? '❌' : (outcome === 'T2' ? '✅' : '⏳');
+    const title = outcome === 'SL' ? `SL HIT${t.t1Hit ? ' (after T1)' : ''}` : (outcome === 'T2' ? 'TARGET HIT (SUCCESS)' : 'EXPIRED (100 candles)');
+    await sendTG(`${icon} ${title} — Serial #${t.id}\nStrategy: ${STRATEGY_META[t.strategyId]?.name || t.strategyId}\nAsset: ${meta?.label || t.sym} (${t.tf.toUpperCase()}) · ${t.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'}\nEntry: $${t.entry.toFixed(meta?.decimals ?? 2)}\nExit: $${exitPrice.toFixed(meta?.decimals ?? 2)}\nTime: ${istString(now)} IST`);
+  }
+
+  async function scanEngine() {
+    if (scanning) return;
+    scanning = true;
     try {
-      await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: cfg.tgChatId, text, parse_mode: 'HTML' }),
-        signal: AbortSignal.timeout(8000),
-      });
+      await syncBinanceTime();
+      await trackOpenTrades1m();
+      if (state.paused || !rulesData.valid || !rulesData.rules.length) return;
+
+      const now = nowServer();
+      const news = checkNewsBlackout(now, 30);
+      if (news.blocked) return;
+
+      const assets = isWeekendIST(now) ? ['BTCUSD', 'ETHUSD'] : ['XAUUSD', 'BTCUSD', 'ETHUSD'];
+      const candidates = [];
+
+      for (const sym of assets) {
+        const meta = ALERT_ASSETS[sym];
+        const slToday = state.dailySLCount[`${dateKeyIST(now)}:${sym}`] || 0;
+        if (slToday >= 3) continue; // paused for the day after 3 SL hits
+        if (state.openTrades.some(t => t.sym === sym)) continue;
+        if ((state.cooldowns[sym] || 0) > now) continue;
+
+        for (const tf of ALERT_TIMEFRAMES) {
+          const matchingRules = rulesData.rules.filter(r => r.sym === sym && r.tf === tf && state.enabledStrategies[r.strategyId]);
+          if (!matchingRules.length) continue;
+
+          const data = await fetchBinanceKlines(meta.pair, tf, 1500);
+          if (!data || data.closed.length < 70) continue;
+          const closed = data.closed;
+          lastCandleByAsset[sym] = closed[closed.length - 1].closeTs;
+          const ind = buildIndicators(closed);
+          const k = closed.length - 1;
+          const sigBar = closed[k];
+
+          for (const rule of matchingRules) {
+            const sig = evaluateSignal(closed, k, ind, rule.strategyId, meta.roundTripCostPct);
+            if (!sig.ok) continue;
+            const livePrice = data.bars[data.bars.length - 1]?.c ?? sig.entry;
+            if (Math.abs(livePrice - sig.entry) > sig.atr * 0.25) continue; // late signal skip
+
+            const dedupKey = `legend_pro:dedup:${sym}:${rule.strategyId}:${tf}:${sigBar.closeTs}`;
+            if (useRedis) {
+              const setOk = await redisCmd(['SET', dedupKey, '1', 'NX', 'EX', String(7 * 86400)]);
+              if (setOk !== 'OK') continue;
+            }
+            candidates.push({ sym, tf, rule, sig, sigBar, meta });
+          }
+        }
+      }
+
+      if (!candidates.length) return;
+      candidates.sort((a, b) => (b.rule.pctT2 - a.rule.pctT2) || (b.rule.pctT1 - a.rule.pctT1) || (b.rule.total - a.rule.total));
+      for (const c of candidates) {
+        if (state.openTrades.some(t => t.sym === c.sym)) continue;
+        // BTC & ETH same-direction lock
+        if ((c.sym === 'BTCUSD' || c.sym === 'ETHUSD') && state.openTrades.some(t => (t.sym === 'BTCUSD' || t.sym === 'ETHUSD') && t.side === c.sig.side)) continue;
+
+        state.serial++;
+        const slDist = Math.abs(c.sig.entry - c.sig.sl);
+        const slPct = (slDist / c.sig.entry) * 100;
+        const trade = {
+          id: state.serial, sym: c.sym, tf: c.tf, strategyId: c.rule.strategyId, side: c.sig.side,
+          entry: c.sig.entry, sl: c.sig.sl, t1: c.sig.t1, t2: c.sig.t2, risk: c.sig.risk,
+          entryCloseTs: c.sigBar.closeTs, t1Hit: false, sent: false, logic: c.sig.logic,
+        };
+        state.openTrades.push(trade);
+        await saveState(); // Save BEFORE Telegram
+
+        const d = c.meta.decimals;
+        const tag = cfg.paperMode ? '[PAPER TRADE] ' : '';
+        const msg = `${tag}${c.sig.side === 'BUY' ? '🟢' : '🔴'} Serial #${trade.id} | ${c.sig.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'} — ${c.meta.label} (${c.tf.toUpperCase()})\n`
+          + `Strategy: ${STRATEGY_META[c.rule.strategyId]?.name || c.rule.strategyId}\n`
+          + `Entry (Closed Candle): $${trade.entry.toFixed(d)}\n`
+          + `SL: $${trade.sl.toFixed(d)} (${slDist.toFixed(d)} pts / ${slPct.toFixed(2)}%)\n`
+          + `Target 1:0.50: $${trade.t1.toFixed(d)} | Backtest: ${c.rule.pctT1.toFixed(1)}% (${c.rule.winsT1}/${c.rule.total})\n`
+          + `Target 1:1: $${trade.t2.toFixed(d)} | Backtest: ${c.rule.pctT2.toFixed(1)}% (${c.rule.winsT2}/${c.rule.total})\n`
+          + `Backtest Depth: ${c.rule.candlesCount} candles\n`
+          + `${liveStatsText(c.rule.strategyId, c.sym, c.tf)}\n`
+          + `Logic: ${c.sig.logic}\n`
+          + `Time: ${istString(c.sigBar.closeTs)} IST`;
+        const ok = await sendTG(msg);
+        if (ok) { trade.sent = true; await saveState(); }
+      }
+    } finally { scanning = false; }
+  }
+
+  async function pollTelegramCommands() {
+    if (!cfg.tgToken || !cfg.tgChatId) return;
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/getUpdates?offset=${state.tgOffset}&timeout=1`, { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) return;
+      const j = await res.json();
+      for (const u of (j.result || [])) {
+        state.tgOffset = u.update_id + 1;
+        const msg = u.message;
+        if (!msg || String(msg.chat?.id) !== cfg.tgChatId) continue;
+        const text = String(msg.text || '').trim();
+        const [cmd, arg1] = text.split(/\s+/);
+        if (cmd === '/status') {
+          await sendTG(`Legend Pro Status\nMode: ${cfg.paperMode ? 'PAPER' : 'LIVE'}\nPaused: ${state.paused}\nRedis: ${useRedis ? 'Connected' : 'RAM only'}\nRules: ${rulesData.valid ? `${rulesData.rules.length} active` : `INVALID (${rulesData.note})`}\nOpen Trades: ${state.openTrades.length}\nSerial #: ${state.serial}`);
+        } else if (cmd === '/open') {
+          await sendTG(state.openTrades.length ? state.openTrades.map(t => `#${t.id} ${t.sym} ${t.tf} ${t.side} ${t.strategyId} @ $${t.entry}`).join('\n') : 'No open trades.');
+        } else if (cmd === '/pause') {
+          state.paused = true; await saveState(); await sendTG('Engine PAUSED.');
+        } else if (cmd === '/resume') {
+          state.paused = false; await saveState(); await sendTG('Engine RESUMED.');
+        } else if (cmd === '/on' && arg1 && STRATEGY_META[arg1.toUpperCase()]) {
+          state.enabledStrategies[arg1.toUpperCase()] = true; await saveState(); await sendTG(`Strategy ${arg1.toUpperCase()} enabled.`);
+        } else if (cmd === '/off' && arg1 && STRATEGY_META[arg1.toUpperCase()]) {
+          state.enabledStrategies[arg1.toUpperCase()] = false; await saveState(); await sendTG(`Strategy ${arg1.toUpperCase()} disabled.`);
+        } else if (cmd === '/trade' && arg1) {
+          const id = Number(arg1);
+          const t = state.openTrades.find(x => x.id === id) || state.closedTrades.find(x => x.id === id);
+          await sendTG(t ? JSON.stringify(t, null, 2) : `Trade #${id} not found.`);
+        } else if (cmd === '/stats') {
+          const tot = state.closedTrades.length;
+          const w1 = state.closedTrades.filter(t => t.hitT1 || t.outcome === 'T2').length;
+          const w2 = state.closedTrades.filter(t => t.outcome === 'T2').length;
+          await sendTG(`Live Stats (${tot} closed)\n1:0.50: ${tot ? ((w1 / tot) * 100).toFixed(1) : 0}% (${w1}/${tot})\n1:1: ${tot ? ((w2 / tot) * 100).toFixed(1) : 0}% (${w2}/${tot})`);
+        }
+      }
     } catch {}
   }
 
-  async function fetchBinancePaged(pair, tf, pages = 1, endTs = null) {
-    const out = [];
-    let endTime = endTs ? String(endTs) : '';
-    for (let p = 0; p < pages; p++) {
-      let fetched = null;
-      for (const h of ['https://data-api.binance.vision', 'https://api.binance.com']) {
-        try {
-          const url = `${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000${endTime ? `&endTime=${endTime}` : ''}`;
-          const res = await fetch(url, { signal: AbortSignal.timeout(9000) });
-          if (!res.ok) continue;
-          const rows = await res.json();
-          if (Array.isArray(rows) && rows.length) { fetched = rows; break; }
-        } catch {}
-      }
-      if (!fetched || !fetched.length) break;
-      out.unshift(...fetched.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] })));
-      endTime = String(fetched[0][0] - 1);
-      if (fetched.length < 1000) break;
-    }
-    return out;
+  let tgTimer = null, cmdTimer = null;
+  async function startEngine() {
+    await loadRules();
+    const restored = await loadState();
+    const news = checkNewsBlackout(Date.now(), 30);
+    if (!useRedis) await sendTG('Warning: UPSTASH_REDIS_REST_URL/TOKEN missing. Running in RAM only (state resets on restart).');
+    if (!rulesData.valid) await sendTG(`Warning: rules.json missing or invalid (${rulesData.note}). Server running, NO signals will be sent.`);
+    if (!news.hasFuture) await sendTG('Warning: NEWS_BLACKOUT_EVENTS has no future CPI/NFP/FOMC dates left.');
+    if (restored) await sendTG(`Engine restarted. Restored Serial #${state.serial}, ${state.openTrades.length} open trade(s).`);
+    tgTimer = setInterval(() => { scanEngine().catch(() => {}); }, 60000);
+    tgTimer.unref?.();
+    cmdTimer = setInterval(() => { pollTelegramCommands().catch(() => {}); }, 5000);
+    cmdTimer.unref?.();
   }
-
-  async function getLongestCandles(sym, tf) {
-    const key = `${sym}_${tf}`;
-    const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
-    let cached = histCache.get(key);
-    if (!cached || cached.bars.length < 500) {
-      let bars = await fetchBinancePaged(pair, tf, 3);
-      if (sym === 'XAUUSD' && tf !== '1d') bars = bars.filter(x => !isWeekendIST(x.ts));
-      cached = { bars, pagesLoaded: 3, done: bars.length < 2500 };
-      if (bars.length >= 100) histCache.set(key, cached);
-      return bars;
-    }
-    if (!cached.done && cached.pagesLoaded < MAX_HISTORY_PAGES && cached.bars.length) {
-      const older = await fetchBinancePaged(pair, tf, 2, cached.bars[0].ts - 1);
-      if (older && older.length) {
-        const filtered = (sym === 'XAUUSD' && tf !== '1d') ? older.filter(x => !isWeekendIST(x.ts)) : older;
-        cached.bars = [...filtered, ...cached.bars];
-        cached.pagesLoaded += 2;
-        if (older.length < 1500) cached.done = true;
-      } else {
-        cached.done = true;
-      }
-    }
-    const latest = await fetchBinancePaged(pair, tf, 1);
-    if (latest && latest.length) {
-      const map = new Map(cached.bars.map(b => [b.ts, b]));
-      for (const b of latest.slice(-15)) {
-        if (sym === 'XAUUSD' && tf !== '1d' && isWeekendIST(b.ts)) continue;
-        map.set(b.ts, b);
-      }
-      cached.bars = [...map.values()].sort((a, b) => a.ts - b.ts).slice(-30000);
-    }
-    return cached.bars;
-  }
-
-  async function checkActiveTrades(sym, tf, lastBar) {
-    for (let idx = activeTrades.length - 1; idx >= 0; idx--) {
-      const t = activeTrades[idx];
-      if (t.sym !== sym || t.tf !== tf || lastBar.ts <= t.entryTs) continue;
-      let hit = null;
-      if (t.side === 'BUY') {
-        if (lastBar.l <= t.sl) hit = 'SL';
-        else if (lastBar.h >= t.tp1) hit = 'TARGET 1:1';
-      } else {
-        if (lastBar.h >= t.sl) hit = 'SL';
-        else if (lastBar.l <= t.tp1) hit = 'TARGET 1:1';
-      }
-      if (!hit) continue;
-      activeTrades.splice(idx, 1);
-      lastClosedAt.set(sym, Date.now());
-      const icon = hit === 'SL' ? '❌' : '✅';
-      const label = hit === 'SL' ? 'SL HIT (STOP LOSS)' : 'TARGET HIT (SUCCESS)';
-      const sideLabel = t.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT';
-      const msg = `${icon} <b>${label} — Serial #${t.id}</b>\n`
-        + `<b>Strategy:</b> ${t.strategy}\n`
-        + `<b>Asset:</b> ${t.sym} (${t.tf.toUpperCase()}) · ${sideLabel}\n`
-        + `<b>Entry:</b> $${t.entry.toFixed(2)}\n`
-        + `<b>Exit:</b> $${(hit === 'SL' ? t.sl : t.tp1).toFixed(2)}\n`
-        + `<b>Time:</b> ${istString(Date.now())} IST`;
-      await sendTG(msg);
-    }
-  }
-
-  let scanning = false;
-  async function scanAllTelegram() {
-    if (scanning || !cfg.tgToken || cfg.tgToken === 'APNA_BOT_TOKEN_YAHAN_DALO') return;
-    scanning = true;
-    try {
-      const assets = isWeekendIST(Date.now()) ? ['BTCUSD', 'ETHUSD'] : ['XAUUSD', 'BTCUSD', 'ETHUSD'];
-      const slMult = 1.0;
-
-      for (const sym of assets) {
-        const candidates = [];
-        for (const tf of ALERT_TIMEFRAMES) {
-          try {
-            const bars = await getLongestCandles(sym, tf);
-            if (!bars || bars.length < 150) continue;
-            const liveBar = bars[bars.length - 1];
-            const i = bars.length - 2; // Strictly CLOSED candle
-            const closedBar = bars[i];
-
-            await checkActiveTrades(sym, tf, liveBar);
-
-            const hasOpenTrade = activeTrades.some(t => t.sym === sym);
-            const inCooldown = Date.now() - (lastClosedAt.get(sym) || 0) < COOLDOWN_MS;
-            if (hasOpenTrade || inCooldown) continue;
-
-            const closes = bars.map(x => x.c);
-            const ema9 = calcEMA(closes, 9), ema20 = calcEMA(closes, 20), ema50 = calcEMA(closes, 50);
-            const rsi = calcRSI(closes, 14), atr = calcATR(bars, 14);
-            const entry = closedBar.c;
-            const risk = Math.max(atr[i], entry * 0.0004) * slMult;
-            const rVal = rsi[i].toFixed(1), prevRVal = rsi[i - 1].toFixed(1);
-
-            for (const ruleKey of ['A', 'B', 'C', 'D', 'E', 'F']) {
-              const side = checkRule(bars, i, ema9, ema20, ema50, rsi, ruleKey);
-              if (!side) continue;
-              if (nearSR(bars, i, side, atr[i])) continue;
-
-              const alertId = `${sym}_${tf}_${ruleKey}_${closedBar.ts}`;
-              if (tgSent.has(alertId)) continue;
-
-              const st1 = btRuleStats(bars, ema9, ema20, ema50, rsi, atr, ruleKey, 1.0, slMult);
-              const st05 = btRuleStats(bars, ema9, ema20, ema50, rsi, atr, ruleKey, 0.5, slMult);
-              const total = st1.total;
-
-              // Floor: Min 30 past trades AND 1:1 >= 70%
-              if (total < MIN_BACKTEST_TRADES || st1.pct < MIN_RR1_FLOOR_PCT) continue;
-
-              candidates.push({ sym, tf, ruleKey, side, alertId, closedBar, entry, risk, st1, st05, total, rVal, prevRVal, barsCount: bars.length });
-            }
-          } catch {}
-        }
-
-        // Priority: Pick ONLY the SINGLE HIGHEST 1:1 accuracy setup (tie-break: 1:0.50 %, then total trades)
-        if (candidates.length > 0 && !activeTrades.some(t => t.sym === sym)) {
-          candidates.sort((a, b) => (b.st1.pct - a.st1.pct) || (b.st05.pct - a.st05.pct) || (b.total - a.total));
-          const p = candidates[0];
-          const meta = ruleMeta(p.ruleKey, p.rVal, p.prevRVal);
-          tgSent.add(p.alertId);
-          if (tgSent.size > 1000) tgSent.delete(tgSent.values().next().value);
-
-          tradeSerial++;
-          const serial = tradeSerial;
-          const sl = p.side === 'BUY' ? p.entry - p.risk : p.entry + p.risk;
-          const tp05 = p.side === 'BUY' ? p.entry + p.risk * 0.5 : p.entry - p.risk * 0.5;
-          const tp1 = p.side === 'BUY' ? p.entry + p.risk : p.entry - p.risk;
-          activeTrades.push({ id: serial, sym: p.sym, tf: p.tf, side: p.side, strategy: meta.name, entry: p.entry, sl, tp05, tp1, entryTs: p.closedBar.ts });
-
-          const icon = p.side === 'BUY' ? '🟢' : '🔴';
-          const sideLabel = p.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT';
-          const msg = `${icon} <b>Serial #${serial} | ${sideLabel} — ${p.sym} (${p.tf.toUpperCase()})</b>\n`
-            + `<b>Strategy:</b> ${meta.name}\n`
-            + `<b>Entry (Closed Candle):</b> $${p.entry.toFixed(2)}\n`
-            + `<b>SL:</b> $${sl.toFixed(2)}\n`
-            + `<b>Target (1:0.50):</b> $${tp05.toFixed(2)} | <b>Accuracy:</b> ${p.st05.text}\n`
-            + `<b>Target (1:1):</b> $${tp1.toFixed(2)} | <b>Accuracy:</b> ${p.st1.text}\n`
-            + `<b>Backtest Depth:</b> ${p.barsCount.toLocaleString('en-IN')} candles\n`
-            + `<b>Logic:</b> ${meta.logic}\n`
-            + `<b>Time:</b> ${istString(p.closedBar.ts)} IST`;
-          await sendTG(msg);
-        }
-      }
-    } finally {
-      scanning = false;
-    }
-  }
-  const tgTimer = setInterval(() => { scanAllTelegram().catch(() => {}); }, 60000);
-  tgTimer.unref?.();
-  setTimeout(() => { scanAllTelegram().catch(() => {}); }, 5000).unref?.();
 
   // ---- history ----
   async function candles(exchange, token, tf, from, to, signal) {
@@ -765,88 +950,41 @@ export function createApp(env = process.env) {
       if (!full.startsWith(root)) throw 0;
       let st = await stat(full);
       if (st.isDirectory()) {
-        if (!path.endsWith('/')) {
-          if (path.startsWith('//')) throw 0;
-          return redirect(res, path + '/');
-        }
-        full = join(full, 'index.html');
-        st = await stat(full);
+        if (!path.endsWith('/')) { if (path.startsWith('//')) throw 0; return redirect(res, path + '/'); }
+        full = join(full, 'index.html'); st = await stat(full);
       }
       if (!st.isFile()) throw 0;
       const ext = extname(full).toLowerCase();
       const isHashed = /-[A-Z0-9]{8}\.js$/.test(full);
       const isFresh = ext === '.html' || ext === '.csv' || ext === '.webmanifest' || /[\\/]sw\.js$/.test(full);
-      const hdrs = {
-        'Content-Type': TYPES[ext] || 'application/octet-stream',
-        'Cache-Control': isHashed ? 'public, max-age=31536000, immutable' : (isFresh ? 'no-cache, must-revalidate' : 'no-cache'),
-        'X-Content-Type-Options': 'nosniff',
-        'X-Frame-Options': 'SAMEORIGIN',
-        'Referrer-Policy': 'no-referrer',
-      };
+      const hdrs = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': isHashed ? 'public, max-age=31536000, immutable' : (isFresh ? 'no-cache, must-revalidate' : 'no-cache'), 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer' };
       if (isFresh) hdrs['Pragma'] = 'no-cache';
-      res.writeHead(200, hdrs);
-      res.end(await readFile(full));
+      res.writeHead(200, hdrs); res.end(await readFile(full));
     } catch { res.writeHead(404); res.end('Not found'); }
   }
 
   async function route(req, res) {
     await ready;
     const url = new URL(req.url, 'http://x'), path = url.pathname;
+    if (path === '/health') return json(res, 200, { ok: true, timeIST: istString(nowServer()), paperMode: cfg.paperMode, rulesValid: rulesData.valid, rulesCount: rulesData.rules.length, openTrades: state.openTrades.length, redis: useRedis });
     if (!path.startsWith('/api/')) return serveStatic(res, path);
     if (path === '/api/xauusd-live') {
       const cors = btCorsHeaders(req);
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-      if (req.method !== 'GET') {
-        res.writeHead(405, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'Method not allowed' }));
-      }
-      if (!btAllowRate(req)) {
-        res.writeHead(429, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'Too many requests. Wait a minute.' }));
-      }
-      const abort = new AbortController();
-      res.on('close', () => { if (!res.writableEnded) abort.abort(); });
-      try {
-        const data = await fetchXauusdLive(
-          url.searchParams.get('tf') || '5m',
-          url.searchParams.get('refresh') === '1',
-          abort.signal
-        );
-        res.writeHead(200, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify(data));
-      } catch (e) {
-        if (res.writableEnded || res.headersSent) return res.end();
-        res.writeHead(e.status || 502, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: e.status ? e.message : 'XAUUSD live fetch error.' }));
-      }
+      if (req.method !== 'GET') { res.writeHead(405, { 'Content-Type': 'application/json', ...cors }); return res.end(JSON.stringify({ error: 'Method not allowed' })); }
+      if (!btAllowRate(req)) { res.writeHead(429, { 'Content-Type': 'application/json', ...cors }); return res.end(JSON.stringify({ error: 'Too many requests. Wait a minute.' })); }
+      const abort = new AbortController(); res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+      try { const data = await fetchXauusdLive(url.searchParams.get('tf') || '5m', url.searchParams.get('refresh') === '1', abort.signal); res.writeHead(200, { 'Content-Type': 'application/json', ...cors }); return res.end(JSON.stringify(data)); }
+      catch (e) { if (res.writableEnded || res.headersSent) return res.end(); res.writeHead(e.status || 502, { 'Content-Type': 'application/json', ...cors }); return res.end(JSON.stringify({ error: e.status ? e.message : 'XAUUSD live fetch error.' })); }
     }
     if (path === '/api/backtest-candles') {
       const cors = btCorsHeaders(req);
       if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-      if (req.method !== 'GET') {
-        res.writeHead(405, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'Method not allowed' }));
-      }
-      if (!btAllowRate(req)) {
-        res.writeHead(429, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: 'Too many requests. Wait a minute.' }));
-      }
-      const abort = new AbortController();
-      res.on('close', () => { if (!res.writableEnded) abort.abort(); });
-      try {
-        const data = await fetchBacktestCandles(
-          url.searchParams.get('symbol') || '',
-          url.searchParams.get('tf') || '5m',
-          url.searchParams.get('refresh') === '1',
-          abort.signal
-        );
-        res.writeHead(200, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify(data));
-      } catch (e) {
-        if (res.writableEnded || res.headersSent) return res.end();
-        res.writeHead(e.status || 502, { 'Content-Type': 'application/json', ...cors });
-        return res.end(JSON.stringify({ error: e.status ? e.message : 'Backtest candle fetch error.' }));
-      }
+      if (req.method !== 'GET') { res.writeHead(405, { 'Content-Type': 'application/json', ...cors }); return res.end(JSON.stringify({ error: 'Method not allowed' })); }
+      if (!btAllowRate(req)) { res.writeHead(429, { 'Content-Type': 'application/json', ...cors }); return res.end(JSON.stringify({ error: 'Too many requests. Wait a minute.' })); }
+      const abort = new AbortController(); res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+      try { const data = await fetchBacktestCandles(url.searchParams.get('symbol') || '', url.searchParams.get('tf') || '5m', url.searchParams.get('refresh') === '1', abort.signal); res.writeHead(200, { 'Content-Type': 'application/json', ...cors }); return res.end(JSON.stringify(data)); }
+      catch (e) { if (res.writableEnded || res.headersSent) return res.end(); res.writeHead(e.status || 502, { 'Content-Type': 'application/json', ...cors }); return res.end(JSON.stringify({ error: e.status ? e.message : 'Backtest candle fetch error.' })); }
     }
     if (req.method === 'POST' && req.headers['x-legend-pro'] !== '1' && req.headers['x-ashraf'] !== '1') throw fail(403, 'Blocked');
 
@@ -892,8 +1030,7 @@ export function createApp(env = process.env) {
     }
     if (path === '/api/instruments') return json(res, 200, { items: active() ? await search(url.searchParams.get('q') || '') : await publicSearch(url.searchParams.get('q') || '') });
     if (path === '/api/candles') {
-      const abort = new AbortController();
-      res.on('close', () => { if (!res.writableEnded) abort.abort(); });
+      const abort = new AbortController(); res.on('close', () => { if (!res.writableEnded) abort.abort(); });
       const g = k => url.searchParams.get(k) || '';
       return json(res, 200, active() ? await candles(g('exchange'), g('token'), g('tf'), g('from'), g('to'), abort.signal) : await publicCandles(g('exchange'), g('token'), g('tf'), g('from'), g('to'), abort.signal));
     }
@@ -918,49 +1055,17 @@ export function createApp(env = process.env) {
       let up = null, lastErr = 'All AI providers failed';
       for (const p of providers) {
         try {
-          const r = await fetch(p.url + '/chat/completions', {
-            method: 'POST',
-            signal: abort.signal,
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + p.key },
-            body: JSON.stringify({
-              model: p.model,
-              stream: true,
-              temperature: 0.3,
-              max_tokens: 2048,
-              messages: [
-                { role: 'system', content: String(system).slice(0, 6000) },
-                { role: 'user', content: String(user).slice(0, 12000) },
-              ],
-            }),
-          });
+          const r = await fetch(p.url + '/chat/completions', { method: 'POST', signal: abort.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + p.key }, body: JSON.stringify({ model: p.model, stream: true, temperature: 0.3, max_tokens: 2048, messages: [{ role: 'system', content: String(system).slice(0, 6000) }, { role: 'user', content: String(user).slice(0, 12000) }] }) });
           if (r.ok && r.body) { up = r; break; }
           const errTxt = await r.text().catch(() => '');
           lastErr = `${p.name} ${r.status}: ${errTxt.slice(0, 180)}`;
-          console.error('AI fallback skip:', lastErr);
-        } catch (e) {
-          lastErr = `${p.name}: ${e?.message || 'timeout'}`;
-          console.error('AI fallback skip:', lastErr);
-          if (abort.signal.aborted) break;
-        }
+        } catch (e) { lastErr = `${p.name}: ${e?.message || 'timeout'}`; if (abort.signal.aborted) break; }
       }
-      if (!up || !up.body) {
-        clearTimeout(timer);
-        throw fail(502, `AI unavailable (${lastErr})`);
-      }
+      if (!up || !up.body) { clearTimeout(timer); throw fail(502, `AI unavailable (${lastErr})`); }
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       const reader = up.body.getReader();
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) res.write(value);
-        }
-      } catch (e) {
-        console.error('AI stream error:', e?.message || e);
-      } finally {
-        clearTimeout(timer);
-        reader.releaseLock();
-      }
+      try { while (true) { const { done, value } = await reader.read(); if (done) break; if (value) res.write(value); } }
+      catch {} finally { clearTimeout(timer); reader.releaseLock(); }
       return res.end();
     }
     if (path === '/api/screen') {
@@ -978,58 +1083,31 @@ export function createApp(env = process.env) {
       const force = url.searchParams.get('refresh') === '1';
       if (!globalThis.__screenCache) globalThis.__screenCache = { at: 0, items: [] };
       const cache = globalThis.__screenCache;
-      if (!force && cache.items.length && Date.now() - cache.at < 10 * 60000) {
-        return json(res, 200, { cached: true, updatedAt: istString(cache.at), window: '3mo_daily', count: cache.items.length, items: cache.items });
-      }
+      if (!force && cache.items.length && Date.now() - cache.at < 10 * 60000) return json(res, 200, { cached: true, updatedAt: istString(cache.at), window: '3mo_daily', count: cache.items.length, items: cache.items });
       const fetchOne = async sym => {
-        const ySym = encodeURIComponent(sym + '.NS');
-        const u = `https://query1.finance.yahoo.com/v8/finance/chart/${ySym}?range=3mo&interval=1d`;
+        const u = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym + '.NS')}?range=3mo&interval=1d`;
         try {
           const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 LegendPro/1.0' }, signal: AbortSignal.timeout(8000) });
           if (!r.ok) return null;
-          const j = await r.json();
-          const res0 = j.chart?.result?.[0];
-          const q = res0?.indicators?.quote?.[0], ts = res0?.timestamp || [];
+          const j = await r.json(), res0 = j.chart?.result?.[0], q = res0?.indicators?.quote?.[0], ts = res0?.timestamp || [];
           if (!q || ts.length < 2) return null;
           const bars = [];
           for (let i = 0; i < ts.length; i++) {
-            const c = q.close?.[i];
-            if (c == null || !Number.isFinite(Number(c))) continue;
+            const c = q.close?.[i]; if (c == null || !Number.isFinite(Number(c))) continue;
             bars.push({ t: new Date((Number(ts[i]) + 19800) * 1000).toISOString().slice(0, 10), o: Number(q.open?.[i] ?? c), h: Number(q.high?.[i] ?? c), l: Number(q.low?.[i] ?? c), c: Number(c), v: Number(q.volume?.[i] ?? 0) });
           }
           if (bars.length < 2) return null;
-          const last = bars[bars.length - 1], prev = bars[bars.length - 2];
-          const prev20 = bars.slice(-21, -1);
-          const hi20 = Math.max(...prev20.map(b => b.h)), lo20 = Math.min(...prev20.map(b => b.l));
-          const high3m = Math.max(...bars.map(b => b.h));
-          const drawdown3mPct = high3m ? +(((last.c - high3m) / high3m) * 100).toFixed(2) : 0;
-          const chg = prev.c ? +(((last.c - prev.c) / prev.c) * 100).toFixed(2) : 0;
-          const fromDayHigh = last.h ? +(((last.c - last.h) / last.h) * 100).toFixed(2) : 0;
-          const range = last.h - last.l, body = Math.abs(last.c - last.o);
-          const upper = last.h - Math.max(last.o, last.c), lower = Math.min(last.o, last.c) - last.l;
+          const last = bars[bars.length - 1], prev = bars[bars.length - 2], prev20 = bars.slice(-21, -1);
+          const hi20 = Math.max(...prev20.map(b => b.h)), lo20 = Math.min(...prev20.map(b => b.l)), high3m = Math.max(...bars.map(b => b.h));
+          const range = last.h - last.l, body = Math.abs(last.c - last.o), upper = last.h - Math.max(last.o, last.c), lower = Math.min(last.o, last.c) - last.l;
           const patterns = [];
           if (last.c > last.o) patterns.push('green'); else if (last.c < last.o) patterns.push('red');
-          if (range > 0) {
-            if (body / range <= 0.1) patterns.push('doji');
-            if (body > 0 && lower >= 2 * body && upper <= 0.5 * body) patterns.push('hammer');
-            if (body > 0 && upper >= 2 * body && lower <= 0.5 * body) patterns.push('shootingStar');
-            if (body / range >= 0.85) patterns.push('marubozu');
-          }
-          return {
-            symbol: sym, date: last.t, o: +last.o.toFixed(2), h: +last.h.toFixed(2), l: +last.l.toFixed(2), c: +last.c.toFixed(2),
-            prevClose: +prev.c.toFixed(2), changePct: chg, fromDayHighPct: fromDayHigh, nearDayHigh: fromDayHigh >= -0.5,
-            high3m: +high3m.toFixed(2), drawdown3mPct,
-            brokePrevHigh: last.h > prev.h, brokePrevLow: last.l < prev.l,
-            breakout20d: last.c > hi20, breakdown20d: last.c < lo20,
-            patterns,
-          };
+          if (range > 0) { if (body / range <= 0.1) patterns.push('doji'); if (body > 0 && lower >= 2 * body && upper <= 0.5 * body) patterns.push('hammer'); if (body > 0 && upper >= 2 * body && lower <= 0.5 * body) patterns.push('shootingStar'); if (body / range >= 0.85) patterns.push('marubozu'); }
+          return { symbol: sym, date: last.t, o: +last.o.toFixed(2), h: +last.h.toFixed(2), l: +last.l.toFixed(2), c: +last.c.toFixed(2), prevClose: +prev.c.toFixed(2), changePct: prev.c ? +(((last.c - prev.c) / prev.c) * 100).toFixed(2) : 0, fromDayHighPct: last.h ? +(((last.c - last.h) / last.h) * 100).toFixed(2) : 0, nearDayHigh: last.h ? ((last.c - last.h) / last.h) * 100 >= -0.5 : false, high3m: +high3m.toFixed(2), drawdown3mPct: high3m ? +(((last.c - high3m) / high3m) * 100).toFixed(2) : 0, brokePrevHigh: last.h > prev.h, brokePrevLow: last.l < prev.l, breakout20d: last.c > hi20, breakdown20d: last.c < lo20, patterns };
         } catch { return null; }
       };
       const items = [];
-      for (let i = 0; i < WATCHLIST.length; i += 8) {
-        const batch = await Promise.all(WATCHLIST.slice(i, i + 8).map(fetchOne));
-        for (const x of batch) if (x) items.push(x);
-      }
+      for (let i = 0; i < WATCHLIST.length; i += 8) { const batch = await Promise.all(WATCHLIST.slice(i, i + 8).map(fetchOne)); for (const x of batch) if (x) items.push(x); }
       cache.at = Date.now(); cache.items = items;
       return json(res, 200, { cached: false, updatedAt: istString(cache.at), window: '3mo_daily', count: items.length, items });
     }
@@ -1040,12 +1118,15 @@ export function createApp(env = process.env) {
     if (res.headersSent) return res.end();
     json(res, e.status || 500, { error: e.status ? e.message : 'Server error', code: e.code });
   }));
-  server.on('close', () => { clearInterval(tgTimer); feed.close(); });
-  return { server, feed, expire: () => { if (session) session.expiresAt = Date.now() - 1; } };
+  server.on('close', () => { clearInterval(tgTimer); clearInterval(cmdTimer); feed.close(); });
+  return { server, feed, startEngine, expire: () => { if (session) session.expiresAt = Date.now() - 1; } };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { server } = createApp();
-  const port = Number(process.env.PORT || 8080), host = process.env.HOST || '127.0.0.1';
-  server.listen(port, host, () => console.log(`Legend Pro server on http://${host}:${port}`)); // request URLs are never logged
+  const { server, startEngine } = createApp();
+  const port = Number(process.env.PORT || 8080), host = process.env.HOST || '0.0.0.0';
+  server.listen(port, host, () => {
+    console.log(`Legend Pro server on http://${host}:${port}`);
+    startEngine().catch(e => console.error('Engine start error:', e?.message || e));
+  });
 }
