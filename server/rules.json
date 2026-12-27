@@ -1,6 +1,587 @@
 {
-  "updatedAt": "2026-12-27T22:26:26.653Z",
-  "ctcAfterT1": true,
-  "rulesCount": 0,
-  "rules": []
+  "updatedAt": "2026-12-27T23:33:31.863Z",
+  "ctcAfterT1": false,
+  "combinationsTried": 1836,
+  "verifiedCount": 0,
+  "rulesCount": 6,
+  "rules": [
+    {
+      "sym": "BTCUSD",
+      "tf": "1h",
+      "strategyId": "A",
+      "version": "v1",
+      "filter": "trend+volume",
+      "ctcAfterT1": false,
+      "avgNetR": 0.165,
+      "profitFactor": 1.43,
+      "maxLosingStreak": 3,
+      "wilsonT1": 69.3,
+      "lowSample": false,
+      "missing1mCount": 0,
+      "candlesCount": 81947,
+      "startDate": "2017-08-17",
+      "endDate": "2026-12-28",
+      "verified": false,
+      "gateFails": [
+        "overall 76.7% / 66.7% (need 80 / 60)",
+        "year 2024 weak",
+        "validation weak",
+        "test weak"
+      ],
+      "years": {
+        "2017": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 80,
+          "pctT2": 80
+        },
+        "2018": {
+          "total": 6,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 100
+        },
+        "2019": {
+          "total": 11,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 81.8
+        },
+        "2020": {
+          "total": 17,
+          "ctcCount": 0,
+          "pctT1": 70.6,
+          "pctT2": 58.8
+        },
+        "2021": {
+          "total": 10,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 80
+        },
+        "2022": {
+          "total": 16,
+          "ctcCount": 0,
+          "pctT1": 75,
+          "pctT2": 62.5
+        },
+        "2023": {
+          "total": 16,
+          "ctcCount": 0,
+          "pctT1": 81.3,
+          "pctT2": 81.3
+        },
+        "2024": {
+          "total": 31,
+          "ctcCount": 0,
+          "pctT1": 64.5,
+          "pctT2": 58.1
+        },
+        "2025": {
+          "total": 24,
+          "ctcCount": 0,
+          "pctT1": 70.8,
+          "pctT2": 54.2
+        },
+        "2026": {
+          "total": 14,
+          "ctcCount": 0,
+          "pctT1": 71.4,
+          "pctT2": 64.3
+        }
+      },
+      "validation": {
+        "total": 43,
+        "ctcCount": 0,
+        "pctT1": 67.4,
+        "pctT2": 62.8
+      },
+      "test": {
+        "total": 36,
+        "ctcCount": 0,
+        "pctT1": 72.2,
+        "pctT2": 58.3
+      },
+      "total": 150,
+      "winsT1": 115,
+      "winsT2": 100,
+      "ctcCount": 0,
+      "losses": 50,
+      "expired": 0,
+      "pctT1": 76.7,
+      "pctT2": 66.7,
+      "oosTotal": 63,
+      "oosCtcCount": 0,
+      "oosPctT1": 68.3,
+      "oosPctT2": 60.3
+    },
+    {
+      "sym": "XAUUSD",
+      "tf": "4h",
+      "strategyId": "A",
+      "version": "v1",
+      "filter": "trend",
+      "ctcAfterT1": false,
+      "avgNetR": 0.16,
+      "profitFactor": 1.39,
+      "maxLosingStreak": 6,
+      "wilsonT1": 67,
+      "lowSample": true,
+      "missing1mCount": 0,
+      "candlesCount": 13874,
+      "startDate": "2020-08-28",
+      "endDate": "2026-12-28",
+      "verified": false,
+      "gateFails": [
+        "overall 75.2% / 60% (need 80 / 60)",
+        "year 2022 weak",
+        "test weak",
+        "test trades 21 < 30"
+      ],
+      "years": {
+        "2020": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 80,
+          "pctT2": 80
+        },
+        "2021": {
+          "total": 12,
+          "ctcCount": 0,
+          "pctT1": 83.3,
+          "pctT2": 66.7
+        },
+        "2022": {
+          "total": 15,
+          "ctcCount": 0,
+          "pctT1": 66.7,
+          "pctT2": 40
+        },
+        "2023": {
+          "total": 23,
+          "ctcCount": 0,
+          "pctT1": 73.9,
+          "pctT2": 52.2
+        },
+        "2024": {
+          "total": 30,
+          "ctcCount": 0,
+          "pctT1": 76.7,
+          "pctT2": 63.3
+        },
+        "2025": {
+          "total": 26,
+          "ctcCount": 0,
+          "pctT1": 84.6,
+          "pctT2": 73.1
+        },
+        "2026": {
+          "total": 14,
+          "ctcCount": 0,
+          "pctT1": 57.1,
+          "pctT2": 50
+        }
+      },
+      "validation": {
+        "total": 33,
+        "ctcCount": 0,
+        "pctT1": 78.8,
+        "pctT2": 60.6
+      },
+      "test": {
+        "total": 21,
+        "ctcCount": 0,
+        "pctT1": 71.4,
+        "pctT2": 66.7
+      },
+      "total": 125,
+      "winsT1": 94,
+      "winsT2": 75,
+      "ctcCount": 0,
+      "losses": 49,
+      "expired": 1,
+      "pctT1": 75.2,
+      "pctT2": 60,
+      "oosTotal": 33,
+      "oosCtcCount": 0,
+      "oosPctT1": 69.7,
+      "oosPctT2": 60.6
+    },
+    {
+      "sym": "XAUUSD",
+      "tf": "4h",
+      "strategyId": "C",
+      "version": "v1",
+      "filter": "trend",
+      "ctcAfterT1": false,
+      "avgNetR": 0.167,
+      "profitFactor": 1.41,
+      "maxLosingStreak": 5,
+      "wilsonT1": 63.9,
+      "lowSample": true,
+      "missing1mCount": 0,
+      "candlesCount": 13874,
+      "startDate": "2020-08-28",
+      "endDate": "2026-12-28",
+      "verified": false,
+      "gateFails": [
+        "overall 72.5% / 60.8% (need 80 / 60)",
+        "year 2022 weak",
+        "year 2023 weak",
+        "year 2026 weak",
+        "test weak",
+        "test trades 28 < 30"
+      ],
+      "years": {
+        "2020": {
+          "total": 6,
+          "ctcCount": 0,
+          "pctT1": 66.7,
+          "pctT2": 66.7
+        },
+        "2021": {
+          "total": 10,
+          "ctcCount": 0,
+          "pctT1": 60,
+          "pctT2": 50
+        },
+        "2022": {
+          "total": 16,
+          "ctcCount": 0,
+          "pctT1": 68.8,
+          "pctT2": 56.3
+        },
+        "2023": {
+          "total": 21,
+          "ctcCount": 0,
+          "pctT1": 71.4,
+          "pctT2": 42.9
+        },
+        "2024": {
+          "total": 14,
+          "ctcCount": 0,
+          "pctT1": 92.9,
+          "pctT2": 78.6
+        },
+        "2025": {
+          "total": 35,
+          "ctcCount": 0,
+          "pctT1": 74.3,
+          "pctT2": 68.6
+        },
+        "2026": {
+          "total": 18,
+          "ctcCount": 0,
+          "pctT1": 66.7,
+          "pctT2": 61.1
+        }
+      },
+      "validation": {
+        "total": 32,
+        "ctcCount": 0,
+        "pctT1": 78.1,
+        "pctT2": 68.8
+      },
+      "test": {
+        "total": 28,
+        "ctcCount": 0,
+        "pctT1": 67.9,
+        "pctT2": 64.3
+      },
+      "total": 120,
+      "winsT1": 87,
+      "winsT2": 73,
+      "ctcCount": 0,
+      "losses": 47,
+      "expired": 0,
+      "pctT1": 72.5,
+      "pctT2": 60.8,
+      "oosTotal": 49,
+      "oosCtcCount": 0,
+      "oosPctT1": 69.4,
+      "oosPctT2": 65.3
+    },
+    {
+      "sym": "XAUUSD",
+      "tf": "1d",
+      "strategyId": "C",
+      "version": "v1",
+      "filter": "none",
+      "ctcAfterT1": false,
+      "avgNetR": 0.122,
+      "profitFactor": 1.28,
+      "maxLosingStreak": 3,
+      "wilsonT1": 61,
+      "lowSample": true,
+      "missing1mCount": 0,
+      "candlesCount": 2312,
+      "startDate": "2020-08-29",
+      "endDate": "2026-12-27",
+      "verified": false,
+      "gateFails": [
+        "trades 35 < 100",
+        "overall 77.1% / 57.1% (need 80 / 60)",
+        "validation weak",
+        "test trades 5 < 30"
+      ],
+      "years": {
+        "2020": {
+          "total": 2,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 50
+        },
+        "2021": {
+          "total": 3,
+          "ctcCount": 0,
+          "pctT1": 66.7,
+          "pctT2": 33.3
+        },
+        "2022": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 80,
+          "pctT2": 60
+        },
+        "2023": {
+          "total": 7,
+          "ctcCount": 0,
+          "pctT1": 71.4,
+          "pctT2": 42.9
+        },
+        "2024": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 80
+        },
+        "2025": {
+          "total": 8,
+          "ctcCount": 0,
+          "pctT1": 62.5,
+          "pctT2": 50
+        },
+        "2026": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 80,
+          "pctT2": 80
+        }
+      },
+      "validation": {
+        "total": 11,
+        "ctcCount": 0,
+        "pctT1": 72.7,
+        "pctT2": 54.5
+      },
+      "test": {
+        "total": 5,
+        "ctcCount": 0,
+        "pctT1": 80,
+        "pctT2": 80
+      },
+      "total": 35,
+      "winsT1": 27,
+      "winsT2": 20,
+      "ctcCount": 0,
+      "losses": 15,
+      "expired": 0,
+      "pctT1": 77.1,
+      "pctT2": 57.1,
+      "oosTotal": 9,
+      "oosCtcCount": 0,
+      "oosPctT1": 88.9,
+      "oosPctT2": 77.8
+    },
+    {
+      "sym": "ETHUSD",
+      "tf": "1d",
+      "strategyId": "D",
+      "version": "v1",
+      "filter": "none",
+      "ctcAfterT1": false,
+      "avgNetR": 0.206,
+      "profitFactor": 1.52,
+      "maxLosingStreak": 3,
+      "wilsonT1": 56,
+      "lowSample": true,
+      "missing1mCount": 0,
+      "candlesCount": 3419,
+      "startDate": "2017-08-18",
+      "endDate": "2026-12-27",
+      "verified": false,
+      "gateFails": [
+        "trades 36 < 100",
+        "overall 72.2% / 61.1% (need 80 / 60)",
+        "validation weak",
+        "test trades 8 < 30"
+      ],
+      "years": {
+        "2018": {
+          "total": 6,
+          "ctcCount": 0,
+          "pctT1": 66.7,
+          "pctT2": 66.7
+        },
+        "2019": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 60,
+          "pctT2": 60
+        },
+        "2020": {
+          "total": 1,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 100
+        },
+        "2021": {
+          "total": 2,
+          "ctcCount": 0,
+          "pctT1": 50,
+          "pctT2": 0
+        },
+        "2022": {
+          "total": 7,
+          "ctcCount": 0,
+          "pctT1": 57.1,
+          "pctT2": 42.9
+        },
+        "2023": {
+          "total": 2,
+          "ctcCount": 0,
+          "pctT1": 50,
+          "pctT2": 50
+        },
+        "2024": {
+          "total": 4,
+          "ctcCount": 0,
+          "pctT1": 75,
+          "pctT2": 75
+        },
+        "2025": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 80
+        },
+        "2026": {
+          "total": 4,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 75
+        }
+      },
+      "validation": {
+        "total": 6,
+        "ctcCount": 0,
+        "pctT1": 66.7,
+        "pctT2": 66.7
+      },
+      "test": {
+        "total": 8,
+        "ctcCount": 0,
+        "pctT1": 100,
+        "pctT2": 75
+      },
+      "total": 36,
+      "winsT1": 26,
+      "winsT2": 22,
+      "ctcCount": 0,
+      "losses": 14,
+      "expired": 0,
+      "pctT1": 72.2,
+      "pctT2": 61.1,
+      "oosTotal": 12,
+      "oosCtcCount": 0,
+      "oosPctT1": 100,
+      "oosPctT2": 83.3
+    },
+    {
+      "sym": "XAUUSD",
+      "tf": "1d",
+      "strategyId": "A",
+      "version": "v1",
+      "filter": "none",
+      "ctcAfterT1": false,
+      "avgNetR": 0.316,
+      "profitFactor": 1.93,
+      "maxLosingStreak": 3,
+      "wilsonT1": 52.1,
+      "lowSample": true,
+      "missing1mCount": 0,
+      "candlesCount": 2312,
+      "startDate": "2020-08-29",
+      "endDate": "2026-12-27",
+      "verified": false,
+      "gateFails": [
+        "trades 30 < 100",
+        "overall 70% / 66.7% (need 80 / 60)",
+        "test weak",
+        "test trades 6 < 30"
+      ],
+      "years": {
+        "2021": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 80,
+          "pctT2": 80
+        },
+        "2022": {
+          "total": 3,
+          "ctcCount": 0,
+          "pctT1": 33.3,
+          "pctT2": 33.3
+        },
+        "2023": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 60,
+          "pctT2": 40
+        },
+        "2024": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 80,
+          "pctT2": 80
+        },
+        "2025": {
+          "total": 7,
+          "ctcCount": 0,
+          "pctT1": 100,
+          "pctT2": 100
+        },
+        "2026": {
+          "total": 5,
+          "ctcCount": 0,
+          "pctT1": 40,
+          "pctT2": 40
+        }
+      },
+      "validation": {
+        "total": 10,
+        "ctcCount": 0,
+        "pctT1": 90,
+        "pctT2": 90
+      },
+      "test": {
+        "total": 6,
+        "ctcCount": 0,
+        "pctT1": 50,
+        "pctT2": 50
+      },
+      "total": 30,
+      "winsT1": 21,
+      "winsT2": 20,
+      "ctcCount": 0,
+      "losses": 10,
+      "expired": 0,
+      "pctT1": 70,
+      "pctT2": 66.7,
+      "oosTotal": 11,
+      "oosCtcCount": 0,
+      "oosPctT1": 72.7,
+      "oosPctT2": 72.7
+    }
+  ]
 }
