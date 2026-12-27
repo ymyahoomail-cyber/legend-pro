@@ -25,8 +25,6 @@ export const ALERT_ASSETS = {
 };
 
 export const ALERT_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'];
-export const COOLDOWN_MS = 30 * 60000; // Shared 30-minute cooldown after trade close
-export const MAX_DAILY_SL = 3;         // Shared 3-SL daily pause per asset
 
 export const TF_MS = {
   '1m': 60000,
@@ -57,9 +55,6 @@ export function checkNewsBlackout(nowMs = Date.now(), windowMin = 30) {
   }
   return { blocked: false, event: null, timeIST: null, hasFuture };
 }
-
-export const dateKeyIST = ms => new Date(ms + IST).toISOString().slice(0, 10);
-export const yearIST = ms => new Date(ms + IST).getUTCFullYear();
 
 export function calcEMA(closes, len) {
   const k = 2 / (len + 1), out = new Array(closes.length);
@@ -100,7 +95,7 @@ export function nearSR(bars, idx, side, atrVal, lookback = 60) {
     if (bars[k].l < lo) lo = bars[k].l;
   }
   const close = bars[idx].c;
-  const buf = atrVal * 1.0;
+  const buf = atrVal * 1.0; // "just" = within 1 x ATR; closed beyond level is a breakout, not a block
   if (side === 'BUY' && hi - close >= 0 && hi - close < buf) return true;
   if (side === 'SELL' && close - lo >= 0 && close - lo < buf) return true;
   return false;
@@ -168,18 +163,60 @@ export const STRATEGIES = {
   },
 };
 
+export function calcADX(bars, len = 14) {
+  const out = new Array(bars.length).fill(0);
+  let tr = 0, plus = 0, minus = 0, adx = 0;
+  for (let i = 1; i < bars.length; i++) {
+    const b = bars[i], p = bars[i - 1];
+    const up = b.h - p.h, down = p.l - b.l;
+    const t = Math.max(b.h - b.l, Math.abs(b.h - p.c), Math.abs(b.l - p.c));
+    tr += t - tr / len;
+    plus += (up > down && up > 0 ? up : 0) - plus / len;
+    minus += (down > up && down > 0 ? down : 0) - minus / len;
+    const sum = plus + minus;
+    const dx = tr > 0 && sum > 0 ? (Math.abs(plus - minus) / sum) * 100 : 0;
+    adx += (dx - adx) / len;
+    out[i] = adx;
+  }
+  return out;
+}
+
+// Optional entry filters. research.mjs picks one per rule; live applies the same one.
+const FILTER_CHECKS = {
+  trend: (bars, k, ind, side) => k >= 200 && (side === 'BUY' ? bars[k].c > ind.ema200[k] : bars[k].c < ind.ema200[k]),
+  adx: (bars, k, ind) => ind.adx[k] >= 25,
+  volume: (bars, k) => {
+    if (k < 20) return false;
+    let sum = 0;
+    for (let j = k - 20; j < k; j++) sum += bars[j].v || 0;
+    return sum > 0 && (bars[k].v || 0) >= 1.5 * (sum / 20);
+  },
+  session: (bars, k) => {
+    if (bars[k].closeTs === undefined) return false;
+    const hour = new Date(bars[k].closeTs).getUTCHours();
+    return hour >= 7 && hour < 20; // London + New York
+  },
+};
+export const FILTERS = ['none', 'trend', 'adx', 'volume', 'session', 'trend+adx', 'trend+volume', 'trend+session', 'adx+volume'];
+export function passesFilter(bars, k, ind, side, filter = 'none') {
+  if (!filter || filter === 'none') return true;
+  return filter.split('+').every(name => !!FILTER_CHECKS[name]?.(bars, k, ind, side));
+}
+
 export function buildIndicators(bars) {
   const closes = bars.map(b => b.c);
   return {
     ema9: calcEMA(closes, 9),
     ema20: calcEMA(closes, 20),
     ema50: calcEMA(closes, 50),
+    ema200: calcEMA(closes, 200),
+    adx: calcADX(bars, 14),
     rsi: calcRSI(closes, 14),
     atr: calcATR(bars, 14),
   };
 }
 
-export function evaluateSignal(bars, k, ind, strategyId, costPct = 0.15) {
+export function evaluateSignal(bars, k, ind, strategyId, costPct = 0.15, filter = 'none') {
   const fn = STRATEGIES[strategyId];
   if (!fn || k < 62 || k >= bars.length) return { ok: false, reason: 'Insufficient warmup candles' };
   const c = bars[k];
@@ -194,6 +231,7 @@ export function evaluateSignal(bars, k, ind, strategyId, costPct = 0.15) {
 
   const sig = fn(bars, k, ind);
   if (!sig) return { ok: false, reason: `Rule ${strategyId} conditions not met` };
+  if (!passesFilter(bars, k, ind, sig.side, filter)) return { ok: false, reason: `Filter ${filter} not met` };
   if (nearSR(bars, k, sig.side, atrVal, 60)) return { ok: false, reason: 'Blocked by S/R lock (within 1x ATR)' };
 
   const sl = sig.side === 'BUY' ? entry - risk : entry + risk;
@@ -202,71 +240,52 @@ export function evaluateSignal(bars, k, ind, strategyId, costPct = 0.15) {
   return { ok: true, strategyId, side: sig.side, entry, sl, t1, t2, risk, atr: atrVal, logic: sig.logic };
 }
 
-/**
- * Shared simulation matching live engine rules:
- * - Entry at next candle open (bars[k+1].o)
- * - 30-minute cooldown after trade close (COOLDOWN_MS)
- * - 3-SL daily pause per IST day (MAX_DAILY_SL)
- * - SL checked FIRST before T1/T2 on every bar
- * - Expiry after maxHoldBars at exact candle close price
- * - Uses consistent field name `t1Hit` (also read with fallback for legacy records)
- */
-export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownMs = COOLDOWN_MS, maxHoldBars = 100 } = {}) {
+export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars = 1, maxHoldBars = 100, filter = 'none' } = {}) {
   const ind = buildIndicators(bars);
   let winsT1 = 0, winsT2 = 0, losses = 0, expired = 0, total = 0;
-  let lastExitTs = -Infinity;
-  const dailySL = {};
+  let lastExitIdx = -1, cooldownUntil = 0;
+  const slByDay = new Map();
+  const dayIST = ts => Math.floor((ts + IST) / DAY);
   const trades = [];
 
   for (let k = 62; k < bars.length - 1; k++) {
-    const sigBar = bars[k];
-    const sigCloseTs = sigBar.closeTs || sigBar.openTs || 0;
-    if (sigCloseTs < lastExitTs + cooldownMs) continue;
-    if ((dailySL[dateKeyIST(sigCloseTs)] || 0) >= MAX_DAILY_SL) continue;
-
-    const sig = evaluateSignal(bars, k, ind, strategyId, costPct);
+    if (lastExitIdx >= 0 && k - lastExitIdx < cooldownBars) continue;
+    const closeTs = bars[k].closeTs;
+    if (closeTs !== undefined && (closeTs < cooldownUntil || (slByDay.get(dayIST(closeTs)) || 0) >= 3)) continue;
+    const sig = evaluateSignal(bars, k, ind, strategyId, costPct, filter);
     if (!sig.ok) continue;
 
-    const entryPrice = bars[k + 1]?.o ?? sig.entry;
-    const risk = sig.risk;
-    const sl = sig.side === 'BUY' ? entryPrice - risk : entryPrice + risk;
-    const t1 = sig.side === 'BUY' ? entryPrice + risk * 0.5 : entryPrice - risk * 0.5;
-    const t2 = sig.side === 'BUY' ? entryPrice + risk : entryPrice - risk;
-
-    let t1Hit = false, outcome = 'EXPIRED';
-    const maxJ = Math.min(bars.length - 1, k + maxHoldBars);
-    let exitPrice = bars[maxJ].c, exitIdx = maxJ;
-
-    for (let j = k + 1; j <= maxJ; j++) {
+    let hitT1 = false, outcome = 'EXPIRED', exitPrice = bars[Math.min(bars.length - 1, k + maxHoldBars)].c, exitIdx = Math.min(bars.length - 1, k + maxHoldBars);
+    for (let j = k + 1; j <= Math.min(bars.length - 1, k + maxHoldBars); j++) {
       const b = bars[j];
       if (sig.side === 'BUY') {
-        if (b.l <= sl) { outcome = 'SL'; exitPrice = sl; exitIdx = j; break; }
-        if (!t1Hit && b.h >= t1) t1Hit = true;
-        if (b.h >= t2) { outcome = 'T2'; exitPrice = t2; exitIdx = j; break; }
+        if (b.l <= sig.sl) { outcome = 'SL'; exitPrice = sig.sl; exitIdx = j; break; }
+        if (!hitT1 && b.h >= sig.t1) hitT1 = true;
+        if (b.h >= sig.t2) { outcome = 'T2'; exitPrice = sig.t2; exitIdx = j; break; }
       } else {
-        if (b.h >= sl) { outcome = 'SL'; exitPrice = sl; exitIdx = j; break; }
-        if (!t1Hit && b.l <= t1) t1Hit = true;
-        if (b.l <= t2) { outcome = 'T2'; exitPrice = t2; exitIdx = j; break; }
+        if (b.h >= sig.sl) { outcome = 'SL'; exitPrice = sig.sl; exitIdx = j; break; }
+        if (!hitT1 && b.l <= sig.t1) hitT1 = true;
+        if (b.l <= sig.t2) { outcome = 'T2'; exitPrice = sig.t2; exitIdx = j; break; }
       }
     }
-
-    const exitTs = bars[exitIdx].closeTs || bars[exitIdx].openTs || sigCloseTs;
+    if (outcome === 'EXPIRED' && k + maxHoldBars > bars.length - 1) break; // still open at end of data
+    const exitTs = bars[exitIdx].closeTs;
+    if (exitTs !== undefined) {
+      cooldownUntil = exitTs + 30 * 60000;
+      if (outcome === 'SL') slByDay.set(dayIST(exitTs), (slByDay.get(dayIST(exitTs)) || 0) + 1);
+    }
     total++;
-    if (t1Hit || outcome === 'T2') winsT1++;
+    if (hitT1 || outcome === 'T2') winsT1++;
     if (outcome === 'T2') winsT2++;
-    else if (outcome === 'SL') {
-      losses++;
-      const dk = dateKeyIST(exitTs);
-      dailySL[dk] = (dailySL[dk] || 0) + 1;
-    } else expired++;
+    else if (outcome === 'SL') losses++;
+    else expired++;
 
-    const rawRet = sig.side === 'BUY' ? (exitPrice - entryPrice) / entryPrice : (entryPrice - exitPrice) / entryPrice;
+    const rawRet = sig.side === 'BUY' ? (exitPrice - sig.entry) / sig.entry : (sig.entry - exitPrice) / sig.entry;
     const netRetPct = rawRet * 100 - costPct;
-    trades.push({ k, exitIdx, entryTs: sigCloseTs, exitTs, year: yearIST(sigCloseTs), side: sig.side, entry: entryPrice, exit: exitPrice, t1Hit, outcome, netRetPct });
-    lastExitTs = exitTs;
+    trades.push({ k, exitIdx, side: sig.side, entry: sig.entry, exit: exitPrice, hitT1, outcome, netRetPct });
+    lastExitIdx = exitIdx;
     k = exitIdx;
   }
-
   const pctT1 = total ? (winsT1 / total) * 100 : 0;
   const pctT2 = total ? (winsT2 / total) * 100 : 0;
   return { total, winsT1, winsT2, losses, expired, pctT1, pctT2, trades };
@@ -300,6 +319,7 @@ export function createApp(env = process.env) {
     redisUrl: (env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/$/, ''),
     redisToken: (env.UPSTASH_REDIS_REST_TOKEN || '').trim(),
     paperMode: env.PAPER_MODE !== 'false',
+    onlyVerified: env.ONLY_VERIFIED === 'true',
     rulesFile: env.RULES_FILE || join(HERE, 'rules.json'),
     renderOrigin: (env.RENDER_ORIGIN || '').trim().replace(/\/$/, ''),
     appDir: env.APP_DIR || join(HERE, '..', 'dist'), sessionFile: env.SESSION_FILE || join(HERE, '.session.enc'), secure: env.INSECURE_COOKIE !== '1',
@@ -584,23 +604,25 @@ export function createApp(env = process.env) {
   // 24x7 ALERT ENGINE (Upstash Redis REST + rules.json + Telegram commands)
   // ============================================================================
   const useRedis = !!(cfg.redisUrl && cfg.redisToken);
-  // Returns { ok: boolean, result: any, error?: string } so failures are never confused with empty keys
-  async function redisCmd(args) {
-    if (!useRedis) return { ok: false, result: null, error: 'Redis not configured' };
+  async function redisRaw(args) {
     try {
       const res = await fetch(cfg.redisUrl, {
         method: 'POST',
         headers: { Authorization: `Bearer ${cfg.redisToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(args),
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(5000),
       });
-      if (!res.ok) return { ok: false, result: null, error: `HTTP ${res.status}` };
+      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
       const j = await res.json();
-      if (j.error) return { ok: false, result: null, error: String(j.error) };
+      if (j.error) return { ok: false, error: j.error };
       return { ok: true, result: j.result };
-    } catch (e) {
-      return { ok: false, result: null, error: e?.message || 'Network error' };
-    }
+    } catch (e) { return { ok: false, error: e?.message || 'network error' }; }
+  }
+  async function redisCmd(args) {
+    if (!useRedis) return null;
+    const r = await redisRaw(args);
+    if (!r.ok) console.error(`Redis ${args[0]} failed: ${r.error}`);
+    return r.ok ? r.result : null;
   }
 
   const STATE_KEY = 'legend_pro:state:v1';
@@ -608,55 +630,35 @@ export function createApp(env = process.env) {
     serial: 0,
     paused: false,
     enabledStrategies: { A: true, B: true, C: true, D: true, E: true, F: true },
-    openTrades: [],     // { id, sym, tf, strategyId, side, entry, sl, t1, t2, risk, entryCloseTs, lastCheckedTs, t1Hit, sent, alertText, logic }
+    openTrades: [],     // { id, sym, tf, strategyId, side, entry, sl, t1, t2, risk, entryCloseTs, t1Hit, sent, logic }
     closedTrades: [],   // last 200 closed trades
     cooldowns: {},      // sym -> ms
     dailySLCount: {},   // `${dateIST}:${sym}` -> count
     tgOffset: 0,
+    outbox: [],         // Telegram messages waiting to be resent
   };
-  let stateLoaded = !useRedis; // Only block scan/save until Redis state is safely loaded
   let rulesData = { valid: false, rules: [], note: 'Not loaded' };
   let lastCandleByAsset = {};
   let serverTimeOffsetMs = 0;
   let scanning = false;
 
+  let stateReady = !useRedis, restoredState = false;
   async function saveState() {
-    if (!useRedis || !stateLoaded) return false;
-    const r = await redisCmd(['SET', STATE_KEY, JSON.stringify(state)]);
-    if (!r.ok) console.error('Redis saveState failed:', r.error);
-    return r.ok;
+    if (!useRedis || !stateReady) return; // never overwrite stored state before it has been read
+    await redisCmd(['SET', STATE_KEY, JSON.stringify(state)]);
   }
-
-  // Separates "read failed" from "key empty" and retries before allowing scan/save
-  async function loadStateWithRetry(attempts = 3) {
-    if (!useRedis) { stateLoaded = true; return { ok: true, restored: false }; }
-    for (let i = 0; i < attempts; i++) {
-      const r = await redisCmd(['GET', STATE_KEY]);
-      if (!r.ok) {
-        console.error(`Redis loadState attempt ${i + 1}/${attempts} failed: ${r.error}`);
-        await new Promise(res => setTimeout(res, 1500 * (i + 1)));
-        continue;
-      }
-      if (r.result == null) {
-        stateLoaded = true;
-        return { ok: true, restored: false };
-      }
-      try {
-        const parsed = JSON.parse(r.result);
-        Object.assign(state, parsed);
-        // Normalize legacy hitT1 -> t1Hit across stored trades
-        for (const t of state.openTrades) { if (t.t1Hit == null && t.hitT1 != null) t.t1Hit = !!t.hitT1; }
-        for (const t of state.closedTrades) { if (t.t1Hit == null && t.hitT1 != null) t.t1Hit = !!t.hitT1; }
-        stateLoaded = true;
-        return { ok: true, restored: true };
-      } catch (e) {
-        console.error('Redis state JSON parse error:', e?.message || e);
-        return { ok: false, restored: false, error: 'Corrupt state JSON' };
-      }
+  async function loadState() {
+    if (stateReady) return true;
+    const r = await redisRaw(['GET', STATE_KEY]);
+    if (!r.ok) { console.error(`State read failed: ${r.error}`); return false; }
+    if (r.result) {
+      try { Object.assign(state, JSON.parse(r.result)); restoredState = true; }
+      catch { console.error('Stored state is corrupt; not overwriting it.'); return false; }
     }
-    return { ok: false, restored: false, error: 'Redis unreachable' };
+    state.outbox ||= [];
+    stateReady = true;
+    return true;
   }
-
   async function loadRules() {
     try {
       const raw = await readFile(cfg.rulesFile, 'utf8');
@@ -668,48 +670,50 @@ export function createApp(env = process.env) {
     }
   }
 
-  // Handles Telegram 429 by waiting retry_after and retrying the exact same chunk
   async function sendTG(text) {
     if (!cfg.tgToken || !cfg.tgChatId) return false;
     const str = String(text);
     const chunks = [];
     for (let i = 0; i < str.length; i += 3900) chunks.push(str.slice(i, i + 3900));
+    let ok = true;
     for (const chunk of chunks) {
-      let sent = false;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          const res = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: cfg.tgChatId, text: chunk }),
-            signal: AbortSignal.timeout(8000),
-          });
-          if (res.status === 429) {
-            const j = await res.json().catch(() => ({}));
-            const waitSec = Math.min(Number(j?.parameters?.retry_after || 2), 30);
-            await new Promise(r => setTimeout(r, waitSec * 1000));
-            continue;
-          }
-          if (res.ok) { sent = true; break; }
-          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
-        } catch {
-          await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
-        }
-      }
-      if (!sent) return false;
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: cfg.tgChatId, text: chunk }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.status === 429) {
+          const j = await res.json().catch(() => ({}));
+          const waitSec = Number(j?.parameters?.retry_after || 2);
+          await new Promise(r => setTimeout(r, Math.min(waitSec, 15) * 1000));
+          ok = false;
+        } else if (!res.ok) ok = false;
+      } catch { ok = false; }
     }
-    return true;
+    return ok;
   }
 
-  // Fix #10: retry unsent open-trade alerts (including after restart)
-  async function retryUnsentAlerts() {
-    for (const t of state.openTrades) {
-      if (t.sent) continue;
-      const meta = ALERT_ASSETS[t.sym];
-      const text = t.alertText || `${cfg.paperMode ? '[PAPER TRADE] ' : ''}[RESENT ALERT] Serial #${t.id} | ${t.side} — ${meta?.label || t.sym} (${t.tf.toUpperCase()}) @ $${t.entry}`;
-      const ok = await sendTG(text);
-      if (ok) { t.sent = true; await saveState(); }
-    }
+  // Trade messages must not be lost: keep them until Telegram accepts them.
+  async function notify(text) {
+    state.outbox.push(String(text));
+    if (state.outbox.length > 50) state.outbox.shift();
+    await saveState();
+    await flushOutbox();
+  }
+  let flushing = false;
+  async function flushOutbox() {
+    if (flushing) return;
+    flushing = true;
+    try {
+      while (state.outbox.length) {
+        const text = state.outbox[0];
+        if (!(await sendTG(text))) break;
+        if (state.outbox[0] === text) state.outbox.shift();
+        await saveState();
+      }
+    } finally { flushing = false; }
   }
 
   async function syncBinanceTime() {
@@ -722,16 +726,10 @@ export function createApp(env = process.env) {
   }
   const nowServer = () => Date.now() + serverTimeOffsetMs;
 
-  async function fetchBinanceKlines(pair, tf, limit = 1000, startTime = null) {
+  async function fetchBinanceKlines(pair, tf, limit = 1000, startTime) {
     for (const h of ['https://data-api.binance.vision', 'https://api.binance.com']) {
       try {
-        const qs = `symbol=${pair}&interval=${tf}&limit=${limit}${startTime ? `&startTime=${Math.floor(startTime)}` : ''}`;
-        const res = await fetch(`${h}/api/v3/klines?${qs}`, { signal: AbortSignal.timeout(9000) });
-        if (res.status === 429 || res.status === 418) {
-          const retryAfter = Number(res.headers.get('retry-after') || 2);
-          await new Promise(r => setTimeout(r, Math.min(retryAfter, 15) * 1000));
-          continue;
-        }
+        const res = await fetch(`${h}/api/v3/klines?symbol=${pair}&interval=${tf}&limit=${limit}${startTime ? `&startTime=${startTime}` : ''}`, { signal: AbortSignal.timeout(9000) });
         if (!res.ok) continue;
         const rows = await res.json();
         if (!Array.isArray(rows) || !rows.length) continue;
@@ -745,122 +743,81 @@ export function createApp(env = process.env) {
     return null;
   }
 
-  async function fetch1mBackfill(pair, fromTs) {
-    const out = [];
-    let cursor = Math.floor(fromTs);
-    const maxPages = 15; // Up to 15,000 1m candles (~10 days downtime recovery)
-    for (let p = 0; p < maxPages; p++) {
-      const data = await fetchBinanceKlines(pair, '1m', 1000, cursor);
-      if (!data || !data.bars.length) break;
-      out.push(...data.bars);
-      if (data.bars.length < 1000) break;
-      cursor = data.bars[data.bars.length - 1].closeTs + 1;
-      if (cursor >= nowServer()) break;
-      await new Promise(r => setTimeout(r, 120));
-    }
-    const map = new Map();
-    for (const b of out) map.set(b.openTs, b);
-    return [...map.values()].sort((a, b) => a.openTs - b.openTs);
-  }
-
   const isWeekendIST = ms => {
     const day = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date(ms));
     return day === 'Sat' || day === 'Sun';
   };
-
-  // Fix #8: consistent t1Hit check with legacy hitT1 fallback
-  const didHitT1 = t => !!(t.t1Hit || t.hitT1 || t.outcome === 'T2');
+  const dateKeyIST = ms => new Date(ms + IST).toISOString().slice(0, 10);
 
   function liveStatsText(strategyId, sym, tf) {
     const matched = state.closedTrades.filter(t => t.strategyId === strategyId && t.sym === sym && t.tf === tf);
     const total = matched.length;
     if (!total) return 'Live: 0 trades';
-    const w1 = matched.filter(didHitT1).length;
+    const w1 = matched.filter(t => t.t1Hit || t.hitT1 || t.outcome === 'T2').length;
     const w2 = matched.filter(t => t.outcome === 'T2').length;
     return `Live 1:0.50: ${((w1 / total) * 100).toFixed(1)}% (${w1}/${total}) | 1:1: ${((w2 / total) * 100).toFixed(1)}% (${w2}/${total})`;
   }
 
+  // Walks every 1m candle since the last check, so hits during downtime are not missed.
   async function trackOpenTrades1m() {
-    if (!state.openTrades.length) return;
-    const bySym = new Map();
-    for (const t of state.openTrades) { if (!bySym.has(t.sym)) bySym.set(t.sym, []); bySym.get(t.sym).push(t); }
-    for (const [sym, trades] of bySym.entries()) {
-      const meta = ALERT_ASSETS[sym];
+    for (const t of [...state.openTrades]) {
+      const meta = ALERT_ASSETS[t.sym];
       if (!meta) continue;
-      const earliestTs = Math.min(...trades.map(t => t.lastCheckedTs || t.entryCloseTs));
-      const allBars = await fetch1mBackfill(meta.pair, earliestTs);
-      if (!allBars.length) continue;
-
-      for (const t of trades) {
-        const startTs = t.lastCheckedTs || t.entryCloseTs;
-        const expiryTs = t.entryCloseTs + (TF_MS[t.tf] || 60000) * 100;
-        const bars = allBars.filter(b => b.openTs >= startTs);
-        let closed = false;
-        let lastPrice = t.entry;
-
-        for (const b of bars) {
-          lastPrice = b.c;
-          t.lastCheckedTs = b.openTs;
-          if (b.closeTs >= expiryTs) {
-            await closeTrade(t, 'EXPIRED', b.c, b.closeTs);
-            closed = true;
-            break;
+      const deadline = t.entryCloseTs + (TF_MS[t.tf] || 60000) * 100; // expiry: 100 candles of trade TF
+      let from = (t.lastCheckedTs || t.entryCloseTs) + 1;
+      let lastClose = t.lastClose ?? t.entry;
+      for (let page = 0; page < 50 && state.openTrades.includes(t); page++) {
+        const data = await fetchBinanceKlines(meta.pair, '1m', 1000, from);
+        if (!data) break; // try again next scan from the same point
+        for (const b of data.bars) {
+          if (b.openTs >= deadline) { await closeTrade(t, 'EXPIRED', lastClose, deadline); break; }
+          const buy = t.side === 'BUY';
+          const hitSL = buy ? b.l <= t.sl : b.h >= t.sl;
+          const hitT1 = buy ? b.h >= t.t1 : b.l <= t.t1;
+          const hitT2 = buy ? b.h >= t.t2 : b.l <= t.t2;
+          const at = Math.min(b.closeTs, nowServer());
+          if (hitSL) { await closeTrade(t, 'SL', t.sl, at); break; } // SL first
+          if (!t.t1Hit && hitT1) {
+            t.t1Hit = true;
+            await notify(`🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${meta.label} (${t.tf.toUpperCase()}) | ${t.side}\nPrice: $${t.t1.toFixed(meta.decimals)}\nHolding with same SL $${t.sl.toFixed(meta.decimals)} until T2 $${t.t2.toFixed(meta.decimals)}.\nTime: ${istString(at)} IST`);
           }
-          // SL checked FIRST before T1/T2
-          if (t.side === 'BUY') {
-            if (b.l <= t.sl) { await closeTrade(t, 'SL', t.sl, b.closeTs); closed = true; break; }
-            if (!t.t1Hit && b.h >= t.t1) {
-              t.t1Hit = true; await saveState();
-              await sendTG(`🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${meta.label} (${t.tf.toUpperCase()}) | ${t.side}\nPrice: $${t.t1.toFixed(meta.decimals)}\nHolding with same SL $${t.sl.toFixed(meta.decimals)} until T2 $${t.t2.toFixed(meta.decimals)}.`);
-            }
-            if (b.h >= t.t2) { await closeTrade(t, 'T2', t.t2, b.closeTs); closed = true; break; }
-          } else {
-            if (b.h >= t.sl) { await closeTrade(t, 'SL', t.sl, b.closeTs); closed = true; break; }
-            if (!t.t1Hit && b.l <= t.t1) {
-              t.t1Hit = true; await saveState();
-              await sendTG(`🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${meta.label} (${t.tf.toUpperCase()}) | ${t.side}\nPrice: $${t.t1.toFixed(meta.decimals)}\nHolding with same SL $${t.sl.toFixed(meta.decimals)} until T2 $${t.t2.toFixed(meta.decimals)}.`);
-            }
-            if (b.l <= t.t2) { await closeTrade(t, 'T2', t.t2, b.closeTs); closed = true; break; }
-          }
+          if (hitT2) { await closeTrade(t, 'T2', t.t2, at); break; }
+          if (b.closeTs < nowServer()) { t.lastCheckedTs = b.closeTs; t.lastClose = lastClose = b.c; }
         }
-        if (!closed) {
-          if (nowServer() >= expiryTs) await closeTrade(t, 'EXPIRED', lastPrice, expiryTs);
-          else await saveState();
-        }
+        if (data.bars.length < 1000) break;
+        from = data.bars[data.bars.length - 1].closeTs + 1;
       }
+      if (state.openTrades.includes(t)) await saveState();
     }
   }
 
-  async function closeTrade(t, outcome, exitPrice, exitTs = nowServer()) {
+  async function closeTrade(t, outcome, exitPrice, atTs) {
     const idx = state.openTrades.indexOf(t);
     if (idx === -1) return;
     state.openTrades.splice(idx, 1);
-    t.outcome = outcome; t.exit = exitPrice; t.exitTs = exitTs;
+    const now = atTs ?? nowServer();
+    t.outcome = outcome; t.exit = exitPrice; t.exitTs = now;
     state.closedTrades.unshift(t);
     if (state.closedTrades.length > 200) state.closedTrades.pop();
-    state.cooldowns[t.sym] = exitTs + COOLDOWN_MS;
+    state.cooldowns[t.sym] = now + 30 * 60000;
     if (outcome === 'SL') {
-      const k = `${dateKeyIST(exitTs)}:${t.sym}`;
+      const k = `${dateKeyIST(now)}:${t.sym}`;
       state.dailySLCount[k] = (state.dailySLCount[k] || 0) + 1;
     }
     await saveState();
     const meta = ALERT_ASSETS[t.sym];
     const icon = outcome === 'SL' ? '❌' : (outcome === 'T2' ? '✅' : '⏳');
     const title = outcome === 'SL' ? `SL HIT${t.t1Hit ? ' (after T1)' : ''}` : (outcome === 'T2' ? 'TARGET HIT (SUCCESS)' : 'EXPIRED (100 candles)');
-    await sendTG(`${icon} ${title} — Serial #${t.id}\nStrategy: ${STRATEGY_META[t.strategyId]?.name || t.strategyId}\nAsset: ${meta?.label || t.sym} (${t.tf.toUpperCase()}) · ${t.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'}\nEntry: $${t.entry.toFixed(meta?.decimals ?? 2)}\nExit: $${exitPrice.toFixed(meta?.decimals ?? 2)}\nTime: ${istString(exitTs)} IST`);
+    await notify(`${icon} ${title} — Serial #${t.id}\nStrategy: ${STRATEGY_META[t.strategyId]?.name || t.strategyId}\nAsset: ${meta?.label || t.sym} (${t.tf.toUpperCase()}) · ${t.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'}\nEntry: $${t.entry.toFixed(meta?.decimals ?? 2)}\nExit: $${exitPrice.toFixed(meta?.decimals ?? 2)}\nTime: ${istString(now)} IST`);
   }
 
   async function scanEngine() {
     if (scanning) return;
     scanning = true;
     try {
-      // Fix #9: Do not scan or overwrite state until Redis state is safely loaded
-      if (!stateLoaded) {
-        const res = await loadStateWithRetry(2);
-        if (!res.ok) return;
-      }
+      if (!(await loadState())) return;
+      await flushOutbox();
       await syncBinanceTime();
-      await retryUnsentAlerts();
       await trackOpenTrades1m();
       if (state.paused || !rulesData.valid || !rulesData.rules.length) return;
 
@@ -874,12 +831,12 @@ export function createApp(env = process.env) {
       for (const sym of assets) {
         const meta = ALERT_ASSETS[sym];
         const slToday = state.dailySLCount[`${dateKeyIST(now)}:${sym}`] || 0;
-        if (slToday >= MAX_DAILY_SL) continue;
+        if (slToday >= 3) continue; // paused for the day after 3 SL hits
         if (state.openTrades.some(t => t.sym === sym)) continue;
         if ((state.cooldowns[sym] || 0) > now) continue;
 
         for (const tf of ALERT_TIMEFRAMES) {
-          const matchingRules = rulesData.rules.filter(r => r.sym === sym && r.tf === tf && state.enabledStrategies[r.strategyId]);
+          const matchingRules = rulesData.rules.filter(r => r.sym === sym && r.tf === tf && state.enabledStrategies[r.strategyId] && (!cfg.onlyVerified || r.verified === true));
           if (!matchingRules.length) continue;
 
           const data = await fetchBinanceKlines(meta.pair, tf, 1500);
@@ -891,19 +848,15 @@ export function createApp(env = process.env) {
           const sigBar = closed[k];
 
           for (const rule of matchingRules) {
-            const sig = evaluateSignal(closed, k, ind, rule.strategyId, meta.roundTripCostPct);
+            const sig = evaluateSignal(closed, k, ind, rule.strategyId, meta.roundTripCostPct, rule.filter);
             if (!sig.ok) continue;
             const livePrice = data.bars[data.bars.length - 1]?.c ?? sig.entry;
-            if (Math.abs(livePrice - sig.entry) > sig.atr * 0.25) continue;
+            if (Math.abs(livePrice - sig.entry) > sig.atr * 0.25) continue; // late signal skip
 
             const dedupKey = `legend_pro:dedup:${sym}:${rule.strategyId}:${tf}:${sigBar.closeTs}`;
             if (useRedis) {
-              const setRes = await redisCmd(['SET', dedupKey, '1', 'NX', 'EX', String(7 * 86400)]);
-              if (!setRes.ok) {
-                console.error(`Redis dedup SET failed for ${dedupKey}: ${setRes.error}`);
-                continue; // Retry next scan rather than risking duplicate or silent loss
-              }
-              if (setRes.result !== 'OK') continue;
+              const setOk = await redisCmd(['SET', dedupKey, '1', 'NX', 'EX', String(7 * 86400)]);
+              if (setOk !== 'OK') continue;
             }
             candidates.push({ sym, tf, rule, sig, sigBar, meta });
           }
@@ -911,43 +864,46 @@ export function createApp(env = process.env) {
       }
 
       if (!candidates.length) return;
-      candidates.sort((a, b) => (b.rule.pctT2 - a.rule.pctT2) || (b.rule.pctT1 - a.rule.pctT1) || (b.rule.total - a.rule.total));
+      candidates.sort((a, b) => (Number(b.rule.verified === true) - Number(a.rule.verified === true)) || (b.rule.pctT2 - a.rule.pctT2) || (b.rule.pctT1 - a.rule.pctT1) || (b.rule.total - a.rule.total));
       for (const c of candidates) {
         if (state.openTrades.some(t => t.sym === c.sym)) continue;
+        // BTC & ETH same-direction lock
         if ((c.sym === 'BTCUSD' || c.sym === 'ETHUSD') && state.openTrades.some(t => (t.sym === 'BTCUSD' || t.sym === 'ETHUSD') && t.side === c.sig.side)) continue;
 
         state.serial++;
         const slDist = Math.abs(c.sig.entry - c.sig.sl);
         const slPct = (slDist / c.sig.entry) * 100;
-        const d = c.meta.decimals;
-        const tag = cfg.paperMode ? '[PAPER TRADE] ' : '';
-        const msg = `${tag}${c.sig.side === 'BUY' ? '🟢' : '🔴'} Serial #${state.serial} | ${c.sig.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'} — ${c.meta.label} (${c.tf.toUpperCase()})\n`
-          + `Strategy: ${STRATEGY_META[c.rule.strategyId]?.name || c.rule.strategyId}\n`
-          + `Entry (Closed Candle): $${c.sig.entry.toFixed(d)}\n`
-          + `SL: $${c.sig.sl.toFixed(d)} (${slDist.toFixed(d)} pts / ${slPct.toFixed(2)}%)\n`
-          + `Target 1:0.50: $${c.sig.t1.toFixed(d)} | Backtest: ${c.rule.pctT1.toFixed(1)}% (${c.rule.winsT1}/${c.rule.total})\n`
-          + `Target 1:1: $${c.sig.t2.toFixed(d)} | Backtest: ${c.rule.pctT2.toFixed(1)}% (${c.rule.winsT2}/${c.rule.total})\n`
-          + `Backtest Depth: ${c.rule.candlesCount} candles\n`
-          + `${liveStatsText(c.rule.strategyId, c.sym, c.tf)}\n`
-          + `Logic: ${c.sig.logic}\n`
-          + `Time: ${istString(c.sigBar.closeTs)} IST`;
-
         const trade = {
           id: state.serial, sym: c.sym, tf: c.tf, strategyId: c.rule.strategyId, side: c.sig.side,
           entry: c.sig.entry, sl: c.sig.sl, t1: c.sig.t1, t2: c.sig.t2, risk: c.sig.risk,
-          entryCloseTs: c.sigBar.closeTs, lastCheckedTs: c.sigBar.closeTs, t1Hit: false, sent: false, alertText: msg, logic: c.sig.logic,
+          entryCloseTs: c.sigBar.closeTs, t1Hit: false, sent: false, logic: c.sig.logic,
         };
         state.openTrades.push(trade);
-        await saveState();
+        await saveState(); // Save BEFORE Telegram
 
-        const ok = await sendTG(msg);
-        if (ok) { trade.sent = true; await saveState(); }
+        const d = c.meta.decimals;
+        const tag = cfg.paperMode ? '[PAPER TRADE] ' : '';
+        const msg = `${tag}${c.sig.side === 'BUY' ? '🟢' : '🔴'} Serial #${trade.id} | ${c.sig.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'} — ${c.meta.label} (${c.tf.toUpperCase()})\n`
+          + `Strategy: ${STRATEGY_META[c.rule.strategyId]?.name || c.rule.strategyId}\n`
+          + (c.rule.verified === true ? '✅ 80% GATE: PASS\n' : '⚠️ 80% GATE: FAIL — observation only, real money mat lagana\n')
+          + `Filter: ${c.rule.filter || 'none'}${c.rule.test?.total ? ` | Recent unseen data 1:0.50: ${c.rule.test.pctT1}% 1:1: ${c.rule.test.pctT2}% (${c.rule.test.total} trades)` : ''}\n`
+          + `Entry (Closed Candle): $${trade.entry.toFixed(d)}\n`
+          + `SL: $${trade.sl.toFixed(d)} (${slDist.toFixed(d)} pts / ${slPct.toFixed(2)}%)\n`
+          + `Target 1:0.50: $${trade.t1.toFixed(d)} | Backtest: ${c.rule.pctT1.toFixed(1)}% (${c.rule.winsT1}/${c.rule.total})\n`
+          + `Target 1:1: $${trade.t2.toFixed(d)} | Backtest: ${c.rule.pctT2.toFixed(1)}% (${c.rule.winsT2}/${c.rule.total})\n`
+          + `Backtest Depth: ${c.rule.candlesCount} candles${c.rule.startDate ? ` (${c.rule.startDate} se ${c.rule.endDate})` : ''}\n`
+          + `${liveStatsText(c.rule.strategyId, c.sym, c.tf)}\n`
+          + `Logic: ${c.sig.logic}\n`
+          + `Time: ${istString(c.sigBar.closeTs)} IST`;
+        trade.sent = true; // now owned by the outbox, which retries until delivered
+        await notify(msg);
       }
     } finally { scanning = false; }
   }
 
   async function pollTelegramCommands() {
     if (!cfg.tgToken || !cfg.tgChatId) return;
+    if (!(await loadState())) return;
     try {
       const res = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/getUpdates?offset=${state.tgOffset}&timeout=1`, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) return;
@@ -959,9 +915,9 @@ export function createApp(env = process.env) {
         const text = String(msg.text || '').trim();
         const [cmd, arg1] = text.split(/\s+/);
         if (cmd === '/status') {
-          await sendTG(`Legend Pro Status\nMode: ${cfg.paperMode ? 'PAPER' : 'LIVE'}\nPaused: ${state.paused}\nRedis: ${useRedis ? (stateLoaded ? 'Connected' : 'READ FAILED — waiting') : 'RAM only'}\nRules: ${rulesData.valid ? `${rulesData.rules.length} active` : `INVALID (${rulesData.note})`}\nOpen Trades: ${state.openTrades.length}\nSerial #: ${state.serial}`);
+          await sendTG(`Legend Pro Status\nMode: ${cfg.paperMode ? 'PAPER' : 'LIVE'}\nPaused: ${state.paused}\nRedis: ${useRedis ? 'Connected' : 'RAM only'}\nRules: ${rulesData.valid ? `${rulesData.rules.length} active` : `INVALID (${rulesData.note})`}\n80% Gate Pass: ${rulesData.rules.filter(r => r.verified === true).length}\nOnly Verified: ${cfg.onlyVerified}\nPending Messages: ${state.outbox.length}\nOpen Trades: ${state.openTrades.length}\nSerial #: ${state.serial}`);
         } else if (cmd === '/open') {
-          await sendTG(state.openTrades.length ? state.openTrades.map(t => `#${t.id} ${t.sym} ${t.tf} ${t.side} ${t.strategyId} @ $${t.entry}${t.sent ? '' : ' [ALERT PENDING]'}`).join('\n') : 'No open trades.');
+          await sendTG(state.openTrades.length ? state.openTrades.map(t => `#${t.id} ${t.sym} ${t.tf} ${t.side} ${t.strategyId} @ $${t.entry}`).join('\n') : 'No open trades.');
         } else if (cmd === '/pause') {
           state.paused = true; await saveState(); await sendTG('Engine PAUSED.');
         } else if (cmd === '/resume') {
@@ -976,7 +932,7 @@ export function createApp(env = process.env) {
           await sendTG(t ? JSON.stringify(t, null, 2) : `Trade #${id} not found.`);
         } else if (cmd === '/stats') {
           const tot = state.closedTrades.length;
-          const w1 = state.closedTrades.filter(didHitT1).length;
+          const w1 = state.closedTrades.filter(t => t.t1Hit || t.hitT1 || t.outcome === 'T2').length;
           const w2 = state.closedTrades.filter(t => t.outcome === 'T2').length;
           await sendTG(`Live Stats (${tot} closed)\n1:0.50: ${tot ? ((w1 / tot) * 100).toFixed(1) : 0}% (${w1}/${tot})\n1:1: ${tot ? ((w2 / tot) * 100).toFixed(1) : 0}% (${w2}/${tot})`);
         }
@@ -987,14 +943,12 @@ export function createApp(env = process.env) {
   let tgTimer = null, cmdTimer = null;
   async function startEngine() {
     await loadRules();
-    const loaded = await loadStateWithRetry(3);
+    if (!(await loadState())) await sendTG('Warning: Redis state read failed. Scanning is on hold until it works.');
     const news = checkNewsBlackout(Date.now(), 30);
     if (!useRedis) await sendTG('Warning: UPSTASH_REDIS_REST_URL/TOKEN missing. Running in RAM only (state resets on restart).');
-    else if (!loaded.ok) await sendTG(`Warning: Redis read failed (${loaded.error}). Engine will NOT scan or overwrite state until Redis recovers.`);
     if (!rulesData.valid) await sendTG(`Warning: rules.json missing or invalid (${rulesData.note}). Server running, NO signals will be sent.`);
-    else if (rulesData.rules.length === 0) await sendTG('Info: rules.json is valid with 0 qualifying rules. Server running, NO signals will be sent.');
     if (!news.hasFuture) await sendTG('Warning: NEWS_BLACKOUT_EVENTS has no future CPI/NFP/FOMC dates left.');
-    if (loaded.restored) await sendTG(`Engine restarted. Restored Serial #${state.serial}, ${state.openTrades.length} open trade(s).`);
+    if (restoredState) await sendTG(`Engine restarted. Restored Serial #${state.serial}, ${state.openTrades.length} open trade(s).`);
     tgTimer = setInterval(() => { scanEngine().catch(() => {}); }, 60000);
     tgTimer.unref?.();
     cmdTimer = setInterval(() => { pollTelegramCommands().catch(() => {}); }, 5000);
@@ -1097,7 +1051,7 @@ export function createApp(env = process.env) {
   async function route(req, res) {
     await ready;
     const url = new URL(req.url, 'http://x'), path = url.pathname;
-    if (path === '/health') return json(res, 200, { ok: true, timeIST: istString(nowServer()), paperMode: cfg.paperMode, rulesValid: rulesData.valid, rulesCount: rulesData.rules.length, openTrades: state.openTrades.length, redis: useRedis, stateLoaded });
+    if (path === '/health') return json(res, 200, { ok: true, timeIST: istString(nowServer()), paperMode: cfg.paperMode, rulesValid: rulesData.valid, rulesCount: rulesData.rules.length, openTrades: state.openTrades.length, redis: useRedis });
     if (!path.startsWith('/api/')) return serveStatic(res, path);
     if (path === '/api/xauusd-live') {
       const cors = btCorsHeaders(req);
