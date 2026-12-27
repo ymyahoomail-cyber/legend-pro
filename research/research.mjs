@@ -13,18 +13,17 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RULES_OUT = join(HERE, '..', 'server', 'rules.json');
 
-// Deep history limits per timeframe (Binance klines: 1000 per request)
 const MAX_PAGES = {
-  '5m': 20,   // ~20,000 candles (~69 days)
-  '15m': 20,  // ~20,000 candles (~208 days)
-  '30m': 15,  // ~15,000 candles (~312 days)
-  '1h': 15,   // ~15,000 candles (~625 days)
-  '4h': 10,   // ~10,000 candles (~4.5 years)
-  '1d': 5,    // all available daily candles
+  '5m': 20,
+  '15m': 20,
+  '30m': 15,
+  '1h': 15,
+  '4h': 10,
+  '1d': 5,
 };
 
 const MIN_TRADES = 30;
-const OOS_RATIO = 0.30; // Last 30% of history for out-of-sample check
+const OOS_RATIO = 0.30;
 
 async function fetchDeepHistory(pair, tf, maxPages) {
   const out = [];
@@ -53,9 +52,8 @@ async function fetchDeepHistory(pair, tf, maxPages) {
     out.unshift(...mapped);
     endTime = String(fetched[0][0] - 1);
     if (fetched.length < 1000) break;
-    await new Promise(r => setTimeout(r, 150)); // respect rate limits
+    await new Promise(r => setTimeout(r, 150));
   }
-  // Deduplicate & sort
   const map = new Map();
   for (const b of out) map.set(b.openTs, b);
   return [...map.values()].sort((a, b) => a.openTs - b.openTs);
@@ -78,6 +76,7 @@ function qualifiesOOS(res) {
 async function main() {
   console.log('Legend Pro Deep-History Research started...');
   const rules = [];
+  const allStats = [];
   const strategies = Object.keys(STRATEGY_META);
 
   for (const [sym, meta] of Object.entries(ALERT_ASSETS)) {
@@ -90,12 +89,29 @@ async function main() {
 
       const splitIdx = Math.floor(bars.length * (1 - OOS_RATIO));
       const oosBars = bars.slice(splitIdx);
+      const comboStats = [];
 
       for (const strategyId of strategies) {
         const full = simulateTrades(bars, strategyId, { costPct: meta.roundTripCostPct, cooldownBars: 1, maxHoldBars: 100 });
-        if (!qualifies(full)) continue;
-
         const oos = simulateTrades(oosBars, strategyId, { costPct: meta.roundTripCostPct, cooldownBars: 1, maxHoldBars: 100 });
+
+        if (full.total > 0) {
+          const row = {
+            sym,
+            tf,
+            strategyId,
+            total: full.total,
+            pctT1: +full.pctT1.toFixed(1),
+            pctT2: +full.pctT2.toFixed(1),
+            oosTotal: oos.total,
+            oosPctT1: +oos.pctT1.toFixed(1),
+            oosPctT2: +oos.pctT2.toFixed(1),
+          };
+          comboStats.push(row);
+          allStats.push(row);
+        }
+
+        if (!qualifies(full)) continue;
         if (!qualifiesOOS(oos)) continue;
 
         rules.push({
@@ -117,8 +133,22 @@ async function main() {
         });
         console.log(`  PASS: ${sym} ${tf} ${strategyId} | 1:1=${full.pctT2.toFixed(1)}% (${full.winsT2}/${full.total}) | OOS 1:1=${oos.pctT2.toFixed(1)}%`);
       }
+
+      comboStats.sort((a, b) => (b.pctT2 - a.pctT2) || (b.pctT1 - a.pctT1));
+      for (const s of comboStats.slice(0, 2)) {
+        console.log(`  TOP: ${s.sym} ${s.tf} ${s.strategyId} | T=${s.total} | 1:0.5=${s.pctT1}% | 1:1=${s.pctT2}% | OOS(T=${s.oosTotal}) 1:1=${s.oosPctT2}%`);
+      }
     }
   }
+
+  console.log('\n=== OVERALL TOP 10 STRATEGIES (by 1:1 accuracy, min 20 trades) ===');
+  allStats
+    .filter(s => s.total >= 20)
+    .sort((a, b) => (b.pctT2 - a.pctT2) || (b.pctT1 - a.pctT1))
+    .slice(0, 10)
+    .forEach(s => {
+      console.log(`  ${s.sym} ${s.tf} ${s.strategyId} | T=${s.total} | 1:0.5=${s.pctT1}% | 1:1=${s.pctT2}% | OOS(T=${s.oosTotal}) 1:1=${s.oosPctT2}%`);
+    });
 
   rules.sort((a, b) => (b.pctT2 - a.pctT2) || (b.pctT1 - a.pctT1) || (b.total - a.total));
   const payload = {
