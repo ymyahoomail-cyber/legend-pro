@@ -267,9 +267,9 @@ export function evaluateSignal(bars, k, ind, strategyId, costPct = 0.15, filter 
   return { ok: true, strategyId, side: sig.side, entry, sl, t1, t2, risk, atr: atrVal, logic: sig.logic };
 }
 
-export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars = 1, maxHoldBars = 100, filter = 'none', entryMode = 'close' } = {}) {
+export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars = 1, maxHoldBars = 100, filter = 'none', entryMode = 'close', ctcAfterT1 = true } = {}) {
   const ind = buildIndicators(bars);
-  let winsT1 = 0, winsT2 = 0, losses = 0, expired = 0, total = 0;
+  let winsT1 = 0, winsT2 = 0, losses = 0, ctcCount = 0, expired = 0, total = 0;
   let lastExitIdx = -1, cooldownUntil = 0;
   const slByDay = new Map();
   const dayIST = ts => Math.floor((ts + IST) / DAY);
@@ -284,7 +284,7 @@ export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars 
 
     const entryPrice = entryMode === 'nextOpen' ? (bars[k + 1]?.o ?? sig.entry) : sig.entry;
     const risk = sig.risk;
-    const sl = sig.side === 'BUY' ? entryPrice - risk : entryPrice + risk;
+    let activeSl = sig.side === 'BUY' ? entryPrice - risk : entryPrice + risk;
     const t1 = sig.side === 'BUY' ? entryPrice + risk * 0.5 : entryPrice - risk * 0.5;
     const t2 = sig.side === 'BUY' ? entryPrice + risk : entryPrice - risk;
 
@@ -292,12 +292,12 @@ export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars 
     for (let j = k + 1; j <= Math.min(bars.length - 1, k + maxHoldBars); j++) {
       const b = bars[j];
       if (sig.side === 'BUY') {
-        if (b.l <= sl) { outcome = 'SL'; exitPrice = sl; exitIdx = j; break; }
-        if (!hitT1 && b.h >= t1) hitT1 = true;
+        if (b.l <= activeSl) { outcome = hitT1 && ctcAfterT1 ? 'CTC' : 'SL'; exitPrice = activeSl; exitIdx = j; break; }
+        if (!hitT1 && b.h >= t1) { hitT1 = true; if (ctcAfterT1) activeSl = entryPrice; }
         if (b.h >= t2) { outcome = 'T2'; exitPrice = t2; exitIdx = j; break; }
       } else {
-        if (b.h >= sl) { outcome = 'SL'; exitPrice = sl; exitIdx = j; break; }
-        if (!hitT1 && b.l <= t1) hitT1 = true;
+        if (b.h >= activeSl) { outcome = hitT1 && ctcAfterT1 ? 'CTC' : 'SL'; exitPrice = activeSl; exitIdx = j; break; }
+        if (!hitT1 && b.l <= t1) { hitT1 = true; if (ctcAfterT1) activeSl = entryPrice; }
         if (b.l <= t2) { outcome = 'T2'; exitPrice = t2; exitIdx = j; break; }
       }
     }
@@ -310,6 +310,7 @@ export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars 
     total++;
     if (hitT1 || outcome === 'T2') winsT1++;
     if (outcome === 'T2') winsT2++;
+    else if (outcome === 'CTC') ctcCount++;
     else if (outcome === 'SL') losses++;
     else expired++;
 
@@ -321,13 +322,13 @@ export function simulateTrades(bars, strategyId, { costPct = 0.15, cooldownBars 
   }
   const pctT1 = total ? (winsT1 / total) * 100 : 0;
   const pctT2 = total ? (winsT2 / total) * 100 : 0;
-  return { total, winsT1, winsT2, losses, expired, pctT1, pctT2, trades };
+  return { total, winsT1, winsT2, losses, ctcCount, expired, pctT1, pctT2, trades };
 }
 
 // 1m-resolution backtest over signal-TF bars with optional next-1m-open entry and BTC/ETH same-direction lock
-export function simulateTrades1m(bars, bars1m, strategyId, { costPct = 0.15, maxHoldBars = 100, filter = 'none', tfMs = 300000, btcEthLock = false, peerTrades = null } = {}) {
+export function simulateTrades1m(bars, bars1m, strategyId, { costPct = 0.15, maxHoldBars = 100, filter = 'none', tfMs = 300000, btcEthLock = false, peerTrades = null, ctcAfterT1 = true } = {}) {
   const ind = buildIndicators(bars);
-  let winsT1 = 0, winsT2 = 0, losses = 0, expired = 0, total = 0;
+  let winsT1 = 0, winsT2 = 0, losses = 0, ctcCount = 0, expired = 0, total = 0;
   let cooldownUntil = 0;
   const slByDay = new Map();
   const dayIST = ts => Math.floor((ts + IST) / DAY);
@@ -345,7 +346,7 @@ export function simulateTrades1m(bars, bars1m, strategyId, { costPct = 0.15, max
     if (!entryBar1m) continue;
     const entryPrice = entryBar1m.o;
     const risk = sig.risk;
-    const sl = sig.side === 'BUY' ? entryPrice - risk : entryPrice + risk;
+    let activeSl = sig.side === 'BUY' ? entryPrice - risk : entryPrice + risk;
     const t1 = sig.side === 'BUY' ? entryPrice + risk * 0.5 : entryPrice - risk * 0.5;
     const t2 = sig.side === 'BUY' ? entryPrice + risk : entryPrice - risk;
     const entryTs = entryBar1m.openTs;
@@ -363,12 +364,12 @@ export function simulateTrades1m(bars, bars1m, strategyId, { costPct = 0.15, max
       exitPrice = b.c;
       exitTs = b.closeTs;
       if (sig.side === 'BUY') {
-        if (b.l <= sl) { outcome = 'SL'; exitPrice = sl; exitTs = b.closeTs; break; }
-        if (!hitT1 && b.h >= t1) hitT1 = true;
+        if (b.l <= activeSl) { outcome = hitT1 && ctcAfterT1 ? 'CTC' : 'SL'; exitPrice = activeSl; exitTs = b.closeTs; break; }
+        if (!hitT1 && b.h >= t1) { hitT1 = true; if (ctcAfterT1) activeSl = entryPrice; }
         if (b.h >= t2) { outcome = 'T2'; exitPrice = t2; exitTs = b.closeTs; break; }
       } else {
-        if (b.h >= sl) { outcome = 'SL'; exitPrice = sl; exitTs = b.closeTs; break; }
-        if (!hitT1 && b.l <= t1) hitT1 = true;
+        if (b.h >= activeSl) { outcome = hitT1 && ctcAfterT1 ? 'CTC' : 'SL'; exitPrice = activeSl; exitTs = b.closeTs; break; }
+        if (!hitT1 && b.l <= t1) { hitT1 = true; if (ctcAfterT1) activeSl = entryPrice; }
         if (b.l <= t2) { outcome = 'T2'; exitPrice = t2; exitTs = b.closeTs; break; }
       }
     }
@@ -379,6 +380,7 @@ export function simulateTrades1m(bars, bars1m, strategyId, { costPct = 0.15, max
     total++;
     if (hitT1 || outcome === 'T2') winsT1++;
     if (outcome === 'T2') winsT2++;
+    else if (outcome === 'CTC') ctcCount++;
     else if (outcome === 'SL') losses++;
     else expired++;
 
@@ -388,7 +390,7 @@ export function simulateTrades1m(bars, bars1m, strategyId, { costPct = 0.15, max
   }
   const pctT1 = total ? (winsT1 / total) * 100 : 0;
   const pctT2 = total ? (winsT2 / total) * 100 : 0;
-  return { total, winsT1, winsT2, losses, expired, pctT1, pctT2, trades };
+  return { total, winsT1, winsT2, losses, ctcCount, expired, pctT1, pctT2, trades };
 }
 
 /** SmartAPI WebSocket 2.0 packet (little endian, prices in paise). */
@@ -877,11 +879,12 @@ export function createApp(env = process.env) {
     if (hh >= 9 && state.lastDailySummaryDay !== prevDayDate && state.closedTrades.some(t => t.exitTs && dateKeyIST(t.exitTs) === prevDayDate)) {
       const dayTrades = state.closedTrades.filter(t => t.exitTs && dateKeyIST(t.exitTs) === prevDayDate);
       const t2 = dayTrades.filter(t => t.outcome === 'T2').length;
+      const ctc = dayTrades.filter(t => t.outcome === 'CTC').length;
       const sl = dayTrades.filter(t => t.outcome === 'SL').length;
       const exp = dayTrades.filter(t => t.outcome === 'EXPIRED').length;
       const t1 = dayTrades.filter(t => t.t1Hit || t.hitT1 || t.outcome === 'T2').length;
       state.lastDailySummaryDay = prevDayDate;
-      await notify(`📊 Daily Summary (${prevDayDate} IST)\nClosed: ${dayTrades.length} | T1(1:0.50): ${t1} | T2(1:1): ${t2} | SL: ${sl} | Expired: ${exp}`);
+      await notify(`📊 Daily Summary (${prevDayDate} IST)\nClosed: ${dayTrades.length} | T1(1:0.50): ${t1} | T2(1:1): ${t2} | CTC: ${ctc} | SL: ${sl} | Expired: ${exp}`);
     }
   }
 
@@ -902,10 +905,11 @@ export function createApp(env = process.env) {
           const hitT1 = buy ? b.h >= t.t1 : b.l <= t.t1;
           const hitT2 = buy ? b.h >= t.t2 : b.l <= t.t2;
           const at = Math.min(b.closeTs, nowServer());
-          if (hitSL) { await closeTrade(t, 'SL', t.sl, at); break; }
+          if (hitSL) { await closeTrade(t, t.t1Hit ? 'CTC' : 'SL', t.sl, at); break; }
           if (!t.t1Hit && hitT1) {
             t.t1Hit = true;
-            await notify(`🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${meta.label} (${t.tf.toUpperCase()}) | ${t.side}\nPrice: $${t.t1.toFixed(meta.decimals)}\nHolding with same SL $${t.sl.toFixed(meta.decimals)} until T2 $${t.t2.toFixed(meta.decimals)}.\nTime: ${istString(at)} IST`);
+            t.sl = t.entry;
+            await notify(`🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${meta.label} (${t.tf.toUpperCase()}) | ${t.side}\nPrice: $${t.t1.toFixed(meta.decimals)}\n🛡️ SL moved to CTC (Entry): $${t.entry.toFixed(meta.decimals)}\nHolding for T2: $${t.t2.toFixed(meta.decimals)}.\nTime: ${istString(at)} IST`);
           }
           if (hitT2) { await closeTrade(t, 'T2', t.t2, at); break; }
           if (b.closeTs < nowServer()) { t.lastCheckedTs = b.closeTs; t.lastClose = lastClose = b.c; }
@@ -932,8 +936,8 @@ export function createApp(env = process.env) {
     }
     await saveState();
     const meta = ALERT_ASSETS[t.sym];
-    const icon = outcome === 'SL' ? '❌' : (outcome === 'T2' ? '✅' : '⏳');
-    const title = outcome === 'SL' ? `SL HIT${t.t1Hit ? ' (after T1)' : ''}` : (outcome === 'T2' ? 'TARGET HIT (SUCCESS)' : 'EXPIRED (100 candles)');
+    const icon = outcome === 'SL' ? '❌' : (outcome === 'CTC' ? '🛡️' : (outcome === 'T2' ? '✅' : '⏳'));
+    const title = outcome === 'SL' ? 'SL HIT' : (outcome === 'CTC' ? 'CTC HIT (after T1)' : (outcome === 'T2' ? 'TARGET HIT (SUCCESS)' : 'EXPIRED (100 candles)'));
     await notify(`${icon} ${title} — Serial #${t.id}\nStrategy: ${STRATEGY_META[t.strategyId]?.name || t.strategyId}\nAsset: ${meta?.label || t.sym} (${t.tf.toUpperCase()}) · ${t.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT'}\nEntry: $${t.entry.toFixed(meta?.decimals ?? 2)}\nExit: $${exitPrice.toFixed(meta?.decimals ?? 2)}\nTime: ${istString(now)} IST`);
   }
 
@@ -1025,7 +1029,7 @@ export function createApp(env = process.env) {
           + `Filter: ${c.rule.filter || 'none'}${c.rule.test?.total ? ` | Recent unseen data 1:0.50: ${c.rule.test.pctT1}% 1:1: ${c.rule.test.pctT2}% (${c.rule.test.total} trades)` : ''}\n`
           + `Entry (Closed Candle): $${trade.entry.toFixed(d)}\n`
           + `SL: $${trade.sl.toFixed(d)} (${slDist.toFixed(d)} pts / ${slPct.toFixed(2)}%)\n`
-          + `Target 1:0.50: $${trade.t1.toFixed(d)} | Backtest: ${c.rule.pctT1.toFixed(1)}% (${c.rule.winsT1}/${c.rule.total})\n`
+          + `Target 1:0.50: $${trade.t1.toFixed(d)} (T1->CTC) | Backtest: ${c.rule.pctT1.toFixed(1)}% (${c.rule.winsT1}/${c.rule.total})\n`
           + `Target 1:1: $${trade.t2.toFixed(d)} | Backtest: ${c.rule.pctT2.toFixed(1)}% (${c.rule.winsT2}/${c.rule.total})\n`
           + `Backtest Depth: ${c.rule.candlesCount} candles${c.rule.startDate ? ` (${c.rule.startDate} se ${c.rule.endDate})` : ''}\n`
           + `${liveStatsText(c.rule.strategyId, c.sym, c.tf)}\n`
@@ -1051,9 +1055,9 @@ export function createApp(env = process.env) {
         const text = String(msg.text || '').trim();
         const [cmd, arg1, arg2, arg3] = text.split(/\s+/);
         if (cmd === '/status') {
-          await sendTG(`Legend Pro Status\nMode: ${cfg.paperMode ? 'PAPER' : 'LIVE'}\nPaused: ${state.paused}\nRedis: ${useRedis ? 'Connected' : 'RAM only'}\nRules: ${rulesData.valid ? `${rulesData.rules.length} active` : `INVALID (${rulesData.note})`}\n80% Gate Pass: ${rulesData.rules.filter(r => r.verified === true).length}\nOnly Verified: ${cfg.onlyVerified}\nPending Messages: ${state.outbox.length}\nOpen Trades: ${state.openTrades.length}\nSerial #: ${state.serial}`);
+          await sendTG(`Legend Pro Status\nMode: ${cfg.paperMode ? 'PAPER' : 'LIVE'}\nPaused: ${state.paused}\nRedis: ${useRedis ? 'Connected' : 'RAM only'}\nRules: ${rulesData.valid ? `${rulesData.rules.length} active` : `INVALID (${rulesData.note})`}\n80% Gate Pass: ${rulesData.rules.filter(r => r.verified === true).length}\nOnly Verified: ${cfg.onlyVerified}\nCTC on T1: ON\nPending Messages: ${state.outbox.length}\nOpen Trades: ${state.openTrades.length}\nSerial #: ${state.serial}`);
         } else if (cmd === '/open') {
-          await sendTG(state.openTrades.length ? state.openTrades.map(t => `#${t.id} ${t.sym} ${t.tf} ${t.side} ${t.strategyId} @ $${t.entry}`).join('\n') : 'No open trades.');
+          await sendTG(state.openTrades.length ? state.openTrades.map(t => `#${t.id} ${t.sym} ${t.tf} ${t.side} ${t.strategyId} @ $${t.entry} (SL: $${t.sl}${t.t1Hit ? ' CTC' : ''})`).join('\n') : 'No open trades.');
         } else if (cmd === '/pause') {
           state.paused = true; await saveState(); await sendTG('Engine PAUSED.');
         } else if (cmd === '/resume') {
@@ -1071,7 +1075,7 @@ export function createApp(env = process.env) {
           const t = state.openTrades.find(x => x.id === id) || state.closedTrades.find(x => x.id === id) || state.closedTrades[0] || state.openTrades[0];
           if (!t) { await sendTG('No trade found to explain.'); continue; }
           const r = rulesData.rules.find(x => x.sym === t.sym && x.tf === t.tf && x.strategyId === t.strategyId);
-          await sendTG(`Why #${t.id} (${t.sym} ${t.tf} ${t.side} ${t.strategyId})\nLogic: ${t.logic || 'n/a'}\nFilter: ${r?.filter || 'none'}\nGate: ${r?.verified ? 'PASS' : `FAIL (${(r?.gateFails || []).join(', ') || 'not in rules'})`}\nCooldown: 30m | Daily SL Cap: 3 | BTC/ETH Lock: active`);
+          await sendTG(`Why #${t.id} (${t.sym} ${t.tf} ${t.side} ${t.strategyId})\nLogic: ${t.logic || 'n/a'}\nFilter: ${r?.filter || 'none'}\nGate: ${r?.verified ? 'PASS' : `FAIL (${(r?.gateFails || []).join(', ') || 'not in rules'})`}\nCooldown: 30m | Daily SL Cap: 3 | BTC/ETH Lock: active | CTC on T1: ON`);
         } else if (cmd === '/backtest') {
           const sym = (arg1 || 'XAUUSD').toUpperCase();
           const tf = (arg2 || '4h').toLowerCase();
@@ -1081,13 +1085,14 @@ export function createApp(env = process.env) {
           const data = await fetchBinanceKlines(meta.pair, tf, 1500);
           if (!data || data.closed.length < 100) { await sendTG('Not enough closed candles.'); continue; }
           const rule = rulesData.rules.find(r => r.sym === sym && r.tf === tf && r.strategyId === strat);
-          const res = simulateTrades(data.closed, strat, { costPct: meta.roundTripCostPct, cooldownBars: 1, maxHoldBars: 100, filter: rule?.filter || 'none', entryMode: 'nextOpen' });
-          await sendTG(`Backtest ${sym} ${tf} ${strat} (filter=${rule?.filter || 'none'}, nextOpen)\nTrades: ${res.total} | T1(1:0.50): ${res.pctT1.toFixed(1)}% | T2(1:1): ${res.pctT2.toFixed(1)}%`);
+          const res = simulateTrades(data.closed, strat, { costPct: meta.roundTripCostPct, cooldownBars: 1, maxHoldBars: 100, filter: rule?.filter || 'none', entryMode: 'nextOpen', ctcAfterT1: true });
+          await sendTG(`Backtest ${sym} ${tf} ${strat} (filter=${rule?.filter || 'none'}, nextOpen, CTC)\nTrades: ${res.total} | T1(1:0.50): ${res.pctT1.toFixed(1)}% | T2(1:1): ${res.pctT2.toFixed(1)}% | CTC: ${res.ctcCount}`);
         } else if (cmd === '/stats') {
           const tot = state.closedTrades.length;
           const w1 = state.closedTrades.filter(t => t.t1Hit || t.hitT1 || t.outcome === 'T2').length;
           const w2 = state.closedTrades.filter(t => t.outcome === 'T2').length;
-          await sendTG(`Live Stats (${tot} closed)\n1:0.50: ${tot ? ((w1 / tot) * 100).toFixed(1) : 0}% (${w1}/${tot})\n1:1: ${tot ? ((w2 / tot) * 100).toFixed(1) : 0}% (${w2}/${tot})`);
+          const ctc = state.closedTrades.filter(t => t.outcome === 'CTC').length;
+          await sendTG(`Live Stats (${tot} closed)\n1:0.50: ${tot ? ((w1 / tot) * 100).toFixed(1) : 0}% (${w1}/${tot})\n1:1: ${tot ? ((w2 / tot) * 100).toFixed(1) : 0}% (${w2}/${tot}) | CTC: ${ctc}`);
         }
       }
     } catch {}
