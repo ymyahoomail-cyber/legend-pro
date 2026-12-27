@@ -53,7 +53,6 @@ export function createApp(env = process.env) {
     if (cfg.llmUrl && cfg.llmKey && cfg.llmModel) list.push({ name: 'CustomLLM', url: cfg.llmUrl, key: cfg.llmKey, model: cfg.llmModel });
     return list;
   };
-  // Free, unofficial Yahoo Finance chart/search endpoints. No broker login or API key.
   const publicData = true;
 
   // ---- app login (HttpOnly cookie) ----
@@ -77,7 +76,6 @@ export function createApp(env = process.env) {
     'X-ClientLocalIP': '127.0.0.1', 'X-ClientPublicIP': cfg.publicIp || '127.0.0.1', 'X-MACAddress': '00:00:00:00:00:00', 'X-PrivateKey': cfg.apiKey, ...(jwt ? { Authorization: 'Bearer ' + jwt } : {}) });
   const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 
-  // One request at a time with a gap keeps us under the provider's rate limit.
   let chain = Promise.resolve(), lastCall = 0;
   const queued = fn => { const p = chain.then(async () => { const wait = lastCall + cfg.gap - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait)); lastCall = Date.now(); return fn(); }); chain = p.catch(() => {}); return p; };
 
@@ -127,7 +125,7 @@ export function createApp(env = process.env) {
     return (await master()).map(i => [rank(i), i]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].exchange.localeCompare(b[1].exchange) * -1).slice(0, 20).map(x => x[1]);
   }
 
-  // ---- public market-data fallback (Yahoo Finance; unofficial, delayed, rate-limited) ----
+  // ---- public market-data fallback (Yahoo Finance) ----
   async function publicSearch(q) {
     const term = String(q || '').trim();
     if (term.length < 2) return [];
@@ -177,7 +175,7 @@ export function createApp(env = process.env) {
     return { candles: out, truncated: maxAge ? effectiveStart > start : false, provider: 'Yahoo Finance (unofficial; delayed)' };
   }
 
-  // ---- backtest viewer candles (same-origin / GitHub Pages CORS, read-only Yahoo proxy) ----
+  // ---- backtest viewer candles ----
   const BT_RANGE = { '5m': '60d', '15m': '60d', '1d': '5y', '1wk': '10y', '1mo': 'max' };
   const BT_ORIGINS = new Set([
     'https://ymyahoomail-cyber.github.io',
@@ -393,8 +391,16 @@ export function createApp(env = process.env) {
     throw fail(lastStatus, lastMsg);
   }
 
-  // ---- 24x7 Cloud Telegram Alert Engine (XAUUSD + BTCUSD + ETHUSD) ----
+  // ---- 24x7 Multi-Timeframe Telegram Alert Engine (XAUUSD + BTCUSD + ETHUSD) ----
+  // Anti-Glitch Locks: 1 active trade per asset at a time | NO simultaneous BUY+SELL | 30m cooldown after close
+  const ALERT_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'];
+  const MIN_ACCURACY_PCT = 75;
+  const COOLDOWN_MS = 30 * 60000;
   const tgSent = new Set();
+  const activeTrades = [];
+  const lastClosedAt = new Map(); // sym -> timestamp
+  let tradeSerial = 0;
+
   const isWeekendIST = ms => {
     const day = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date(ms));
     return day === 'Sat' || day === 'Sun';
@@ -427,17 +433,17 @@ export function createApp(env = process.env) {
     }
     return out;
   };
-  const btRule = (bars, ema9, ema20, ema50, rsi, atr, ruleKey, rr, slMult = 1.0) => {
+  const btRuleStats = (bars, ema9, ema20, ema50, rsi, atr, ruleKey, rr, slMult = 1.0) => {
     let wins = 0, total = 0;
     for (let k = 50; k < bars.length - 2; k++) {
       const c = bars[k], p = bars[k - 1];
       let side = null;
-      if (ruleKey === 'conf_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 52 && rsi[k] <= 68 && p.l <= ema20[k - 1] && c.c > ema20[k] && c.c > c.o) side = 'BUY';
-      else if (ruleKey === 'conf_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 48 && rsi[k] >= 32 && p.h >= ema20[k - 1] && c.c < ema20[k] && c.c < c.o) side = 'SELL';
-      else if (ruleKey === 'mom_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 54 && rsi[k] <= 70 && c.c > p.h) side = 'BUY';
-      else if (ruleKey === 'mom_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 46 && rsi[k] >= 30 && c.c < p.l) side = 'SELL';
-      else if (ruleKey === 'rsi_bull' && rsi[k - 1] < 36 && rsi[k] >= 36 && c.c > c.o) side = 'BUY';
-      else if (ruleKey === 'rsi_bear' && rsi[k - 1] > 64 && rsi[k] <= 64 && c.c < c.o) side = 'SELL';
+      if (ruleKey === 'conf_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 50 && rsi[k] <= 70 && p.l <= ema20[k - 1] && c.c > ema20[k] && c.c > c.o) side = 'BUY';
+      else if (ruleKey === 'conf_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 50 && rsi[k] >= 30 && p.h >= ema20[k - 1] && c.c < ema20[k] && c.c < c.o) side = 'SELL';
+      else if (ruleKey === 'mom_bull' && ema9[k] > ema20[k] && ema20[k] > ema50[k] && rsi[k] >= 52 && rsi[k] <= 72 && c.c > p.h) side = 'BUY';
+      else if (ruleKey === 'mom_bear' && ema9[k] < ema20[k] && ema20[k] < ema50[k] && rsi[k] <= 48 && rsi[k] >= 28 && c.c < p.l) side = 'SELL';
+      else if (ruleKey === 'rsi_bull' && rsi[k - 1] < 38 && rsi[k] >= 38 && c.c > c.o) side = 'BUY';
+      else if (ruleKey === 'rsi_bear' && rsi[k - 1] > 62 && rsi[k] <= 62 && c.c < c.o) side = 'SELL';
       if (!side) continue;
       const entry = c.c;
       const r = Math.max(atr[k], entry * 0.0004) * slMult;
@@ -456,7 +462,8 @@ export function createApp(env = process.env) {
       }
       if (outcome !== null) { total++; wins += outcome; }
     }
-    return total ? `${((wins / total) * 100).toFixed(1)}% (${wins}/${total})` : 'No history';
+    const pct = total ? (wins / total) * 100 : 0;
+    return { wins, total, pct, text: total ? `${pct.toFixed(1)}% (${wins}/${total})` : 'No history' };
   };
   async function sendTG(text) {
     if (!cfg.tgToken || cfg.tgToken === 'APNA_BOT_TOKEN_YAHAN_DALO' || !cfg.tgChatId) return;
@@ -472,13 +479,18 @@ export function createApp(env = process.env) {
   async function fetchAlertCandles(sym, tf, limit = 180) {
     if (sym !== 'XAUUSD') {
       const product = sym === 'BTCUSD' ? 'BTC-USD' : 'ETH-USD';
-      const g = tf === '5m' ? 300 : tf === '15m' ? 900 : 3600;
-      const res = await fetch(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=${g}`, { signal: AbortSignal.timeout(8000) });
-      if (res.ok) {
-        const rows = await res.json();
-        if (Array.isArray(rows) && rows.length >= 50) {
-          return rows.slice(0, limit).reverse().map(r => ({ ts: r[0] * 1000, o: +r[3], h: +r[2], l: +r[1], c: +r[4], v: +r[5] }));
-        }
+      const gMap = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400, '1d': 86400 };
+      const g = gMap[tf];
+      if (g) {
+        try {
+          const res = await fetch(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=${g}`, { signal: AbortSignal.timeout(8000) });
+          if (res.ok) {
+            const rows = await res.json();
+            if (Array.isArray(rows) && rows.length >= 55) {
+              return rows.slice(0, limit).reverse().map(r => ({ ts: r[0] * 1000, o: +r[3], h: +r[2], l: +r[1], c: +r[4], v: +r[5] }));
+            }
+          }
+        } catch {}
       }
     }
     const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : 'ETHUSDT';
@@ -489,7 +501,7 @@ export function createApp(env = process.env) {
         const rows = await res.json();
         if (!Array.isArray(rows) || !rows.length) continue;
         let bars = rows.map(r => ({ ts: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
-        if (sym === 'XAUUSD') {
+        if (sym === 'XAUUSD' && tf !== '1d') {
           const wk = bars.filter(x => !isWeekendIST(x.ts));
           if (wk.length >= 55) bars = wk;
         }
@@ -498,63 +510,131 @@ export function createApp(env = process.env) {
     }
     return null;
   }
-  async function scanAllTelegram() {
-    if (!cfg.tgToken || cfg.tgToken === 'APNA_BOT_TOKEN_YAHAN_DALO') return;
-    const assets = isWeekendIST(Date.now()) ? ['BTCUSD', 'ETHUSD'] : ['XAUUSD', 'BTCUSD', 'ETHUSD'];
-    const tf = '5m';
-    const slMult = 1.0;
-    for (const sym of assets) {
-      try {
-        const [bars, htfBars] = await Promise.all([
-          fetchAlertCandles(sym, tf, 180),
-          fetchAlertCandles(sym, '1h', 120),
-        ]);
-        if (!bars || !htfBars || bars.length < 55 || htfBars.length < 45) continue;
-        const i = bars.length - 1;
-        const last = bars[i], prev = bars[i - 1];
-        const closes = bars.map(x => x.c);
-        const ema9 = calcEMA(closes, 9), ema20 = calcEMA(closes, 20), ema50 = calcEMA(closes, 50);
-        const rsi = calcRSI(closes, 14), atr = calcATR(bars, 14);
 
-        const hCloses = htfBars.map(x => x.c);
-        const hEma20 = calcEMA(hCloses, 20), hEma50 = calcEMA(hCloses, 50);
-        const hl = hCloses.length - 1;
-        const hBull = hCloses[hl] > hEma20[hl] && hEma20[hl] > hEma50[hl];
-        const hBear = hCloses[hl] < hEma20[hl] && hEma20[hl] < hEma50[hl];
-        const entry = last.c;
-        const risk = Math.max(atr[i], entry * 0.0004) * slMult;
-
-        const sigs = [];
-        if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 52 && rsi[i] <= 68 && prev.l <= ema20[i - 1] && last.c > ema20[i] && last.c > last.o) sigs.push({ key: 'conf_bull', side: 'BUY' });
-        if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 48 && rsi[i] >= 32 && prev.h >= ema20[i - 1] && last.c < ema20[i] && last.c < last.o) sigs.push({ key: 'conf_bear', side: 'SELL' });
-        if (hBull && ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 54 && rsi[i] <= 70 && last.c > prev.h) sigs.push({ key: 'mom_bull', side: 'BUY' });
-        if (hBear && ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 46 && rsi[i] >= 30 && last.c < prev.l) sigs.push({ key: 'mom_bear', side: 'SELL' });
-        if (hBull && rsi[i - 1] < 36 && rsi[i] >= 36 && last.c > last.o) sigs.push({ key: 'rsi_bull', side: 'BUY' });
-        if (hBear && rsi[i - 1] > 64 && rsi[i] <= 64 && last.c < last.o) sigs.push({ key: 'rsi_bear', side: 'SELL' });
-
-        for (const s of sigs) {
-          const alertId = `${sym}_${tf}_${s.key}_${last.ts}`;
-          if (tgSent.has(alertId)) continue;
-          tgSent.add(alertId);
-          if (tgSent.size > 500) tgSent.delete(tgSent.values().next().value);
-          const sl = s.side === 'BUY' ? entry - risk : entry + risk;
-          const tp = s.side === 'BUY' ? entry + risk : entry - risk;
-          const acc1 = btRule(bars, ema9, ema20, ema50, rsi, atr, s.key, 1.0, slMult);
-          const acc05 = btRule(bars, ema9, ema20, ema50, rsi, atr, s.key, 0.5, slMult);
-          const icon = s.side === 'BUY' ? '🟢' : '🔴';
-          const msg = `${icon} <b>${s.side} LIVE — ${sym} (${tf.toUpperCase()})</b>\n`
-            + `<b>Entry:</b> $${entry.toFixed(2)}\n`
-            + `<b>SL:</b> $${sl.toFixed(2)}\n`
-            + `<b>Target (1:1):</b> $${tp.toFixed(2)}\n`
-            + `<b>1:1 %:</b> ${acc1}\n`
-            + `<b>1:0.50 %:</b> ${acc05}\n`
-            + `<b>Time:</b> ${istString(last.ts)} IST`;
-          await sendTG(msg);
-        }
-      } catch {}
+  async function checkActiveTrades(sym, tf, lastBar) {
+    for (let idx = activeTrades.length - 1; idx >= 0; idx--) {
+      const t = activeTrades[idx];
+      if (t.sym !== sym || t.tf !== tf || lastBar.ts < t.entryTs) continue;
+      let hit = null;
+      if (t.side === 'BUY') {
+        if (lastBar.l <= t.sl) hit = 'SL';
+        else if (lastBar.h >= t.tp) hit = 'TARGET';
+      } else {
+        if (lastBar.h >= t.sl) hit = 'SL';
+        else if (lastBar.l <= t.tp) hit = 'TARGET';
+      }
+      if (!hit) continue;
+      activeTrades.splice(idx, 1);
+      lastClosedAt.set(sym, Date.now());
+      const icon = hit === 'TARGET' ? '✅' : '❌';
+      const label = hit === 'TARGET' ? 'TARGET HIT (SUCCESS)' : 'SL HIT (STOP LOSS)';
+      const sideLabel = t.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT';
+      const msg = `${icon} <b>${label} — Serial #${t.id}</b>\n`
+        + `<b>Asset:</b> ${t.sym} (${t.tf.toUpperCase()}) · ${sideLabel}\n`
+        + `<b>Entry:</b> $${t.entry.toFixed(2)}\n`
+        + `<b>Exit:</b> $${(hit === 'TARGET' ? t.tp : t.sl).toFixed(2)}\n`
+        + `<b>Time:</b> ${istString(Date.now())} IST`;
+      await sendTG(msg);
     }
   }
-  const tgTimer = setInterval(() => { scanAllTelegram().catch(() => {}); }, 30000);
+
+  let scanning = false;
+  async function scanAllTelegram() {
+    if (scanning || !cfg.tgToken || cfg.tgToken === 'APNA_BOT_TOKEN_YAHAN_DALO') return;
+    scanning = true;
+    try {
+      const assets = isWeekendIST(Date.now()) ? ['BTCUSD', 'ETHUSD'] : ['XAUUSD', 'BTCUSD', 'ETHUSD'];
+      const slMult = 1.0;
+
+      for (const sym of assets) {
+        const candidates = [];
+        for (const tf of ALERT_TIMEFRAMES) {
+          try {
+            const bars = await fetchAlertCandles(sym, tf, 180);
+            if (!bars || bars.length < 55) continue;
+            const i = bars.length - 1;
+            const last = bars[i], prev = bars[i - 1];
+
+            // Always monitor active trades for Target / SL Hit
+            await checkActiveTrades(sym, tf, last);
+
+            // If this asset already has an open trade or is in cooldown, skip collecting new signals
+            const hasOpenTrade = activeTrades.some(t => t.sym === sym);
+            const inCooldown = Date.now() - (lastClosedAt.get(sym) || 0) < COOLDOWN_MS;
+            if (hasOpenTrade || inCooldown) continue;
+
+            const closes = bars.map(x => x.c);
+            const ema9 = calcEMA(closes, 9), ema20 = calcEMA(closes, 20), ema50 = calcEMA(closes, 50);
+            const rsi = calcRSI(closes, 14), atr = calcATR(bars, 14);
+            const entry = last.c;
+            const risk = Math.max(atr[i], entry * 0.0004) * slMult;
+            const rVal = rsi[i].toFixed(1);
+
+            const sigs = [];
+            if (ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 50 && rsi[i] <= 70 && prev.l <= ema20[i - 1] && last.c > ema20[i] && last.c > last.o) {
+              sigs.push({ key: 'conf_bull', side: 'BUY', logic: `EMA 9 > EMA 20 > EMA 50 uptrend, price ne EMA 20 touch karke bounce diya, green candle close + RSI ${rVal}` });
+            }
+            if (ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 50 && rsi[i] >= 30 && prev.h >= ema20[i - 1] && last.c < ema20[i] && last.c < last.o) {
+              sigs.push({ key: 'conf_bear', side: 'SELL', logic: `EMA 9 < EMA 20 < EMA 50 downtrend, price ne EMA 20 touch karke rejection diya, red candle close + RSI ${rVal}` });
+            }
+            if (ema9[i] > ema20[i] && ema20[i] > ema50[i] && rsi[i] >= 52 && rsi[i] <= 72 && last.c > prev.h) {
+              sigs.push({ key: 'mom_bull', side: 'BUY', logic: `EMA teeno bullish order mein hain, pichhli candle ka High break karke close + RSI ${rVal}` });
+            }
+            if (ema9[i] < ema20[i] && ema20[i] < ema50[i] && rsi[i] <= 48 && rsi[i] >= 28 && last.c < prev.l) {
+              sigs.push({ key: 'mom_bear', side: 'SELL', logic: `EMA teeno bearish order mein hain, pichhli candle ka Low break karke neeche close + RSI ${rVal}` });
+            }
+            if (rsi[i - 1] < 38 && rsi[i] >= 38 && last.c > last.o) {
+              sigs.push({ key: 'rsi_bull', side: 'BUY', logic: `RSI oversold zone se wapas upar muda (${rsi[i - 1].toFixed(1)} → ${rVal}) aur green candle bani` });
+            }
+            if (rsi[i - 1] > 62 && rsi[i] <= 62 && last.c < last.o) {
+              sigs.push({ key: 'rsi_bear', side: 'SELL', logic: `RSI overbought zone se neeche gira (${rsi[i - 1].toFixed(1)} → ${rVal}) aur red candle bani` });
+            }
+
+            for (const s of sigs) {
+              const alertId = `${sym}_${tf}_${s.key}_${last.ts}`;
+              if (tgSent.has(alertId)) continue;
+              const st1 = btRuleStats(bars, ema9, ema20, ema50, rsi, atr, s.key, 1.0, slMult);
+              const st05 = btRuleStats(bars, ema9, ema20, ema50, rsi, atr, s.key, 0.5, slMult);
+              const bestPct = Math.max(st1.pct, st05.pct);
+              const bestTotal = Math.max(st1.total, st05.total);
+              if (bestTotal < 4 || bestPct < MIN_ACCURACY_PCT) continue;
+
+              candidates.push({ sym, tf, s, alertId, last, entry, risk, st1, st05, bestPct, bestTotal });
+            }
+          } catch {}
+        }
+
+        // Anti-Glitch: Pick ONLY THE SINGLE BEST signal across all timeframes for this asset
+        if (candidates.length > 0 && !activeTrades.some(t => t.sym === sym)) {
+          candidates.sort((a, b) => (b.bestPct - a.bestPct) || (b.bestTotal - a.bestTotal));
+          const pick = candidates[0];
+          tgSent.add(pick.alertId);
+          if (tgSent.size > 1000) tgSent.delete(tgSent.values().next().value);
+
+          tradeSerial++;
+          const serial = tradeSerial;
+          const sl = pick.s.side === 'BUY' ? pick.entry - pick.risk : pick.entry + pick.risk;
+          const tp = pick.s.side === 'BUY' ? pick.entry + pick.risk : pick.entry - pick.risk;
+          activeTrades.push({ id: serial, sym: pick.sym, tf: pick.tf, side: pick.s.side, entry: pick.entry, sl, tp, entryTs: pick.last.ts });
+
+          const icon = pick.s.side === 'BUY' ? '🟢' : '🔴';
+          const sideLabel = pick.s.side === 'BUY' ? 'BUY / CALL' : 'SELL / PUT';
+          const msg = `${icon} <b>Serial #${serial} | ${sideLabel} — ${pick.sym} (${pick.tf.toUpperCase()})</b>\n`
+            + `<b>Entry:</b> $${pick.entry.toFixed(2)}\n`
+            + `<b>SL:</b> $${sl.toFixed(2)}\n`
+            + `<b>Target (1:1):</b> $${tp.toFixed(2)}\n`
+            + `<b>1:1 %:</b> ${pick.st1.text}\n`
+            + `<b>1:0.50 %:</b> ${pick.st05.text}\n`
+            + `<b>Logic:</b> ${pick.s.logic}\n`
+            + `<b>Time:</b> ${istString(pick.last.ts)} IST`;
+          await sendTG(msg);
+        }
+      }
+    } finally {
+      scanning = false;
+    }
+  }
+  const tgTimer = setInterval(() => { scanAllTelegram().catch(() => {}); }, 60000);
   tgTimer.unref?.();
   setTimeout(() => { scanAllTelegram().catch(() => {}); }, 5000).unref?.();
 
