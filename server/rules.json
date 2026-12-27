@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-27T19:32:48.402Z",
-  "rulesCount": 8,
+  "updatedAt": "2026-12-27T20:05:37.058Z",
+  "rulesCount": 10,
   "rules": [
     {
       "sym": "XAUUSD",
@@ -93,13 +93,13 @@
       "strategyId": "C",
       "version": "v1",
       "candlesCount": 15000,
-      "total": 147,
+      "total": 146,
       "winsT1": 107,
       "winsT2": 84,
-      "losses": 62,
+      "losses": 61,
       "expired": 1,
-      "pctT1": 72.8,
-      "pctT2": 57.1,
+      "pctT1": 73.3,
+      "pctT2": 57.5,
       "oosTotal": 40,
       "oosPctT1": 80,
       "oosPctT2": 67.5
@@ -137,6 +137,40 @@
       "oosTotal": 38,
       "oosPctT1": 81.6,
       "oosPctT2": 63.2
+    },
+    {
+      "sym": "BTCUSD",
+      "tf": "30m",
+      "strategyId": "B",
+      "version": "v1",
+      "candlesCount": 15000,
+      "total": 217,
+      "winsT1": 156,
+      "winsT2": 122,
+      "losses": 94,
+      "expired": 1,
+      "pctT1": 71.9,
+      "pctT2": 56.2,
+      "oosTotal": 68,
+      "oosPctT1": 80.9,
+      "oosPctT2": 66.2
+    },
+    {
+      "sym": "BTCUSD",
+      "tf": "30m",
+      "strategyId": "D",
+      "version": "v1",
+      "candlesCount": 15000,
+      "total": 181,
+      "winsT1": 128,
+      "winsT2": 101,
+      "losses": 80,
+      "expired": 0,
+      "pctT1": 70.7,
+      "pctT2": 55.8,
+      "oosTotal": 54,
+      "oosPctT1": 77.8,
+      "oosPctT2": 57.4
     }
   ]
 }
