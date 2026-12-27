@@ -2,25 +2,34 @@ name: Legend Pro Deep-History Research
 
 on:
   workflow_dispatch:
+    inputs:
+      ctc_after_t1:
+        description: 'Move SL to entry (CTC) after T1 hit (default false)'
+        required: false
+        default: 'false'
+        type: string
   schedule:
-    - cron: '30 22 * * *' # Roz 04:00 AM IST
+    - cron: '0 0 * * 0'
 
 permissions:
   contents: write
 
 jobs:
-  run-research:
+  research:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - name: Checkout repo
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Run research engine
+      - name: Run Deep-History Research
+        env:
+          CTC_AFTER_T1: ${{ inputs.ctc_after_t1 || 'false' }}
         run: node research/research.mjs
 
       - name: Commit updated rules.json
@@ -28,4 +37,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add server/rules.json
-          git diff --cached --quiet || (git commit -m "chore: update server/rules.json" && git push)
+          if git diff --staged --quiet; then
+            echo "No changes to server/rules.json"
+          else
+            git commit -m "chore(research): update rules.json with 60/20/20 gate and 1m tie-break"
+            git push
+          fi
