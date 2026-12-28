@@ -10,6 +10,10 @@ const workerFile = outputs(worker).find(([, o]) => o.entryPoint)[0];
 const app = await esbuild.build({ ...common, entryPoints: ['src/ui/main.tsx'], splitting: true, define: { ...common.define, __WORKER__: JSON.stringify(workerFile) } });
 const main = outputs(app).find(([, o]) => o.entryPoint === 'src/ui/main.tsx')[0];
 const baseCss = (await esbuild.transform(readFileSync('src/ui/style.css', 'utf8'), { loader: 'css', minify: true })).code.trim();
+const paperTradeCssPath = 'src/ui/paperTradeStyles.css';
+const paperTradeCssMin = existsSync(paperTradeCssPath)
+  ? (await esbuild.transform(readFileSync(paperTradeCssPath, 'utf8'), { loader: 'css', minify: true })).code.trim()
+  : '';
 const glassCss = `
 html body .shell aside{
   background:
@@ -43,7 +47,7 @@ html body .menu-open .scrim{
 }
 `;
 const glassCssMin = (await esbuild.transform(glassCss, { loader: 'css', minify: true })).code.trim();
-const css = `${baseCss}${glassCssMin}`;
+const css = `${baseCss}${paperTradeCssMin}${glassCssMin}`;
 const boot = `try{var t=localStorage.getItem('legend_pro_theme')||localStorage.getItem('theme')||'dark';document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):t}catch(e){}`;
 const csp = `default-src 'self'; script-src 'self' 'sha256-${createHash('sha256').update(boot).digest('base64')}' https://s3.tradingview.com https://*.tradingview.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.tradingview.com; connect-src 'self' https://*.tradingview.com wss://*.tradingview.com; frame-src 'self' https://www.tradingview.com https://s3.tradingview.com https://*.tradingview.com https://ymyahoomail-cyber.github.io; worker-src 'self'; object-src 'none'; base-uri 'none'`;
 const preload = app.metafile.outputs['dist/' + main].imports.filter(i => i.kind === 'import-statement').map(i => `<link rel="modulepreload" href="${i.path.replace('dist/', '')}">`).join('');
