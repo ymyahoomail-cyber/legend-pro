@@ -3,8 +3,12 @@ on:
   workflow_dispatch:
     inputs:
       years:
-        description: 'Comma-separated years (pehle sirf 2024 chalao)'
+        description: 'Comma-separated years (pehle 2024, phir 2010-2026, phir 2003-2009)'
         default: '2024'
+
+permissions:
+  contents: write
+
 jobs:
   prep:
     runs-on: ubuntu-latest
@@ -12,14 +16,25 @@ jobs:
       matrix: ${{ steps.set.outputs.matrix }}
     steps:
       - id: set
+        env:
+          YEARS: ${{ github.event.inputs.years }}
         run: |
           node -e '
             const raw = process.env.YEARS || "2024";
-            const arr = raw.split(",").map(s => Number(s.trim())).filter(n => n >= 2003 && n <= 2026);
+            const out = new Set();
+            for (const part of raw.split(",")) {
+              const p = part.trim();
+              if (/^\d{4}-\d{4}$/.test(p)) {
+                const [a, b] = p.split("-").map(Number);
+                for (let y = a; y <= b; y++) if (y >= 2003 && y <= 2026) out.add(y);
+              } else {
+                const y = Number(p);
+                if (y >= 2003 && y <= 2026) out.add(y);
+              }
+            }
+            const arr = [...out].sort((a, b) => a - b);
             console.log("matrix=" + JSON.stringify(arr.length ? arr : [2024]));
           ' >> "$GITHUB_OUTPUT"
-        env:
-          YEARS: ${{ github.event.inputs.years }}
 
   fetch:
     needs: prep
@@ -35,8 +50,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Fetch Dukascopy 1m XAUUSD (${{ matrix.year }})
-        run: python3 gold/fetch_dukascopy.py ${{ matrix.year }}
+      - name: Check Release cache or Fetch Dukascopy (${{ matrix.year }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p gold-data
+          FILE="xau_${{ matrix.year }}.csv.gz"
+          gh release view gold-data >/dev/null 2>&1 || gh release create gold-data --title "XAUUSD Dukascopy 1m Data" --notes "Permanent cache for XAUUSD Special Engine"
+          if gh release download gold-data -p "$FILE" -D gold-data --clobber >/dev/null 2>&1; then
+            echo "Cached in Release gold-data: $FILE (skipping download)"
+          else
+            python3 gold/fetch_dukascopy.py ${{ matrix.year }} | tee fetch_${{ matrix.year }}.log
+            if grep -q "missing=0" fetch_${{ matrix.year }}.log; then
+              gh release upload gold-data "gold-data/$FILE" --clobber
+              echo "Uploaded complete year (missing=0) to Release gold-data: $FILE"
+            else
+              echo "Skipping Release upload because missing != 0 for ${{ matrix.year }}"
+            fi
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: gold-${{ matrix.year }}
@@ -47,7 +78,7 @@ jobs:
     needs: fetch
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
