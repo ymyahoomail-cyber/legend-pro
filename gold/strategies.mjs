@@ -11,13 +11,52 @@ function swingLevels(bars, k, lookback = 20) {
   return { hi, lo };
 }
 
+// Previous UTC Day High/Low (PDH/PDL UTC)
 function prevDayHL(bars, k) {
   const day = Math.floor(bars[k].openTs / DAY);
   let hi = -Infinity, lo = Infinity, found = false;
   for (let i = k - 1; i >= 0; i--) {
     const d = Math.floor(bars[i].openTs / DAY);
-    if (d === day - 1) { found = true; if (bars[i].h > hi) hi = bars[i].h; if (bars[i].l < lo) lo = bars[i].l; }
-    else if (d < day - 1) break;
+    if (d === day - 1) {
+      found = true;
+      if (bars[i].h > hi) hi = bars[i].h;
+      if (bars[i].l < lo) lo = bars[i].l;
+    } else if (d < day - 1) break;
+  }
+  return found ? { hi, lo } : null;
+}
+
+// Previous UTC Week High/Low
+function prevWeekHL(bars, k) {
+  const d = new Date(bars[k].openTs);
+  const dow = d.getUTCDay();
+  const wkStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - (dow === 0 ? 6 : dow - 1));
+  const prevStart = wkStart - 7 * DAY;
+  let hi = -Infinity, lo = Infinity, found = false;
+  for (let i = k - 1; i >= 0; i--) {
+    const ts = bars[i].openTs;
+    if (ts >= prevStart && ts < wkStart) {
+      found = true;
+      if (bars[i].h > hi) hi = bars[i].h;
+      if (bars[i].l < lo) lo = bars[i].l;
+    } else if (ts < prevStart) break;
+  }
+  return found ? { hi, lo } : null;
+}
+
+// Previous UTC Month High/Low
+function prevMonthHL(bars, k) {
+  const d = new Date(bars[k].openTs);
+  const mStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  const pmStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1);
+  let hi = -Infinity, lo = Infinity, found = false;
+  for (let i = k - 1; i >= 0; i--) {
+    const ts = bars[i].openTs;
+    if (ts >= pmStart && ts < mStart) {
+      found = true;
+      if (bars[i].h > hi) hi = bars[i].h;
+      if (bars[i].l < lo) lo = bars[i].l;
+    } else if (ts < pmStart) break;
   }
   return found ? { hi, lo } : null;
 }
@@ -42,6 +81,53 @@ function candlePattern(bars, k) {
   };
 }
 
+// G12 CL Score (-100 to +100):
+// EMA20/50 (+25/-25), close/EMA200 (+25/-25), RSI>55/<45 (+25/-25), MACD hist rising/falling (+25/-25)
+function calcCLScore(bars, k, ind) {
+  if (k < 1) return 0;
+  let score = 0;
+  if (ind.ema20[k] > ind.ema50[k]) score += 25;
+  else if (ind.ema20[k] < ind.ema50[k]) score -= 25;
+
+  if (bars[k].c > ind.ema200[k]) score += 25;
+  else if (bars[k].c < ind.ema200[k]) score -= 25;
+
+  if (ind.rsi[k] > 55) score += 25;
+  else if (ind.rsi[k] < 45) score -= 25;
+
+  if (ind.macd.hist[k] > ind.macd.hist[k - 1]) score += 25;
+  else if (ind.macd.hist[k] < ind.macd.hist[k - 1]) score -= 25;
+  return score;
+}
+
+// G13 GM Score (-100 to +100):
+// 20-bar high/low break (+25/-25), Supertrend(10,3) (+25/-25), ADX>25 + DI proxy (+25/-25), range>ATR & body>=60% (+25/-25)
+function calcGMScore(bars, k, ind) {
+  if (k < 21) return 0;
+  const c = bars[k];
+  const { hi, lo } = swingLevels(bars, k, 20);
+  let score = 0;
+
+  if (c.c > hi) score += 25;
+  else if (c.c < lo) score -= 25;
+
+  if (ind.st.trend[k] === 1) score += 25;
+  else if (ind.st.trend[k] === -1) score -= 25;
+
+  if (ind.adx[k] > 25) {
+    if (ind.ema9[k] > ind.ema20[k]) score += 25;
+    else if (ind.ema9[k] < ind.ema20[k]) score -= 25;
+  }
+
+  const rng = c.h - c.l;
+  const body = Math.abs(c.c - c.o);
+  if (rng > ind.atr[k] && rng > 0 && body / rng >= 0.60) {
+    if (c.c > c.o) score += 25;
+    else if (c.c < c.o) score -= 25;
+  }
+  return score;
+}
+
 // 14 Strategies (BUY + SELL), closed-candle only.
 export const GOLD_STRATEGIES = {
   G1_LIQUIDITY_SWEEP(bars, k, ind) {
@@ -50,25 +136,38 @@ export const GOLD_STRATEGIES = {
     if (c.h > hi && c.c < hi && c.c < c.o && ind.rsi[k] > 50) return { side: 'SELL', slRef: c.h };
     return null;
   },
-  G2_PDH_PDL_RETEST(bars, k, ind) {
-    const pd = prevDayHL(bars, k); if (!pd) return null;
+  G2_PDH_PDL_RETEST(bars, k) {
+    const pd = prevDayHL(bars, k); if (!pd) return null; // PDH/PDL UTC
     const c = bars[k], p = bars[k - 1];
     if (p.c > pd.hi && c.l <= pd.hi && c.c > pd.hi && c.c > c.o) return { side: 'BUY', slRef: Math.min(c.l, pd.hi) };
     if (p.c < pd.lo && c.h >= pd.lo && c.c < pd.lo && c.c < c.o) return { side: 'SELL', slRef: Math.max(c.h, pd.lo) };
     return null;
   },
   G3_DWM_SR(bars, k, ind) {
-    const { hi, lo } = swingLevels(bars, k, 120), c = bars[k], a = ind.atr[k];
-    if (Math.abs(c.l - lo) <= a * 0.5 && c.c > c.o && ind.rsi[k] <= 45) return { side: 'BUY', slRef: lo };
-    if (Math.abs(c.h - hi) <= a * 0.5 && c.c < c.o && ind.rsi[k] >= 55) return { side: 'SELL', slRef: hi };
+    // Asli D/W/M UTC levels
+    const d = prevDayHL(bars, k), w = prevWeekHL(bars, k), m = prevMonthHL(bars, k);
+    const levels = [];
+    if (d) levels.push(d.hi, d.lo);
+    if (w) levels.push(w.hi, w.lo);
+    if (m) levels.push(m.hi, m.lo);
+    if (!levels.length) return null;
+    const c = bars[k], a = ind.atr[k];
+    for (const lv of levels) {
+      if (Math.abs(c.l - lv) <= a * 0.45 && c.c > lv && c.c > c.o && ind.rsi[k] <= 48) {
+        return { side: 'BUY', slRef: Math.min(c.l, lv) };
+      }
+      if (Math.abs(c.h - lv) <= a * 0.45 && c.c < lv && c.c < c.o && ind.rsi[k] >= 52) {
+        return { side: 'SELL', slRef: Math.max(c.h, lv) };
+      }
+    }
     return null;
   },
   G4_ASIA_BREAKOUT(bars, k, ind) {
     const { utcH } = getSessionHours(bars[k].openTs);
     if (utcH < 7 || utcH >= 10) return null;
     const { hi, lo } = swingLevels(bars, k, 12), c = bars[k];
-    if (c.c > hi && c.c > c.o && ind.ema20[k] > ind.ema50[k]) return { side: 'BUY', slRef: bars[k].l };
-    if (c.c < lo && c.c < c.o && ind.ema20[k] < ind.ema50[k]) return { side: 'SELL', slRef: bars[k].h };
+    if (c.c > hi && c.c > c.o && ind.ema20[k] > ind.ema50[k]) return { side: 'BUY', slRef: c.l };
+    if (c.c < lo && c.c < c.o && ind.ema20[k] < ind.ema50[k]) return { side: 'SELL', slRef: c.h };
     return null;
   },
   G5_LONDON_BREAKOUT(bars, k, ind) {
@@ -97,62 +196,4 @@ export const GOLD_STRATEGIES = {
     if (ind.adx[k] >= 25) return null;
     const c = bars[k], p = bars[k - 1];
     if (p.c < ind.bb.lower[k - 1] && c.c > ind.bb.lower[k] && c.c > c.o) return { side: 'BUY', slRef: c.l };
-    if (p.c > ind.bb.upper[k - 1] && c.c < ind.bb.upper[k] && c.c < c.o) return { side: 'SELL', slRef: c.h };
-    return null;
-  },
-  G9_RSI_MACD_DIV(bars, k, ind) {
-    if (k < 25) return null;
-    const prev = k - 10, c = bars[k];
-    if (c.l < bars[prev].l && ind.rsi[k] > ind.rsi[prev] && ind.macd.hist[k] > ind.macd.hist[prev]) return { side: 'BUY', slRef: c.l };
-    if (c.h > bars[prev].h && ind.rsi[k] < ind.rsi[prev] && ind.macd.hist[k] < ind.macd.hist[prev]) return { side: 'SELL', slRef: c.h };
-    return null;
-  },
-  G10_OB_FVG(bars, k) {
-    if (k < 5) return null;
-    const a = bars[k - 2], c = bars[k];
-    if (a.h < c.l && c.c > c.o) return { side: 'BUY', slRef: a.h }; // Bullish FVG
-    if (a.l > c.h && c.c < c.o) return { side: 'SELL', slRef: a.l }; // Bearish FVG
-    return null;
-  },
-  G11_CANDLE_AT_SR(bars, k, ind) {
-    const { hi, lo } = swingLevels(bars, k, 40), c = bars[k], a = ind.atr[k];
-    const pat = candlePattern(bars, k);
-    if (c.l <= lo + a * 0.6 && (pat.bullEngulf || pat.hammer || pat.bullMarubozu || pat.pinBull)) return { side: 'BUY', slRef: c.l };
-    if (c.h >= hi - a * 0.6 && (pat.bearEngulf || pat.star || pat.bearMarubozu || pat.pinBear)) return { side: 'SELL', slRef: c.h };
-    return null;
-  },
-  G12_CL_SCORE(bars, k, ind) {
-    // Proxy Confluence Level score (0-4) — see QUESTIONS FOR CLAUDE
-    const c = bars[k];
-    let buy = 0, sell = 0;
-    if (ind.ema20[k] > ind.ema50[k]) buy++; else sell++;
-    if (ind.st.trend[k] === 1) buy++; else sell++;
-    if (ind.rsi[k] >= 48 && ind.rsi[k] <= 68) buy++;
-    if (ind.rsi[k] <= 52 && ind.rsi[k] >= 32) sell++;
-    if (c.c > ind.ichi.kijun[k]) buy++; else sell++;
-    if (buy >= 4 && c.c > c.o) return { side: 'BUY', slRef: c.l };
-    if (sell >= 4 && c.c < c.o) return { side: 'SELL', slRef: c.h };
-    return null;
-  },
-  G13_GM_SCORE(bars, k, ind) {
-    // Proxy Gold Momentum score (0-4) — see QUESTIONS FOR CLAUDE
-    const c = bars[k];
-    let buy = 0, sell = 0;
-    if (ind.adx[k] >= 22) { if (ind.macd.hist[k] > 0) buy++; else sell++; }
-    if (ind.stoch.k[k] > ind.stoch.d[k] && ind.stoch.k[k] < 80) buy++;
-    if (ind.stoch.k[k] < ind.stoch.d[k] && ind.stoch.k[k] > 20) sell++;
-    if (ind.cci[k] > 80) buy++;
-    if (ind.cci[k] < -80) sell++;
-    if ((bars[k].v || 0) >= (ind.volSma[k] || 0)) { if (c.c > c.o) buy++; else sell++; }
-    if (buy >= 3 && c.c > c.o) return { side: 'BUY', slRef: c.l };
-    if (sell >= 3 && c.c < c.o) return { side: 'SELL', slRef: c.h };
-    return null;
-  },
-  G14_FIB_ROUND(bars, k, ind) {
-    const c = bars[k], a = ind.atr[k];
-    const round = Math.round(c.c / 10) * 10; // $10 round numbers
-    if (Math.abs(c.l - round) <= a * 0.4 && c.c > round && c.c > c.o) return { side: 'BUY', slRef: round - a * 0.3 };
-    if (Math.abs(c.h - round) <= a * 0.4 && c.c < round && c.c < c.o) return { side: 'SELL', slRef: round + a * 0.3 };
-    return null;
-  },
-};
+    if (p.c > ind.bb.upper[k - 1] && c.c < ind.bb.upper[k] && c.c < c.o) return { side: '
