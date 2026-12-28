@@ -6,10 +6,12 @@ import { Ctx, Page } from './ctx';
 import Chat from './Chat';
 import { uid } from './brain';
 import { NewsDot } from './NewsDot';
+import './paperTradeStyles.css';
+import { createPaperTradeTab } from './paperTradeTab.js';
 
 const page = (name: 'ChatHistory'|'Saved'|'Angel'|'MarketData'|'Settings') => lazy(() => import('./pages').then(m => ({ default: m[name] as React.ComponentType<any> })));
 const ChatHistory = page('ChatHistory'), Saved = page('Saved'), Angel = page('Angel'), MarketData = page('MarketData'), SettingsPage = page('Settings');
-type AppView = Page | 'backtest' | 'futures' | 'forex' | 'forex_maker' | 'forex_entry' | 'forex_live' | 'invest' | 'invest_future' | 'signal';
+type AppView = Page | 'backtest' | 'futures' | 'forex' | 'forex_maker' | 'forex_entry' | 'forex_live' | 'forex_paper' | 'invest' | 'invest_future' | 'signal';
 export type AiMode = 'assistant' | 'stock';
 
 const STOCK_MARKET_SUB: [AppView, string, string][] = [
@@ -24,6 +26,7 @@ const FOREX_SUB: [AppView, string, string][] = [
   ['forex_maker', '🧠', 'Forex Strategy Maker'],
   ['forex_entry', '🎯', 'Forex Strategy Entry'],
   ['forex_live', '📡', 'Forex Live Trade'],
+  ['forex_paper', '📄', 'Paper Trade'],
 ];
 
 const NAV_BOTTOM: [AppView|'new', string, string][] = [
@@ -169,6 +172,29 @@ const DEFAULT_FUTURE_STOCKS = [
   'NIFTY FUT', 'BANKNIFTY FUT', 'FINNIFTY FUT', 'MIDCPNIFTY FUT',
   ...DEFAULT_NORMAL_STOCKS.map(s => `${s} FUT`),
 ];
+
+function ForexPaperTradeView({ onBack }: { onBack: () => void }) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const mountEl = hostRef.current;
+    if (!mountEl) return;
+    const tab = createPaperTradeTab({ apiBase: '', mountEl });
+    void tab.load(null, 1);
+  }, []);
+
+  return (
+    <main className="page" key="forex_paper" style={{ paddingTop: 58, paddingBottom: 'calc(90px + env(safe-area-inset-bottom))' }}>
+      <section style={{ padding: '12px 14px', margin: '6px auto', borderRadius: 14 }}>
+        <div className="stockhead" style={{ marginBottom: 10 }}>
+          <h2 style={{ fontSize: 15, margin: 0 }}>📄 Forex Paper Trade</h2>
+          <button type="button" onClick={onBack}>← Chat</button>
+        </div>
+        <div ref={hostRef} />
+      </section>
+    </main>
+  );
+}
 
 function SignalBuilder({ metas, onBack }: { metas: DatasetMeta[]; onBack: () => void }) {
   const [appName, setAppName] = useState('Legend Pro');
@@ -424,7 +450,7 @@ export default function App() {
   const modeRef = useRef<HTMLDivElement|null>(null);
 
   const isStockActive = view === 'invest' || view === 'invest_future' || view === 'backtest' || view === 'futures';
-  const isForexActive = view === 'forex' || view === 'forex_maker' || view === 'forex_entry' || view === 'forex_live';
+  const isForexActive = view === 'forex' || view === 'forex_maker' || view === 'forex_entry' || view === 'forex_live' || view === 'forex_paper';
 
   const setAiMode = useCallback((m: AiMode) => {
     setAiModeState(m);
@@ -504,7 +530,7 @@ export default function App() {
   const go = useCallback((p: AppView) => {
     setView(p);
     if (p === 'invest' || p === 'invest_future' || p === 'backtest' || p === 'futures') setStockOpen(true);
-    if (p === 'forex' || p === 'forex_maker' || p === 'forex_entry' || p === 'forex_live') setForexOpen(true);
+    if (p === 'forex' || p === 'forex_maker' || p === 'forex_entry' || p === 'forex_live' || p === 'forex_paper') setForexOpen(true);
     setMenu(false);
     setModeMenu(false);
   }, []);
@@ -827,6 +853,7 @@ export default function App() {
               : view === 'forex_maker' ? renderFrame('forex_maker', 'Forex Strategy Maker (XAUUSD Gold)', FOREX_MAKER_URL)
               : view === 'forex_entry' ? renderFrame('forex_entry', 'Forex Strategy Entry — AI Khoj Engine', FOREX_ENTRY_URL)
               : view === 'forex_live' ? renderFrame('forex_live', 'Forex Live Trade — Real-Time Entry', FOREX_LIVE_URL)
+              : view === 'forex_paper' ? <ForexPaperTradeView onBack={() => go('chat')} />
               : view === 'signal' ? <SignalBuilder metas={metas} onBack={() => go('chat')} />
               : <main className="page" key={view}><Suspense fallback={<div className="skeleton tall" />}>
                 {view === 'history' && <ChatHistory chats={[...chats].sort((a, b) => b.updatedAt - a.updatedAt)} current={chat.id} open={open} rename={rename} remove={remove} />}
