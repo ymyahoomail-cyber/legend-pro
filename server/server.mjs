@@ -761,7 +761,7 @@ export function createApp(env = process.env) {
         }
         if (!candles.length) { lastStatus = 502; lastMsg = 'No valid candles returned.'; continue; }
         const payload = { symbol: clean, tf, cached: false, provider: 'Yahoo Finance (via Render)', candles };
-        if (btCache.size >= 300) btCache.delete(btRate.keys().next().value);
+        if (btCache.size >= 300) btCache.delete(btCache.keys().next().value);
         btCache.set(cacheKey, { at: now, payload });
         return payload;
       } catch (e) {
@@ -1059,6 +1059,17 @@ export function createApp(env = process.env) {
     state.openTrades.splice(idx, 1);
     const now = atTs ?? nowServer();
     t.outcome = outcome; t.exit = exitPrice; t.exitTs = now;
+    const dir = t.side === 'BUY' ? 1 : -1;
+    const costPct = ALERT_ASSETS[t.sym]?.roundTripCostPct ?? 0.15;
+    const rawPct = t.entry ? (dir * (exitPrice - t.entry) / t.entry) * 100 : 0;
+    t.netRetPct = +(rawPct - costPct).toFixed(2);
+    t.pnlR = outcome === 'T2'
+      ? 1
+      : (outcome === 'CTC'
+        ? 0
+        : (outcome === 'SL'
+          ? -1
+          : +(rawPct / Math.max(((t.risk || 0) / Math.max(t.entry || 1, 1e-9)) * 100, 1e-9)).toFixed(2)));
     state.closedTrades.unshift(t);
     if (state.closedTrades.length > 200) state.closedTrades.pop();
     state.cooldowns[t.sym] = now + 30 * 60000;
@@ -1189,8 +1200,10 @@ export function createApp(env = process.env) {
       const res = await fetch(`https://api.telegram.org/bot${cfg.tgToken}/getUpdates?offset=${state.tgOffset}&timeout=1`, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) return;
       const j = await res.json();
+      let gotUpdate = false;
       for (const u of (j.result || [])) {
         state.tgOffset = u.update_id + 1;
+        gotUpdate = true;
         const msg = u.message;
         if (!msg || String(msg.chat?.id) !== cfg.tgChatId) continue;
         const text = String(msg.text || '').trim();
@@ -1234,6 +1247,7 @@ export function createApp(env = process.env) {
           await sendTG(`Live Stats (${tot} closed)\n1:0.50: ${tot ? ((w1 / tot) * 100).toFixed(1) : 0}% (${w1}/${tot})\n1:1: ${tot ? ((w2 / tot) * 100).toFixed(1) : 0}% (${w2}/${tot}) | CTC: ${ctc}`);
         }
       }
+      if (gotUpdate) await saveState();
     } catch {}
   }
 
@@ -1399,10 +1413,50 @@ export function createApp(env = process.env) {
     }
 
     if (!unlocked(req)) throw fail(401, 'Enter your app password first.', 'locked');
+    if (path === '/api/forex/paper-trades' && req.method === 'GET') {
+      const symFilter = (url.searchParams.get('sym') || '').toUpperCase();
+      const page = Math.max(1, Number(url.searchParams.get('page') || 1) || 1);
+      const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') || 20) || 20));
+      const all = [
+        ...state.openTrades.map(t => ({ ...t, status: 'OPEN', pnlR: null, netRetPct: null })),
+        ...state.closedTrades.map(t => ({ ...t, status: 'CLOSED' })),
+      ].sort((a, b) => (b.id || 0) - (a.id || 0));
+
+      const calcAsset = sym => {
+        const list = all.filter(t => t.sym === sym);
+        const closed = list.filter(t => t.status === 'CLOSED');
+        const wins = closed.filter(t => (t.pnlR ?? 0) > 0 || t.outcome === 'T2' || t.t1Hit).length;
+        const losses = closed.filter(t => t.outcome === 'SL').length;
+        const totalR = closed.reduce((s, t) => s + Number(t.pnlR ?? (t.outcome === 'T2' ? 1 : t.outcome === 'SL' ? -1 : 0)), 0);
+        const totalPct = closed.reduce((s, t) => s + Number(t.netRetPct ?? 0), 0);
+        return { sym, open: list.filter(t => t.status === 'OPEN').length, closed: closed.length, wins, losses, totalR: +totalR.toFixed(2), totalPct: +totalPct.toFixed(2) };
+      };
+
+      const byAsset = {
+        BTCUSD: calcAsset('BTCUSD'),
+        XAUUSD: calcAsset('XAUUSD'),
+        ETHUSD: calcAsset('ETHUSD'),
+      };
+      const overall = {
+        open: byAsset.BTCUSD.open + byAsset.XAUUSD.open + byAsset.ETHUSD.open,
+        closed: byAsset.BTCUSD.closed + byAsset.XAUUSD.closed + byAsset.ETHUSD.closed,
+        wins: byAsset.BTCUSD.wins + byAsset.XAUUSD.wins + byAsset.ETHUSD.wins,
+        losses: byAsset.BTCUSD.losses + byAsset.XAUUSD.losses + byAsset.ETHUSD.losses,
+        totalR: +(byAsset.BTCUSD.totalR + byAsset.XAUUSD.totalR + byAsset.ETHUSD.totalR).toFixed(2),
+        totalPct: +(byAsset.BTCUSD.totalPct + byAsset.XAUUSD.totalPct + byAsset.ETHUSD.totalPct).toFixed(2),
+      };
+
+      const filtered = symFilter && ALERT_ASSETS[symFilter] ? all.filter(t => t.sym === symFilter) : all;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      const safePage = Math.min(page, totalPages);
+      const trades = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+      return json(res, 200, { ok: true, paperMode: cfg.paperMode, byAsset, overall, page: safePage, pageSize, totalPages, totalTrades: filtered.length, trades });
+    }
     if (path === '/api/admin/trades.csv') {
-      const rows = ['id,status,sym,tf,strategyId,side,entry,sl,t1,t2,exit,outcome,t1Hit,entryCloseTs,exitTs,initialSl,ctcAfterT1'];
-      for (const t of state.openTrades) rows.push([t.id, 'OPEN', t.sym, t.tf, t.strategyId, t.side, t.entry, t.sl, t.t1, t.t2, '', '', !!t.t1Hit, t.entryCloseTs || '', '', t.initialSl ?? t.sl, t.ctcAfterT1 === true].join(','));
-      for (const t of state.closedTrades) rows.push([t.id, 'CLOSED', t.sym, t.tf, t.strategyId, t.side, t.entry, t.sl, t.t1, t.t2, t.exit ?? '', t.outcome ?? '', !!(t.t1Hit || t.hitT1), t.entryCloseTs || '', t.exitTs || '', t.initialSl ?? t.sl, t.ctcAfterT1 === true].join(','));
+      const rows = ['id,status,sym,tf,strategyId,side,entry,sl,t1,t2,exit,outcome,t1Hit,entryCloseTs,exitTs,initialSl,ctcAfterT1,pnlR,netRetPct'];
+      for (const t of state.openTrades) rows.push([t.id, 'OPEN', t.sym, t.tf, t.strategyId, t.side, t.entry, t.sl, t.t1, t.t2, '', '', !!t.t1Hit, t.entryCloseTs || '', '', t.initialSl ?? t.sl, t.ctcAfterT1 === true, '', ''].join(','));
+      for (const t of state.closedTrades) rows.push([t.id, 'CLOSED', t.sym, t.tf, t.strategyId, t.side, t.entry, t.sl, t.t1, t.t2, t.exit ?? '', t.outcome ?? '', !!(t.t1Hit || t.hitT1), t.entryCloseTs || '', t.exitTs || '', t.initialSl ?? t.sl, t.ctcAfterT1 === true, t.pnlR ?? '', t.netRetPct ?? ''].join(','));
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="legend-pro-trades.csv"', 'Cache-Control': 'no-store' });
       return res.end(rows.join('\n'));
     }
