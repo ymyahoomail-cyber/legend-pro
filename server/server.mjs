@@ -1425,8 +1425,8 @@ export function createApp(env = process.env) {
       const calcAsset = sym => {
         const list = all.filter(t => t.sym === sym);
         const closed = list.filter(t => t.status === 'CLOSED');
-        const wins = closed.filter(t => (t.pnlR ?? 0) > 0 || t.outcome === 'T2' || t.t1Hit).length;
-        const losses = closed.filter(t => t.outcome === 'SL').length;
+        const wins = closed.filter(t => (t.pnlR ?? 0) > 0).length;
+        const losses = closed.filter(t => (t.pnlR ?? 0) < 0).length;
         const totalR = closed.reduce((s, t) => s + Number(t.pnlR ?? (t.outcome === 'T2' ? 1 : t.outcome === 'SL' ? -1 : 0)), 0);
         const totalPct = closed.reduce((s, t) => s + Number(t.netRetPct ?? 0), 0);
         return { sym, open: list.filter(t => t.status === 'OPEN').length, closed: closed.length, wins, losses, totalR: +totalR.toFixed(2), totalPct: +totalPct.toFixed(2) };
