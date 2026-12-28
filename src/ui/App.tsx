@@ -534,6 +534,16 @@ export default function App() {
     setMenu(false);
     setModeMenu(false);
   }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      if (location.hash.startsWith('#forex/paper-trade')) go('forex_paper');
+    };
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, [go]);
+
   const startChat = (from?: Query) => { flush(); setChat(newChat(settings, from)); go('chat'); };
   const open = (id: string) => { flush(); const c = chats.find(x => x.id === id); if (c) setChat(c); go('chat'); };
   const reopen = (h: HistoryItem) => { flush(); const c = { ...newChat(settings, h.query), title: `${h.symbol} · ${h.description}`, hasRun: true, messages: [{ id: uid(), role: 'ai' as const, kind: 'result' as const, query: h.query }] }; changeChat(c); go('chat'); };
