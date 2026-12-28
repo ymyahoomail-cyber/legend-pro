@@ -4,16 +4,18 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { GOLD_CONFIG, getISTDayKey, isWeekendIST, toISTString } from './config.mjs';
 import { buildAllIndicators } from './indicators.mjs';
-import { GOLD_STRATEGIES } from './strategies.mjs';
+import { GOLD_STRATEGIES, precomputeDWM } from './strategies.mjs';
 
 const DATA_DIR = path.resolve('gold-data');
+const TF_LIST = ['5m', '10m', '15m', '25m', '30m', '1h', '4h'];
 const TF_MS = {
   '5m': 5 * 60000,
+  '10m': 10 * 60000,
   '15m': 15 * 60000,
+  '25m': 25 * 60000,
   '30m': 30 * 60000,
   '1h': 60 * 60000,
   '4h': 4 * 60 * 60000,
-  '1d': 24 * 60 * 60000,
 };
 
 function loadBars1m() {
@@ -68,24 +70,11 @@ function findGaps(bars1m) {
 }
 
 function aggregate(bars1m, tf) {
+  const ms = TF_MS[tf];
   const out = [];
   let cur = null;
-  const bucketKey = (ts) => {
-    if (tf === '1w') {
-      const d = new Date(ts);
-      const day = d.getUTCDay();
-      const diff = (day === 0 ? -6 : 1 - day);
-      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + diff);
-    }
-    if (tf === '1M') {
-      const d = new Date(ts);
-      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
-    }
-    const ms = TF_MS[tf];
-    return Math.floor(ts / ms) * ms;
-  };
   for (const b of bars1m) {
-    const key = bucketKey(b.openTs);
+    const key = Math.floor(b.openTs / ms) * ms;
     if (!cur || cur.bucket !== key) {
       if (cur) out.push(cur);
       cur = {
@@ -112,7 +101,6 @@ function aggregate(bars1m, tf) {
   return out;
 }
 
-// Binary search first 1m bar with openTs >= targetTs
 function lowerBound(arr, targetTs) {
   let lo = 0, hi = arr.length;
   while (lo < hi) {
@@ -123,9 +111,8 @@ function lowerBound(arr, targetTs) {
   return lo;
 }
 
-function simulate(barsTF, bars1m, strategyName, { ctcUsd = 3.0, targetR = 1.0 } = {}) {
+function simulate(barsTF, bars1m, strategyName, ind, dwm, { ctcUsd = 3.0, targetR = 1.0 } = {}) {
   const fn = GOLD_STRATEGIES[strategyName];
-  const ind = buildAllIndicators(barsTF);
   const trades = [];
   const slByDay = new Map();
   let busyUntil = 0;
@@ -137,13 +124,13 @@ function simulate(barsTF, bars1m, strategyName, { ctcUsd = 3.0, targetR = 1.0 } 
     const dayKey = getISTDayKey(bar.closeTs);
     if ((slByDay.get(dayKey) || 0) >= GOLD_CONFIG.maxDailySL) continue;
 
-    const sig = fn(barsTF, k, ind);
+    const sig = fn(barsTF, k, ind, dwm);
     if (!sig) continue;
 
     const nextBar = barsTF[k + 1];
     const startIdx = lowerBound(bars1m, nextBar.openTs);
     if (startIdx >= bars1m.length || bars1m[startIdx].openTs > nextBar.closeTs) {
-      continue; // 1m data missing -> SKIP trade
+      continue; // 1m data missing -> SKIP
     }
 
     const entry = bars1m[startIdx].o;
@@ -159,13 +146,11 @@ function simulate(barsTF, bars1m, strategyName, { ctcUsd = 3.0, targetR = 1.0 } 
     const deadline = nextBar.openTs + GOLD_CONFIG.maxHoldMinutes * 60000;
     let hit05R = false, hit1R = false, hit3 = false, hit4 = false, ctcActive = false;
     let outcome = 'EXPIRED';
-    let lastBar = bars1m[startIdx];
-    let exitPrice = lastBar.c;
-    let exitTs = lastBar.closeTs;
+    let exitPrice = bars1m[startIdx].c;
+    let exitTs = bars1m[startIdx].closeTs;
 
     for (let i = startIdx; i < bars1m.length; i++) {
       const m = bars1m[i];
-      lastBar = m;
       if (m.openTs >= deadline) {
         outcome = 'EXPIRED';
         exitPrice = m.c;
@@ -206,17 +191,19 @@ function simulate(barsTF, bars1m, strategyName, { ctcUsd = 3.0, targetR = 1.0 } 
     const netUsd = grossUsd - cost;
     const netR = netUsd / risk;
     const year = new Date(nextBar.openTs).getUTCFullYear();
-    trades.push({ ts: nextBar.openTs, year, outcome, hit05R, hit1R, hit3, hit4, netUsd, netR });
+    trades.push({ ts: nextBar.openTs, year, side: sig.side, outcome, hit05R, hit1R, hit3, hit4, netUsd, netR });
   }
   return trades;
 }
 
 function stats(trades) {
   const n = trades.length;
-  if (!n) return { n: 0, win: 0, sl: 0, ctc: 0, h05: 0, h1: 0, h3: 0, h4: 0, avgR: 0, pf: 0, streak: 0, dd: 0 };
+  if (!n) return { n: 0, win: 0, sl: 0, ctc: 0, h05: 0, h1: 0, h3: 0, h4: 0, avgR: 0, pf: 0, streak: 0, dd: 0, buys: 0, sells: 0 };
   const win = trades.filter(t => t.outcome === 'TARGET').length;
   const sl = trades.filter(t => t.outcome === 'SL').length;
   const ctc = trades.filter(t => t.outcome === 'CTC').length;
+  const buys = trades.filter(t => t.side === 'BUY').length;
+  const sells = trades.filter(t => t.side === 'SELL').length;
   const h05 = trades.filter(t => t.hit05R).length;
   const h1 = trades.filter(t => t.hit1R).length;
   const h3 = trades.filter(t => t.hit3).length;
@@ -241,6 +228,8 @@ function stats(trades) {
     pf: gl > 0 ? +(gw / gl).toFixed(2) : 0,
     streak: maxSt,
     dd: +dd.toFixed(2),
+    buys,
+    sells,
   };
 }
 
@@ -248,25 +237,18 @@ function main() {
   const { files, bars } = loadBars1m();
   if (!bars.length) throw new Error('No 1m bars loaded');
   const gaps = findGaps(bars);
-  const lines = [];
-  lines.push(`# XAUUSD Special Engine — Dukascopy 1m Historical Report`);
-  lines.push(`Files: ${files.join(', ')}`);
-  lines.push(`Bars (1m): ${bars.length}`);
-  lines.push(`Coverage: ${toISTString(bars[0].openTs)} -> ${toISTString(bars[bars.length - 1].closeTs)}`);
-  lines.push(`Gaps (>60m): ${gaps.length}`);
-  lines.push('');
-
+  const allRows = [];
   let passCount = 0;
   let combos = 0;
-  lines.push(`| Strategy | TF | Mode | Trades | 0.5R% | 1R% | +$3% | +$4% | Win% | SL% | CTC% | avgNetR | PF | MaxSL | DD | TestN | Gate |`);
-  lines.push(`|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|`);
 
-  for (const tf of GOLD_CONFIG.entryTimeframes) {
+  for (const tf of TF_LIST) {
     const barsTF = aggregate(bars, tf);
+    const ind = buildAllIndicators(barsTF);
+    const dwm = precomputeDWM(barsTF);
     for (const name of Object.keys(GOLD_STRATEGIES)) {
       for (const ctcUsd of [3.0, 5.0, null]) {
         combos++;
-        const tr = simulate(barsTF, bars, name, { ctcUsd, targetR: 1.0 });
+        const tr = simulate(barsTF, bars, name, ind, dwm, { ctcUsd, targetR: 1.0 });
         const s = stats(tr);
         const testStart = Math.floor(tr.length * 0.8);
         const testTr = tr.slice(testStart);
@@ -278,13 +260,29 @@ function main() {
         }
         if (gate === 'PASS') passCount++;
         const mode = ctcUsd === null ? 'OFF' : `CTC$${ctcUsd}`;
-        lines.push(`| ${name} | ${tf} | ${mode} | ${s.n} | ${s.h05} | ${s.h1} | ${s.h3} | ${s.h4} | ${s.win} | ${s.sl} | ${s.ctc} | ${s.avgR} | ${s.pf} | ${s.streak} | ${s.dd} | ${testTr.length} | ${gate} |`);
+        allRows.push({ name, tf, mode, s, testN: testTr.length, gate });
       }
     }
   }
 
-  lines.push('');
+  allRows.sort((a, b) => (b.gate === 'PASS' ? 1 : 0) - (a.gate === 'PASS' ? 1 : 0) || b.s.avgR - a.s.avgR || b.s.pf - a.s.pf);
+
+  const lines = [];
+  lines.push(`# XAUUSD Special Engine — Dukascopy 1m Historical Report`);
+  lines.push(`Files: ${files.join(', ')}`);
+  lines.push(`Bars (1m): ${bars.length}`);
+  lines.push(`Coverage: ${toISTString(bars[0].openTs)} -> ${toISTString(bars[bars.length - 1].closeTs)}`);
+  lines.push(`Gaps (>60m): ${gaps.length}`);
   lines.push(`Combos tested: ${combos} | Gate PASS: ${passCount === 0 ? '0 PASS' : passCount}`);
+  lines.push('');
+  lines.push(`## Top 20 Combos`);
+  lines.push(`| Strategy | TF | Mode | Trades | BUY/SELL | 0.5R% | 1R% | +$3% | +$4% | Win% | SL% | CTC% | avgNetR | PF | MaxSL | DD | TestN | Gate |`);
+  lines.push(`|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|`);
+  for (const r of allRows.slice(0, 20)) {
+    const { s } = r;
+    lines.push(`| ${r.name} | ${r.tf} | ${r.mode} | ${s.n} | ${s.buys}/${s.sells} | ${s.h05} | ${s.h1} | ${s.h3} | ${s.h4} | ${s.win} | ${s.sl} | ${s.ctc} | ${s.avgR} | ${s.pf} | ${s.streak} | ${s.dd} | ${r.testN} | ${r.gate} |`);
+  }
+
   const out = lines.join('\n');
   console.log(out);
   fs.mkdirSync('gold-data', { recursive: true });
