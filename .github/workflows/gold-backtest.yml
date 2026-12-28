@@ -2,25 +2,73 @@ name: XAUUSD Special Engine — Year-wise Backtest
 on:
   workflow_dispatch:
     inputs:
-      tf:
-        description: 'Timeframe for live scan (5m, 15m, 30m, 1h)'
-        default: '15m'
+      years:
+        description: 'Comma-separated years (pehle sirf 2024 chalao)'
+        default: '2024'
 jobs:
-  live-scan:
+  prep:
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        run: |
+          node -e '
+            const raw = process.env.YEARS || "2024";
+            const arr = raw.split(",").map(s => Number(s.trim())).filter(n => n >= 2003 && n <= 2026);
+            console.log("matrix=" + JSON.stringify(arr.length ? arr : [2024]));
+          ' >> "$GITHUB_OUTPUT"
+        env:
+          YEARS: ${{ github.event.inputs.years }}
+
+  fetch:
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        year: ${{ fromJson(needs.prep.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch Dukascopy 1m XAUUSD (${{ matrix.year }})
+        run: python3 gold/fetch_dukascopy.py ${{ matrix.year }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gold-${{ matrix.year }}
+          path: gold-data/xau_${{ matrix.year }}.csv.gz
+          retention-days: 7
+
+  backtest:
+    needs: fetch
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gold-*
+          path: gold-data
+          merge-multiple: true
       - name: Run syntax check
         run: |
           node --check gold/config.mjs
           node --check gold/indicators.mjs
           node --check gold/strategies.mjs
-          node --check gold/backtest.mjs
-          node --check gold/fetch-live.mjs
-      - name: Run online market live backtest
-        env:
-          GOLD_TF: ${{ github.event.inputs.tf || '15m' }}
-        run: node gold/fetch-live.mjs
+          node --check gold/history.mjs
+      - name: Run Dukascopy historical backtest
+        run: node --max-old-space-size=6144 gold/history.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gold-report
+          path: gold-data/report.md
+          retention-days: 14
