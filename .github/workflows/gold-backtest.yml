@@ -30,16 +30,19 @@ jobs:
           FILE="XAUUSD_M1_${{ matrix.year }}.csv.gz"
           RELEASE_TAG="gold-data"
 
-          # Release tag agar nahi hai to bana do
           gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --title "Gold Data Cache" --notes "Dukascopy M1 XAUUSD yearly CSV.gz cache"
 
-          # Cache check
           if gh release download "$RELEASE_TAG" -p "$FILE" -D gold-data >/dev/null 2>&1; then
             echo "Cache HIT: $FILE mil gayi."
           else
             echo "Cache MISS: Dukascopy se ${{ matrix.year }} fetch ho raha hai..."
-            python3 gold/fetch_dukascopy.py --year ${{ matrix.year }} --out "gold-data/$FILE"
-            gh release upload "$RELEASE_TAG" "gold-data/$FILE" --clobber
+            python3 gold/fetch_dukascopy.py ${{ matrix.year }}
+            if [ -f "gold-data/$FILE" ]; then
+              gh release upload "$RELEASE_TAG" "gold-data/$FILE" --clobber
+            elif [ -f "$FILE" ]; then
+              mv "$FILE" "gold-data/$FILE"
+              gh release upload "$RELEASE_TAG" "gold-data/$FILE" --clobber
+            fi
           fi
 
       - uses: actions/upload-artifact@v4
