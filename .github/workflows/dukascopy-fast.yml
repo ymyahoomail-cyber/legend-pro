@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       start_year:
-        description: "Start year (e.g. 2003)"
+        description: "Start year (e.g. 2004)"
         required: true
-        default: "2003"
+        default: "2004"
       end_year:
         description: "End year (e.g. 2026)"
         required: true
@@ -64,7 +64,6 @@ jobs:
           now_utc = datetime.now(timezone.utc)
           end_dt = min(datetime(year, 12, 31, 23, tzinfo=timezone.utc), now_utc)
 
-          # Generate all hours in the year
           hours = []
           cur = start_dt
           while cur <= end_dt:
@@ -75,7 +74,6 @@ jobs:
           session.headers.update({"User-Agent": "Mozilla/5.0"})
 
           def fetch_hour(dt):
-              # Dukascopy month is 0-indexed
               url = f"https://datafeed.dukascopy.com/datafeed/{instrument}/{dt.year}/{dt.month-1:02d}/{dt.day:02d}/{dt.hour:02d}h_ticks.bi5"
               try:
                   r = session.get(url, timeout=10)
@@ -85,7 +83,6 @@ jobs:
                   if not raw:
                       return None
                   ticks = []
-                  # Each tick = 20 bytes: time_ms, ask, bid, ask_vol, bid_vol
                   for i in range(0, len(raw) - 19, 20):
                       t_ms, ask, bid, a_vol, b_vol = struct.unpack(">IIIff", raw[i:i+20])
                       mid = ((ask + bid) / 2.0) / point
@@ -136,6 +133,6 @@ jobs:
           TAG="dukascopy-xauusd-ist"
           FILE="XAUUSD_${{ matrix.year }}_1m_IST.csv"
           if [ -f "$FILE" ]; then
-            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Dukascopy XAUUSD IST Data" --notes "Fast parallel fetch (2003-2026)"
-            gh release upload "$TAG" "$FILE" --clobber
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Dukascopy XAUUSD IST Data" --notes "Fast parallel fetch (2003-2026)" || true
+            gh release upload "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" --clobber
           fi
