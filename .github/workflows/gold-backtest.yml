@@ -1,105 +1,79 @@
-name: XAUUSD Special Engine — Year-wise Backtest
+name: Gold Backtest (Dukascopy 2003-2026)
+
 on:
   workflow_dispatch:
-    inputs:
-      years:
-        description: 'Comma-separated years (pehle 2024, phir 2010-2026, phir 2003-2009)'
-        default: '2024'
 
 permissions:
   contents: write
 
 jobs:
-  prep:
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.set.outputs.matrix }}
-    steps:
-      - id: set
-        env:
-          YEARS: ${{ github.event.inputs.years }}
-        run: |
-          node -e '
-            const raw = process.env.YEARS || "2024";
-            const out = new Set();
-            for (const part of raw.split(",")) {
-              const p = part.trim();
-              if (/^\d{4}-\d{4}$/.test(p)) {
-                const [a, b] = p.split("-").map(Number);
-                for (let y = a; y <= b; y++) if (y >= 2003 && y <= 2026) out.add(y);
-              } else {
-                const y = Number(p);
-                if (y >= 2003 && y <= 2026) out.add(y);
-              }
-            }
-            const arr = [...out].sort((a, b) => a - b);
-            console.log("matrix=" + JSON.stringify(arr.length ? arr : [2024]));
-          ' >> "$GITHUB_OUTPUT"
-
   fetch:
-    needs: prep
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 600
     strategy:
-      max-parallel: 3
       fail-fast: false
+      max-parallel: 4
       matrix:
-        year: ${{ fromJson(needs.prep.outputs.matrix) }}
+        year: [2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.11'
+
       - name: Check Release cache or Fetch Dukascopy (${{ matrix.year }})
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p gold-data
-          FILE="xau_${{ matrix.year }}.csv.gz"
-          gh release view gold-data >/dev/null 2>&1 || gh release create gold-data --title "XAUUSD Dukascopy 1m Data" --notes "Permanent cache for XAUUSD Special Engine"
-          if gh release download gold-data -p "$FILE" -D gold-data --clobber >/dev/null 2>&1; then
-            echo "Cached in Release gold-data: $FILE (skipping download)"
+          FILE="XAUUSD_M1_${{ matrix.year }}.csv.gz"
+          RELEASE_TAG="gold-data"
+
+          # Release tag agar nahi hai to bana do
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --title "Gold Data Cache" --notes "Dukascopy M1 XAUUSD yearly CSV.gz cache"
+
+          # Cache check
+          if gh release download "$RELEASE_TAG" -p "$FILE" -D gold-data >/dev/null 2>&1; then
+            echo "Cache HIT: $FILE mil gayi."
           else
-            python3 gold/fetch_dukascopy.py ${{ matrix.year }} | tee fetch_${{ matrix.year }}.log
-            if grep -q "missing=0" fetch_${{ matrix.year }}.log; then
-              gh release upload gold-data "gold-data/$FILE" --clobber
-              echo "Uploaded complete year (missing=0) to Release gold-data: $FILE"
-            else
-              echo "Skipping Release upload because missing != 0 for ${{ matrix.year }}"
-            fi
+            echo "Cache MISS: Dukascopy se ${{ matrix.year }} fetch ho raha hai..."
+            python3 gold/fetch_dukascopy.py --year ${{ matrix.year }} --out "gold-data/$FILE"
+            gh release upload "$RELEASE_TAG" "gold-data/$FILE" --clobber
           fi
+
       - uses: actions/upload-artifact@v4
         with:
-          name: gold-${{ matrix.year }}
-          path: gold-data/xau_${{ matrix.year }}.csv.gz
+          name: gold-data-${{ matrix.year }}
+          path: gold-data/XAUUSD_M1_${{ matrix.year }}.csv.gz
           retention-days: 7
 
   backtest:
     needs: fetch
-    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 600
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/download-artifact@v4
+
+      - name: Download all cached yearly artifacts
+        uses: actions/download-artifact@v4
         with:
-          pattern: gold-*
+          pattern: gold-data-*
           path: gold-data
           merge-multiple: true
-      - name: Run syntax check
+
+      - name: Run Gold Engine Backtest
         run: |
-          node --check gold/config.mjs
-          node --check gold/indicators.mjs
-          node --check gold/strategies.mjs
-          node --check gold/history.mjs
-      - name: Run Dukascopy historical backtest
-        run: node --max-old-space-size=6144 gold/history.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
+          ls -lh gold-data
+          node gold/backtest.js --data gold-data --out gold-report
+
+      - name: Upload Backtest Report
+        uses: actions/upload-artifact@v4
         with:
           name: gold-report
-          path: gold-data/report.md
-          retention-days: 14
+          path: gold-report
+          retention-days: 30
