@@ -837,6 +837,20 @@ export function createApp(env = process.env) {
   // 24x7 ALERT ENGINE (Upstash Redis REST + rules.json + Telegram commands)
   // ============================================================================
   const useRedis = !!(cfg.redisUrl && cfg.redisToken);
+  let redisWrite = useRedis;
+  let lastRedisWarnAt = 0;
+  let lastScanIST = '';
+  const memDedup = new Set();
+  async function warnRedisWriteFail(cmd, err) {
+    redisWrite = false;
+    const msg = `Redis ${cmd} write failed: ${err}`;
+    console.error(msg);
+    const now = Date.now();
+    if (now - lastRedisWarnAt >= 3600000) {
+      lastRedisWarnAt = now;
+      sendTG(`⚠️ Legend Pro: Redis write fail (${cmd}: ${err}). In-memory dedup fallback active.\nTime: ${istString(now)} IST`).catch(() => {});
+    }
+  }
   async function redisRaw(args) {
     try {
       const res = await fetch(cfg.redisUrl, {
@@ -854,7 +868,12 @@ export function createApp(env = process.env) {
   async function redisCmd(args) {
     if (!useRedis) return null;
     const r = await redisRaw(args);
-    if (!r.ok) console.error(`Redis ${args[0]} failed: ${r.error}`);
+    if (!r.ok) {
+      if (args[0] === 'SET') await warnRedisWriteFail(args[0], r.error);
+      else console.error(`Redis ${args[0]} failed: ${r.error}`);
+    } else if (args[0] === 'SET') {
+      redisWrite = true;
+    }
     return r.ok ? r.result : null;
   }
 
@@ -1092,6 +1111,7 @@ export function createApp(env = process.env) {
       await flushOutbox();
       await syncBinanceTime();
       const now = nowServer();
+      lastScanIST = istString(now);
       await maybeSendScheduledReports(now);
       await trackOpenTrades1m();
       if (state.paused || !rulesData.valid || !rulesData.rules.length) return;
@@ -1131,8 +1151,20 @@ export function createApp(env = process.env) {
 
             const dedupKey = `legend_pro:dedup:${sym}:${rule.strategyId}:${tf}:${sigBar.closeTs}`;
             if (useRedis) {
-              const setOk = await redisCmd(['SET', dedupKey, '1', 'NX', 'EX', String(7 * 86400)]);
-              if (setOk !== 'OK') continue;
+              const r = await redisRaw(['SET', dedupKey, '1', 'NX', 'EX', String(7 * 86400)]);
+              if (!r.ok) {
+                await warnRedisWriteFail('SET', r.error);
+                if (memDedup.has(dedupKey)) continue;
+                memDedup.add(dedupKey);
+                if (memDedup.size > 5000) memDedup.delete(memDedup.values().next().value);
+              } else {
+                redisWrite = true;
+                if (r.result !== 'OK') continue;
+              }
+            } else {
+              if (memDedup.has(dedupKey)) continue;
+              memDedup.add(dedupKey);
+              if (memDedup.size > 5000) memDedup.delete(memDedup.values().next().value);
             }
             candidates.push({ sym, tf, rule, sig, sigBar, meta });
           }
@@ -1363,7 +1395,7 @@ export function createApp(env = process.env) {
   async function route(req, res) {
     await ready;
     const url = new URL(req.url, 'http://x'), path = url.pathname;
-    if (path === '/health') return json(res, 200, { ok: true, timeIST: istString(nowServer()), paperMode: cfg.paperMode, rulesValid: rulesData.valid, rulesCount: rulesData.rules.length, openTrades: state.openTrades.length, redis: useRedis });
+    if (path === '/health') return json(res, 200, { ok: true, timeIST: istString(nowServer()), paperMode: cfg.paperMode, rulesValid: rulesData.valid, rulesCount: rulesData.rules.length, openTrades: state.openTrades.length, redis: useRedis, redisWrite, lastScanIST });
     if (!path.startsWith('/api/')) return serveStatic(res, path);
     if (path === '/api/xauusd-live') {
       const cors = btCorsHeaders(req);
