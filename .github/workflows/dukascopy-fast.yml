@@ -1,0 +1,141 @@
+name: Dukascopy XAUUSD Fast Fetch (IST)
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_year:
+        description: "Start year (e.g. 2003)"
+        required: true
+        default: "2003"
+      end_year:
+        description: "End year (e.g. 2026)"
+        required: true
+        default: "2026"
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        year: [2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+
+    steps:
+      - name: Check year range
+        id: check
+        run: |
+          if [ ${{ matrix.year }} -lt ${{ github.event.inputs.start_year }} ] || [ ${{ matrix.year }} -gt ${{ github.event.inputs.end_year }} ]; then
+            echo "run=false" >> $GITHUB_OUTPUT
+          else
+            echo "run=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Setup Python
+        if: steps.check.outputs.run == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install packages
+        if: steps.check.outputs.run == 'true'
+        run: pip install pandas requests
+
+      - name: Fetch XAUUSD ${{ matrix.year }} (Fast Parallel 1m -> IST)
+        if: steps.check.outputs.run == 'true'
+        env:
+          YEAR: ${{ matrix.year }}
+        run: |
+          python - << 'EOF'
+          import os, lzma, struct, requests
+          import pandas as pd
+          from datetime import datetime, timedelta, timezone
+          from concurrent.futures import ThreadPoolExecutor, as_completed
+
+          year = int(os.environ["YEAR"])
+          instrument = "XAUUSD"
+          point = 1000.0  # Dukascopy XAUUSD price divisor
+
+          start_dt = datetime(year, 1, 1, tzinfo=timezone.utc)
+          now_utc = datetime.now(timezone.utc)
+          end_dt = min(datetime(year, 12, 31, 23, tzinfo=timezone.utc), now_utc)
+
+          # Generate all hours in the year
+          hours = []
+          cur = start_dt
+          while cur <= end_dt:
+              hours.append(cur)
+              cur += timedelta(hours=1)
+
+          session = requests.Session()
+          session.headers.update({"User-Agent": "Mozilla/5.0"})
+
+          def fetch_hour(dt):
+              # Dukascopy month is 0-indexed
+              url = f"https://datafeed.dukascopy.com/datafeed/{instrument}/{dt.year}/{dt.month-1:02d}/{dt.day:02d}/{dt.hour:02d}h_ticks.bi5"
+              try:
+                  r = session.get(url, timeout=10)
+                  if r.status_code != 200 or not r.content:
+                      return None
+                  raw = lzma.decompress(r.content)
+                  if not raw:
+                      return None
+                  ticks = []
+                  # Each tick = 20 bytes: time_ms, ask, bid, ask_vol, bid_vol
+                  for i in range(0, len(raw) - 19, 20):
+                      t_ms, ask, bid, a_vol, b_vol = struct.unpack(">IIIff", raw[i:i+20])
+                      mid = ((ask + bid) / 2.0) / point
+                      vol = a_vol + b_vol
+                      ticks.append((dt + timedelta(milliseconds=t_ms), mid, vol))
+                  if not ticks:
+                      return None
+                  df_t = pd.DataFrame(ticks, columns=["time_utc", "price", "vol"])
+                  df_t = df_t.set_index("time_utc")
+                  ohlc = df_t["price"].resample("1min").ohlc()
+                  ohlc["volume"] = df_t["vol"].resample("1min").sum()
+                  return ohlc.dropna(subset=["open", "high", "low", "close"])
+              except Exception:
+                  return None
+
+          print(f"[{year}] Fetching {len(hours)} hourly files with 16 threads...")
+          frames = []
+          done = 0
+          with ThreadPoolExecutor(max_workers=16) as ex:
+              futures = [ex.submit(fetch_hour, h) for h in hours]
+              for f in as_completed(futures):
+                  res = f.result()
+                  if res is not None and not res.empty:
+                      frames.append(res)
+                  done += 1
+                  if done % 1000 == 0 or done == len(hours):
+                      print(f"[{year}] Progress: {done}/{len(hours)} hours | Valid chunks: {len(frames)}")
+
+          if not frames:
+              print(f"[{year}] No data returned.")
+              raise SystemExit(0)
+
+          df = pd.concat(frames).sort_index()
+          df = df[~df.index.duplicated(keep="first")]
+          df["datetime_ist"] = df.index.tz_convert("Asia/Kolkata").tz_localize(None)
+          df = df.reset_index(drop=True)[["datetime_ist", "open", "high", "low", "close", "volume"]]
+
+          out_file = f"XAUUSD_{year}_1m_IST.csv"
+          df.to_csv(out_file, index=False)
+          print(f"[{year}] SAVED {out_file} ({len(df)} rows)")
+          EOF
+
+      - name: Upload yearly 1m CSV to Release
+        if: steps.check.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="dukascopy-xauusd-ist"
+          FILE="XAUUSD_${{ matrix.year }}_1m_IST.csv"
+          if [ -f "$FILE" ]; then
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Dukascopy XAUUSD IST Data" --notes "Fast parallel fetch (2003-2026)"
+            gh release upload "$TAG" "$FILE" --clobber
+          fi
