@@ -9,11 +9,15 @@ function parseArgs() {
   const args = process.argv.slice(2);
   let dataDir = 'gold-data';
   let outDir = 'gold-report';
+  let only = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--data' && args[i + 1]) dataDir = args[++i];
     if (args[i] === '--out' && args[i + 1]) outDir = args[++i];
+    if (args[i] === '--strategies' && args[i + 1]) {
+      only = args[++i].split(',').map((s) => s.trim()).filter(Boolean);
+    }
   }
-  return { dataDir, outDir };
+  return { dataDir, outDir, only };
 }
 
 function findIndex(headers, keywords) {
@@ -26,7 +30,6 @@ function loadBarsTyped(dataDir) {
     .filter((f) => f.endsWith('.csv.gz'))
     .sort();
 
-  // Pass 1: count rows to allocate exact TypedArrays (zero double-copy)
   let totalRows = 0;
   for (const file of files) {
     const buf = zlib.gunzipSync(fs.readFileSync(path.join(dataDir, file)));
@@ -139,7 +142,7 @@ function saveReport(outDir, results) {
   fs.writeFileSync(path.join(outDir, 'summary.csv'), csvLines.join('\n'));
 }
 
-const { dataDir, outDir } = parseArgs();
+const { dataDir, outDir, only } = parseArgs();
 console.log(`Loading 1m bars from ${dataDir}...`);
 const bars1m = loadBarsTyped(dataDir);
 console.log(`Loaded ${bars1m.ts.length.toLocaleString()} 1m bars (Exact TypedArray).`);
@@ -154,7 +157,10 @@ const timeframes = [
   { label: '1h', mins: 60 },
 ];
 
-const strategies = Object.keys(GOLD_STRATEGIES);
+const allStrategies = Object.keys(GOLD_STRATEGIES);
+const strategies = only ? allStrategies.filter((s) => only.includes(s)) : allStrategies;
+console.log(`Running strategies (${strategies.length}): ${strategies.join(', ')}`);
+
 const results = [];
 
 for (const tf of timeframes) {
