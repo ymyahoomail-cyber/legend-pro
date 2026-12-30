@@ -1,4 +1,4 @@
-# Fetch Dukascopy 1m BID+ASK data for Engine 2 Multi-Asset research (Parallel).
+# Fetch Dukascopy 1m BID+ASK data for Engine 2 Multi-Asset research (Parallel + Live Logs).
 # Zero-delete, new file only. Standard library only.
 import os
 import sys
@@ -6,7 +6,7 @@ import lzma
 import struct
 import gzip
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else "multi-data"
@@ -25,9 +25,9 @@ INSTRUMENTS = [
     ("ETHUSD", "ETHUSD", 10.0, True),
 ]
 
-START_YEAR = int(os.environ.get("START_YEAR", "2021"))
+START_YEAR = int(os.environ.get("START_YEAR", "2023"))
 END_YEAR = int(os.environ.get("END_YEAR", "2026"))
-WORKERS = int(os.environ.get("FETCH_WORKERS", "24"))
+WORKERS = int(os.environ.get("FETCH_WORKERS", "32"))
 
 def fetch_and_decode(args):
     duka_sym, dt, div = args
@@ -37,7 +37,7 @@ def fetch_and_decode(args):
     )
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=5) as resp:
             raw = resp.read()
         if not raw:
             return []
@@ -68,9 +68,9 @@ def fetch_and_decode(args):
 def fetch_instrument(name, duka_sym, div, is_crypto):
     out_path = os.path.join(OUT_DIR, f"{name}_M1.csv.gz")
     if os.path.exists(out_path):
-        print(f"[CACHE] {name} already exists: {out_path}")
+        print(f"[CACHE] {name} already exists: {out_path}", flush=True)
         return
-    print(f"[FETCH] {name} ({duka_sym}) div={div} crypto={is_crypto} {START_YEAR}-{END_YEAR} workers={WORKERS}")
+    print(f"[FETCH] {name} ({duka_sym}) div={div} crypto={is_crypto} {START_YEAR}-{END_YEAR} workers={WORKERS}", flush=True)
 
     tasks = []
     cur = datetime(START_YEAR, 1, 1, 0, 0, tzinfo=timezone.utc)
@@ -81,10 +81,15 @@ def fetch_instrument(name, duka_sym, div, is_crypto):
         cur += timedelta(hours=1)
 
     all_bars = {}
+    total = len(tasks)
+    done = 0
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        for res in ex.map(fetch_and_decode, tasks, chunksize=32):
+        for res in ex.map(fetch_and_decode, tasks, chunksize=64):
             for m_ts, b in res:
                 all_bars[m_ts] = b
+            done += 1
+            if done % 5000 == 0:
+                print(f"   ... {name}: {done}/{total} hours scanned ({len(all_bars)} bars)", flush=True)
 
     sorted_ts = sorted(all_bars.keys())
     samples = []
@@ -97,9 +102,9 @@ def fetch_instrument(name, duka_sym, div, is_crypto):
                 dt_str = datetime.fromtimestamp(m_ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
                 samples.append((m_ts, dt_str, o, bid, ask))
 
-    print(f"[DONE] {name}: {len(sorted_ts)} 1m bars")
+    print(f"[DONE] {name}: {len(sorted_ts)} 1m bars", flush=True)
     for s in samples:
-        print(f"   SAMPLE {name} {s[1]}: mid={s[2]:.5f} bid={s[3]:.5f} ask={s[4]:.5f} spread={s[4]-s[3]:.5f}")
+        print(f"   SAMPLE {name} {s[1]}: mid={s[2]:.5f} bid={s[3]:.5f} ask={s[4]:.5f} spread={s[4]-s[3]:.5f}", flush=True)
 
 if __name__ == "__main__":
     for inst in INSTRUMENTS:
