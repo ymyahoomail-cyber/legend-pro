@@ -28,7 +28,7 @@ jobs:
             --pattern "XAUUSD_*_1m_IST.csv" \
             --dir gold-data
 
-      - name: Convert to XAUUSD_M1_YYYY.csv.gz for backtest.mjs
+      - name: Convert to XAUUSD_M1_YYYY.csv.gz for run-cli.mjs
         run: |
           cd gold-data
           for f in XAUUSD_[0-9][0-9][0-9][0-9]_1m_IST.csv; do
@@ -40,7 +40,7 @@ jobs:
 
       - name: Run Gold Engine Backtest
         run: |
-          node gold/backtest.mjs --data gold-data --out gold-report
+          node gold/run-cli.mjs --data gold-data --out gold-report
 
       - name: Upload Backtest Report
         uses: actions/upload-artifact@v4
