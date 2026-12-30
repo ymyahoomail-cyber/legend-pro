@@ -18,8 +18,7 @@ const MAX_DAILY_SL = 3;
 const PLACEBO_RUNS = 500;
 const SEED = 20261231;
 
-// ASSUMED per-instrument slippage + baseline swap (annualized bps equivalent approximated in price units/night).
-// OANDA live swap rates fluctuate daily; script marks swap as ASSUMED and tests 0 / 1x / 2x stress.
+// ASSUMED per-instrument slippage + baseline swap (OANDA live swap rates vary daily).
 const SPECS = {
   XAGUSD: { crypto: false, slip: 0.015, swapNight: 0.004, defaultSpread: 0.03 },
   WTI:    { crypto: false, slip: 0.020, swapNight: 0.010, defaultSpread: 0.04 },
@@ -147,7 +146,6 @@ function simulate(sym, spec, m, h4, ind, list, costMult = 1, swapMult = 1) {
     const spread = m.sp[i] > 0 ? m.sp[i] : spec.defaultSpread;
     const cost = (spread + spec.slip) * costMult;
     const atrEntry = ind.atr[s.k] || Math.abs(entry * 0.002);
-    // No Gold $2 or 0.5 floor — natural instrument scale
     const risk = Math.max(Math.abs(entry - s.slRef) + atrEntry * 0.5, atrEntry * 0.5, spread * 2);
     let sl = entry - d * risk;
     let result = 'TIME', exit = entry, exitTs = m.ts[i];
@@ -205,17 +203,14 @@ function stats(trades, spanDays = 1) {
 
 function maxConcurrent(trades) {
   const ev = [];
-  for (const t of trades) {
-    ev.push([t.entryTs, 1]);
-    ev.push([t.exitTs, -1]);
-  }
+  for (const t of trades) { ev.push([t.entryTs, 1]); ev.push([t.exitTs, -1]); }
   ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   let cur = 0, mx = 0;
   for (const [, d] of ev) { cur += d; if (cur > mx) mx = cur; }
   return mx;
 }
 
-const allTrades = [], allTrades2x = [], perAsset = [], placeboPools = [];
+const allTrades = [], allTrades2x = [], allSwap0 = [], allSwap2 = [], perAsset = [], placeboPools = [];
 let minTs = Infinity, maxTs = 0;
 
 for (const [sym, spec] of Object.entries(SPECS)) {
@@ -242,6 +237,9 @@ for (const [sym, spec] of Object.entries(SPECS)) {
 
   const trades = simulate(sym, spec, m, h4, ind, list, 1, 1);
   const trades2x = simulate(sym, spec, m, h4, ind, list, 2, 1);
+  const tSw0 = simulate(sym, spec, m, h4, ind, list, 1, 0);
+  const tSw2 = simulate(sym, spec, m, h4, ind, list, 1, 2);
+
   const spanDays = ((m.ts[m.n - 1] - m.ts[0]) / 86400000) * (spec.crypto ? 1 : 5 / 7);
   const st = stats(trades, spanDays);
   const stB = stats(trades.filter((x) => x.d === 1), spanDays);
@@ -249,7 +247,17 @@ for (const [sym, spec] of Object.entries(SPECS)) {
   perAsset.push({ sym, ...st, buyR: stB.avgNetR, buyPF: stB.pf, sellR: stS.avgNetR, sellPF: stS.pf });
   allTrades.push(...trades);
   allTrades2x.push(...trades2x);
-  placeboPools.push({ sym, spec, m, h4, ind, td, buyN: trades.filter((x) => x.d === 1).length, sellN: trades.filter((x) => x.d === -1).length });
+  allSwap0.push(...tSw0);
+  allSwap2.push(...tSw2);
+  placeboPools.push({ sym, spec, m, h4, ind, buyN: trades.filter((x) => x.d === 1).length, sellN: trades.filter((x) => x.d === -1).length });
+}
+
+fs.mkdirSync(OUT, { recursive: true });
+if (!allTrades.length || !Number.isFinite(minTs)) {
+  const errMd = `# Engine 2 Step G\n**NO TRADES / DATA MISSING** — check fetch_multi.py logs.`;
+  fs.writeFileSync(path.join(OUT, 'stepg.md'), errMd);
+  console.log(errMd);
+  process.exit(0);
 }
 
 const totalSpanDays = ((maxTs - minTs) / 86400000) * (5 / 7);
@@ -257,6 +265,8 @@ const pooled = stats(allTrades, totalSpanDays);
 const pooledB = stats(allTrades.filter((x) => x.d === 1), totalSpanDays);
 const pooledS = stats(allTrades.filter((x) => x.d === -1), totalSpanDays);
 const pooled2x = stats(allTrades2x, totalSpanDays);
+const pSw0 = stats(allSwap0, totalSpanDays);
+const pSw2 = stats(allSwap2, totalSpanDays);
 const maxOpen = maxConcurrent(allTrades);
 
 const plusInst = perAsset.filter((a) => a.avgNetR > 0).length;
@@ -280,7 +290,6 @@ const posYearPct = yMap.size ? +((100 * posY) / yMap.size).toFixed(1) : 0;
 const sortedR = allTrades.map((x) => x.netR).sort((a, b) => b - a);
 const exTop5R = sortedR.length > 5 ? +sortedR.slice(5).reduce((a, b) => a + b, 0).toFixed(2) : 0;
 
-// 500x Random-entry placebo (same BUY/SELL mix per asset, fixed seed)
 const rng = mulberry32(SEED);
 const pScores = [];
 for (let r = 0; r < PLACEBO_RUNS; r++) {
@@ -311,10 +320,9 @@ const pass =
   exTop5R > 0 && pooled2x.avgNetR > 0 &&
   placeboPct >= 95 ? 'PASS' : 'FAIL';
 
-fs.mkdirSync(OUT, { recursive: true });
 const md = [
   `# Engine 2 Multi-Asset Research Report (Step G)`,
-  `**VERDICT: ${pass}** | Swap rates: **ASSUMED** (0 / 1x / 2x stress ready; OANDA live rates vary daily).`,
+  `**VERDICT: ${pass}** | Swap rates: **ASSUMED** (OANDA live rates vary daily).`,
   `Frozen: \`4h G7_EMA_PULLBACK + dtrend + ATR 3.0 trail\`, BUY & SELL, NY 17:00 (DST), hold 15d.`,
   ``,
   `## Pooled (excluding XAUUSD)`,
@@ -323,6 +331,7 @@ const md = [
   `* BUY: avgNetR **${pooledB.avgNetR}**, PF **${pooledB.pf}** | SELL: avgNetR **${pooledS.avgNetR}**, PF **${pooledS.pf}**`,
   `* Plus Instruments: **${plusInstPct}%** | Plus Years: **${posYearPct}%** | ExTop5R: **${exTop5R}R**`,
   `* 2x Cost avgNetR: **${pooled2x.avgNetR}** | Placebo (500x same B/S mix): **${placeboPct} percentile**`,
+  `* Swap Stress (ASSUMED): 0x = **${pSw0.avgNetR}R (PF ${pSw0.pf})** | 1x = **${pooled.avgNetR}R (PF ${pooled.pf})** | 2x = **${pSw2.avgNetR}R (PF ${pSw2.pf})**`,
   ``,
   `## Per Instrument`,
   `| Symbol | Trades | /day | avgNetR | PF | MaxDD | BUY R | BUY PF | SELL R | SELL PF |`,
