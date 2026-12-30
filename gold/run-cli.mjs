@@ -50,7 +50,6 @@ function loadBarsFromGz(dataDir) {
     if (idxL < 0) idxL = headers.indexOf('l');
     if (idxC < 0) idxC = headers.indexOf('c');
 
-    // Fallback: standard OHLCV positional layout (time, open, high, low, close)
     if ((idxTs < 0 || idxO < 0 || idxH < 0 || idxL < 0 || idxC < 0) && headers.length >= 5) {
       idxTs = 0;
       idxO = 1;
@@ -128,20 +127,25 @@ for (const tf of timeframes) {
   console.log(`${tf.label} bars: ${barsTF.length.toLocaleString()}`);
 
   for (const name of strategies) {
-    const stats = runBacktest(barsTF, bars1m, name, { ctcUsd: 3.0, targetR: 1.0 });
-    const row = { timeframe: tf.label, strategy: name, ...stats };
-    results.push(row);
-    console.log(`[${tf.label}] ${name}:`, JSON.stringify(stats));
+    try {
+      const stats = runBacktest(barsTF, bars1m, name, { ctcUsd: 3.0, targetR: 1.0 });
+      const row = { timeframe: tf.label, strategy: name, ...stats, error: '' };
+      results.push(row);
+      console.log(`[${tf.label}] ${name}:`, JSON.stringify(stats));
+    } catch (err) {
+      console.error(`[${tf.label}] ${name} FAILED: ${err.message}`);
+      results.push({ timeframe: tf.label, strategy: name, error: err.message });
+    }
   }
 }
 
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(results, null, 2));
 
-const csvHeaders = Object.keys(results[0] || {});
+const csvHeaders = Array.from(new Set(results.flatMap((r) => Object.keys(r))));
 const csvLines = [
   csvHeaders.join(','),
-  ...results.map((r) => csvHeaders.map((k) => r[k]).join(',')),
+  ...results.map((r) => csvHeaders.map((k) => r[k] ?? '').join(',')),
 ];
 fs.writeFileSync(path.join(outDir, 'summary.csv'), csvLines.join('\n'));
 console.log(`Saved report to ${outDir}/summary.json and ${outDir}/summary.csv`);
