@@ -4,74 +4,42 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  fetch:
-    runs-on: ubuntu-latest
-    timeout-minutes: 600
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        year: [2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Check Release cache or Fetch Dukascopy (${{ matrix.year }})
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p gold-data
-          FILE="XAUUSD_M1_${{ matrix.year }}.csv.gz"
-          RELEASE_TAG="gold-data"
-
-          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --title "Gold Data Cache" --notes "Dukascopy M1 XAUUSD yearly CSV.gz cache"
-
-          if gh release download "$RELEASE_TAG" -p "$FILE" -D gold-data >/dev/null 2>&1; then
-            echo "Cache HIT: $FILE mil gayi."
-          else
-            echo "Cache MISS: Dukascopy se ${{ matrix.year }} fetch ho raha hai..."
-            python3 gold/fetch_dukascopy.py ${{ matrix.year }}
-            if [ -f "gold-data/$FILE" ]; then
-              gh release upload "$RELEASE_TAG" "gold-data/$FILE" --clobber
-            elif [ -f "$FILE" ]; then
-              mv "$FILE" "gold-data/$FILE"
-              gh release upload "$RELEASE_TAG" "gold-data/$FILE" --clobber
-            fi
-          fi
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gold-data-${{ matrix.year }}
-          path: gold-data/XAUUSD_M1_${{ matrix.year }}.csv.gz
-          retention-days: 7
-
   backtest:
-    needs: fetch
     runs-on: ubuntu-latest
-    timeout-minutes: 600
+    timeout-minutes: 60
+
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
 
-      - name: Download all cached yearly artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: gold-data-*
-          path: gold-data
-          merge-multiple: true
+      - name: Download verified 2003-2026 1m IST CSVs from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p gold-data
+          gh release download "dukascopy-xauusd-ist" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "XAUUSD_*_1m_IST.csv" \
+            --dir gold-data
+
+      - name: Convert to XAUUSD_M1_YYYY.csv.gz for backtest.js
+        run: |
+          cd gold-data
+          for f in XAUUSD_[0-9][0-9][0-9][0-9]_1m_IST.csv; do
+            YEAR=$(echo "$f" | cut -d'_' -f2)
+            gzip -c "$f" > "XAUUSD_M1_${YEAR}.csv.gz"
+            rm -f "$f"
+          done
+          ls -lh
 
       - name: Run Gold Engine Backtest
         run: |
-          ls -lh gold-data
           node gold/backtest.js --data gold-data --out gold-report
 
       - name: Upload Backtest Report
