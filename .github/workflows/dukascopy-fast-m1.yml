@@ -1,0 +1,88 @@
+name: Dukascopy XAUUSD Fast M1 (Fix Missing)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch_m1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        year: [2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2015, 2016, 2021, 2024, 2025, 2026]
+
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pandas
+        run: pip install pandas
+
+      - name: Fetch XAUUSD ${{ matrix.year }} M1 via dukascopy-node
+        env:
+          YEAR: ${{ matrix.year }}
+        run: |
+          FROM="${YEAR}-01-01"
+          NOW_Y=$(date -u +%Y)
+          if [ "$YEAR" -eq "$NOW_Y" ]; then
+            TO=$(date -u +%Y-%m-%d)
+          else
+            TO="${YEAR}-12-31"
+          fi
+          npx -y dukascopy-node \
+            -i xauusd \
+            -from "$FROM" \
+            -to "$TO" \
+            -t m1 \
+            -f csv \
+            -dir ./raw \
+            -fn "raw_${YEAR}" \
+            -r 3 \
+            -p 1000
+
+      - name: Convert UTC to IST & format CSV
+        env:
+          YEAR: ${{ matrix.year }}
+        run: |
+          python - << 'EOF'
+          import os, glob
+          import pandas as pd
+
+          year = os.environ["YEAR"]
+          files = glob.glob(f"raw/raw_{year}*.csv")
+          if not files:
+              raise SystemExit(f"No file downloaded for {year}")
+
+          df = pd.read_csv(files[0])
+          ts_col = "timestamp" if "timestamp" in df.columns else df.columns[0]
+          df["datetime_ist"] = pd.to_datetime(df[ts_col], unit="ms", utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
+          df = df.rename(columns={"vol": "volume"})
+          cols = ["datetime_ist", "open", "high", "low", "close", "volume"]
+          df = df[cols].drop_duplicates(subset=["datetime_ist"]).sort_values("datetime_ist")
+
+          out_file = f"XAUUSD_{year}_1m_IST.csv"
+          df.to_csv(out_file, index=False)
+          print(f"[{year}] SAVED {out_file} ({len(df)} rows)")
+          EOF
+
+      - name: Upload yearly 1m CSV to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="dukascopy-xauusd-ist"
+          FILE="XAUUSD_${{ matrix.year }}_1m_IST.csv"
+          if [ -f "$FILE" ]; then
+            gh release upload "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" --clobber
+          fi
