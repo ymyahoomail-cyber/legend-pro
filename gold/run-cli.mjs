@@ -26,11 +26,21 @@ function loadBarsTyped(dataDir) {
     .filter((f) => f.endsWith('.csv.gz'))
     .sort();
 
-  const tsArr = [];
-  const oArr = [];
-  const hArr = [];
-  const lArr = [];
-  const cArr = [];
+  // Pass 1: count rows to allocate exact TypedArrays (zero double-copy)
+  let totalRows = 0;
+  for (const file of files) {
+    const buf = zlib.gunzipSync(fs.readFileSync(path.join(dataDir, file)));
+    let lines = 0;
+    for (let i = 0; i < buf.length; i++) if (buf[i] === 10) lines++;
+    if (lines > 1) totalRows += lines;
+  }
+
+  const ts = new Float64Array(totalRows);
+  const o = new Float32Array(totalRows);
+  const h = new Float32Array(totalRows);
+  const l = new Float32Array(totalRows);
+  const c = new Float32Array(totalRows);
+  let ptr = 0;
 
   for (let fi = 0; fi < files.length; fi++) {
     const file = files[fi];
@@ -44,7 +54,7 @@ function loadBarsTyped(dataDir) {
       console.log(`Row 1:  ${lines[1]}`);
     }
 
-    const headers = lines[0].toLowerCase().replace(/^\uFEFF/, '').split(',').map((h) => h.trim());
+    const headers = lines[0].toLowerCase().replace(/^\uFEFF/, '').split(',').map((s) => s.trim());
     let idxTs = findIndex(headers, ['timestamp', 'datetime', 'time', 'date', 'ts', 'opents', 'ist']);
     let idxO = findIndex(headers, ['open']);
     let idxH = findIndex(headers, ['high']);
@@ -73,25 +83,26 @@ function loadBarsTyped(dataDir) {
         openTs = Date.parse(iso.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(iso) ? iso : iso + '+05:30');
       }
       if (Number.isNaN(openTs)) continue;
-      const o = parseFloat(cols[idxO]);
-      const h = parseFloat(cols[idxH]);
-      const l = parseFloat(cols[idxL]);
-      const c = parseFloat(cols[idxC]);
-      if (Number.isNaN(o) || Number.isNaN(h) || Number.isNaN(l) || Number.isNaN(c)) continue;
-      tsArr.push(openTs);
-      oArr.push(o);
-      hArr.push(h);
-      lArr.push(l);
-      cArr.push(c);
+      const vo = parseFloat(cols[idxO]);
+      const vh = parseFloat(cols[idxH]);
+      const vl = parseFloat(cols[idxL]);
+      const vc = parseFloat(cols[idxC]);
+      if (Number.isNaN(vo) || Number.isNaN(vh) || Number.isNaN(vl) || Number.isNaN(vc)) continue;
+      ts[ptr] = openTs;
+      o[ptr] = vo;
+      h[ptr] = vh;
+      l[ptr] = vl;
+      c[ptr] = vc;
+      ptr++;
     }
   }
 
   return {
-    ts: Float64Array.from(tsArr),
-    o: Float32Array.from(oArr),
-    h: Float32Array.from(hArr),
-    l: Float32Array.from(lArr),
-    c: Float32Array.from(cArr),
+    ts: ts.subarray(0, ptr),
+    o: o.subarray(0, ptr),
+    h: h.subarray(0, ptr),
+    l: l.subarray(0, ptr),
+    c: c.subarray(0, ptr),
   };
 }
 
@@ -131,7 +142,7 @@ function saveReport(outDir, results) {
 const { dataDir, outDir } = parseArgs();
 console.log(`Loading 1m bars from ${dataDir}...`);
 const bars1m = loadBarsTyped(dataDir);
-console.log(`Loaded ${bars1m.ts.length.toLocaleString()} 1m bars (TypedArray).`);
+console.log(`Loaded ${bars1m.ts.length.toLocaleString()} 1m bars (Exact TypedArray).`);
 
 if (!bars1m.ts.length) {
   console.error('No bars loaded! Check CSV headers in gold-data.');
