@@ -53,6 +53,16 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=3072"
         run: node gold/step-e.mjs --data gold-data --out gold-report
 
+      - name: Step E2 hero check
+        env:
+          NODE_OPTIONS: "--max-old-space-size=3072"
+        run: node gold/step-e2.mjs --data gold-data --out gold-report
+
+      - name: Step F MTF
+        env:
+          NODE_OPTIONS: "--max-old-space-size=3072"
+        run: node gold/step-f.mjs --data gold-data --out gold-report
+
       - name: Upload Backtest Report
         if: always()
         uses: actions/upload-artifact@v4
