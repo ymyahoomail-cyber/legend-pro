@@ -2,7 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import { runBacktest } from './backtest.mjs';
-import { GOLD_STRATEGIES } from './strategies.mjs';
+import { buildAllIndicators } from './indicators.mjs';
+import { GOLD_STRATEGIES, precomputeDWM } from './strategies.mjs';
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -19,13 +20,18 @@ function findIndex(headers, keywords) {
   return headers.findIndex((h) => keywords.some((k) => h === k || h.includes(k)));
 }
 
-function loadBarsFromGz(dataDir) {
+function loadBarsTyped(dataDir) {
   const files = fs
     .readdirSync(dataDir)
     .filter((f) => f.endsWith('.csv.gz'))
     .sort();
 
-  const bars = [];
+  const tsArr = [];
+  const oArr = [];
+  const hArr = [];
+  const lArr = [];
+  const cArr = [];
+
   for (let fi = 0; fi < files.length; fi++) {
     const file = files[fi];
     const raw = zlib.gunzipSync(fs.readFileSync(path.join(dataDir, file))).toString('utf8');
@@ -53,7 +59,6 @@ function loadBarsFromGz(dataDir) {
     if ((idxTs < 0 || idxO < 0 || idxH < 0 || idxL < 0 || idxC < 0) && headers.length >= 5) {
       idxTs = 0; idxO = 1; idxH = 2; idxL = 3; idxC = 4;
     }
-
     if (idxTs < 0 || idxO < 0 || idxH < 0 || idxL < 0 || idxC < 0) continue;
 
     for (let i = 1; i < lines.length; i++) {
@@ -72,27 +77,40 @@ function loadBarsFromGz(dataDir) {
       const h = parseFloat(cols[idxH]);
       const l = parseFloat(cols[idxL]);
       const c = parseFloat(cols[idxC]);
-      if ([o, h, l, c].some((v) => Number.isNaN(v))) continue;
-      bars.push({ openTs, o, h, l, c });
+      if (Number.isNaN(o) || Number.isNaN(h) || Number.isNaN(l) || Number.isNaN(c)) continue;
+      tsArr.push(openTs);
+      oArr.push(o);
+      hArr.push(h);
+      lArr.push(l);
+      cArr.push(c);
     }
   }
-  bars.sort((a, b) => a.openTs - b.openTs);
-  return bars;
+
+  return {
+    ts: Float64Array.from(tsArr),
+    o: Float32Array.from(oArr),
+    h: Float32Array.from(hArr),
+    l: Float32Array.from(lArr),
+    c: Float32Array.from(cArr),
+  };
 }
 
-function resampleBars(bars1m, tfMinutes) {
+function resampleTyped(bars1m, tfMinutes) {
   const bucketMs = tfMinutes * 60000;
   const out = [];
   let cur = null;
-  for (const b of bars1m) {
-    const bucket = Math.floor(b.openTs / bucketMs) * bucketMs;
+  const n = bars1m.ts.length;
+  for (let i = 0; i < n; i++) {
+    const t = bars1m.ts[i];
+    const bucket = Math.floor(t / bucketMs) * bucketMs;
+    const o = bars1m.o[i], h = bars1m.h[i], l = bars1m.l[i], c = bars1m.c[i];
     if (!cur || cur.openTs !== bucket) {
       if (cur) out.push(cur);
-      cur = { openTs: bucket, closeTs: bucket + bucketMs, o: b.o, h: b.h, l: b.l, c: b.c };
+      cur = { openTs: bucket, closeTs: bucket + bucketMs, o, h, l, c };
     } else {
-      if (b.h > cur.h) cur.h = b.h;
-      if (b.l < cur.l) cur.l = b.l;
-      cur.c = b.c;
+      if (h > cur.h) cur.h = h;
+      if (l < cur.l) cur.l = l;
+      cur.c = c;
     }
   }
   if (cur) out.push(cur);
@@ -112,10 +130,10 @@ function saveReport(outDir, results) {
 
 const { dataDir, outDir } = parseArgs();
 console.log(`Loading 1m bars from ${dataDir}...`);
-const bars1m = loadBarsFromGz(dataDir);
-console.log(`Loaded ${bars1m.length.toLocaleString()} 1m bars.`);
+const bars1m = loadBarsTyped(dataDir);
+console.log(`Loaded ${bars1m.ts.length.toLocaleString()} 1m bars (TypedArray).`);
 
-if (!bars1m.length) {
+if (!bars1m.ts.length) {
   console.error('No bars loaded! Check CSV headers in gold-data.');
   process.exit(1);
 }
@@ -130,12 +148,15 @@ const results = [];
 
 for (const tf of timeframes) {
   console.log(`Resampling to ${tf.label}...`);
-  const barsTF = resampleBars(bars1m, tf.mins);
+  const barsTF = resampleTyped(bars1m, tf.mins);
   console.log(`${tf.label} bars: ${barsTF.length.toLocaleString()}`);
+
+  const ind = buildAllIndicators(barsTF);
+  const dwm = precomputeDWM(barsTF);
 
   for (const name of strategies) {
     try {
-      const stats = runBacktest(barsTF, bars1m, name, { ctcUsd: 3.0, targetR: 1.0 });
+      const stats = runBacktest(barsTF, bars1m, name, { ctcUsd: 3.0, targetR: 1.0, ind, dwm });
       const row = { timeframe: tf.label, strategy: name, ...stats, error: '' };
       results.push(row);
       console.log(`[${tf.label}] ${name}:`, JSON.stringify(stats));
