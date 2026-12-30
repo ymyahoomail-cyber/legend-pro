@@ -43,6 +43,11 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=3072"
         run: node gold/run-cli.mjs --data gold-data --out gold-report
 
+      - name: Step D accuracy report
+        env:
+          NODE_OPTIONS: "--max-old-space-size=3072"
+        run: node gold/step-d.mjs --data gold-data --out gold-report
+
       - name: Upload Backtest Report
         if: always()
         uses: actions/upload-artifact@v4
