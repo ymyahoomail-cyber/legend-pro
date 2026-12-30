@@ -2,16 +2,20 @@ import { GOLD_CONFIG, getISTDayKey, isWeekendIST } from './config.mjs';
 import { buildAllIndicators } from './indicators.mjs';
 import { GOLD_STRATEGIES, precomputeDWM } from './strategies.mjs';
 
-export function runBacktest(barsTF, bars1m, strategyName, { ctcUsd = 3.0, targetR = 1.0 } = {}) {
+export function runBacktest(barsTF, bars1m, strategyName, { ctcUsd = 3.0, targetR = 1.0, ind = null, dwm = null } = {}) {
   const fn = GOLD_STRATEGIES[strategyName];
   if (!fn) throw new Error(`Unknown strategy: ${strategyName}`);
-  const ind = buildAllIndicators(barsTF);
-  const dwm = precomputeDWM(barsTF);
+  const _ind = ind || buildAllIndicators(barsTF);
+  const _dwm = dwm || precomputeDWM(barsTF);
   const cost = GOLD_CONFIG.spreadUsd + GOLD_CONFIG.slippageUsd;
   const trades = [];
   const slByDay = new Map();
   let busyUntil = 0;
-  let mPtr = 0; // Fast pointer instead of scanning from 0 every time
+  let mPtr = 0;
+
+  // Support both TypedArray bundle and normal array
+  const isTyped = !!bars1m.ts;
+  const mLen = isTyped ? bars1m.ts.length : bars1m.length;
 
   for (let k = 125; k < barsTF.length - 1; k++) {
     const bar = barsTF[k];
@@ -20,11 +24,11 @@ export function runBacktest(barsTF, bars1m, strategyName, { ctcUsd = 3.0, target
     const dayKey = getISTDayKey(bar.closeTs);
     if ((slByDay.get(dayKey) || 0) >= GOLD_CONFIG.maxDailySL) continue;
 
-    const sig = fn(barsTF, k, ind, dwm);
+    const sig = fn(barsTF, k, _ind, _dwm);
     if (!sig) continue;
 
-    const entry = barsTF[k + 1].o; // Next candle open (no future leak)
-    const atrVal = Math.max(ind.atr[k], 0.5);
+    const entry = barsTF[k + 1].o;
+    const atrVal = Math.max(_ind.atr[k], 0.5);
     const structDist = Math.abs(entry - sig.slRef);
     const risk = Math.max(structDist + atrVal * 0.5, 2.0);
     const dir = sig.side === 'BUY' ? 1 : -1;
@@ -36,24 +40,39 @@ export function runBacktest(barsTF, bars1m, strategyName, { ctcUsd = 3.0, target
     let hit3 = false, hit4 = false, ctcActive = false;
     let outcome = 'EXPIRED', exitPrice = entry, exitTs = bar.closeTs + GOLD_CONFIG.maxHoldMinutes * 60000;
 
-    // Move pointer forward to bar.closeTs
-    while (mPtr < bars1m.length && bars1m[mPtr].openTs < bar.closeTs) {
-      mPtr++;
-    }
-
-    const deadline = bar.closeTs + GOLD_CONFIG.maxHoldMinutes * 60000;
-    for (let j = mPtr; j < bars1m.length; j++) {
-      const m = bars1m[j];
-      if (m.openTs >= deadline) { exitPrice = m.c; exitTs = m.closeTs; break; }
-      const slHit = dir === 1 ? m.l <= sl : m.h >= sl;
-      if (slHit) { outcome = ctcActive ? 'CTC' : 'SL'; exitPrice = sl; exitTs = m.closeTs; break; }
-      if (dir === 1 ? m.h >= entry + 3 : m.l <= entry - 3) hit3 = true;
-      if (dir === 1 ? m.h >= entry + 4 : m.l <= entry - 4) hit4 = true;
-      if (!ctcActive && ctcLevel !== null && (dir === 1 ? m.h >= ctcLevel : m.l <= ctcLevel)) {
-        ctcActive = true;
-        sl = entry;
+    if (isTyped) {
+      while (mPtr < mLen && bars1m.ts[mPtr] < bar.closeTs) mPtr++;
+      const deadline = bar.closeTs + GOLD_CONFIG.maxHoldMinutes * 60000;
+      for (let j = mPtr; j < mLen; j++) {
+        const ts = bars1m.ts[j];
+        if (ts >= deadline) { exitPrice = bars1m.c[j]; exitTs = ts + 60000; break; }
+        const h = bars1m.h[j], l = bars1m.l[j];
+        const slHit = dir === 1 ? l <= sl : h >= sl;
+        if (slHit) { outcome = ctcActive ? 'CTC' : 'SL'; exitPrice = sl; exitTs = ts + 60000; break; }
+        if (dir === 1 ? h >= entry + 3 : l <= entry - 3) hit3 = true;
+        if (dir === 1 ? h >= entry + 4 : l <= entry - 4) hit4 = true;
+        if (!ctcActive && ctcLevel !== null && (dir === 1 ? h >= ctcLevel : l <= ctcLevel)) {
+          ctcActive = true;
+          sl = entry;
+        }
+        if (dir === 1 ? h >= target : l <= target) { outcome = 'TARGET'; exitPrice = target; exitTs = ts + 60000; break; }
       }
-      if (dir === 1 ? m.h >= target : m.l <= target) { outcome = 'TARGET'; exitPrice = target; exitTs = m.closeTs; break; }
+    } else {
+      while (mPtr < mLen && bars1m[mPtr].openTs < bar.closeTs) mPtr++;
+      const deadline = bar.closeTs + GOLD_CONFIG.maxHoldMinutes * 60000;
+      for (let j = mPtr; j < mLen; j++) {
+        const m = bars1m[j];
+        if (m.openTs >= deadline) { exitPrice = m.c; exitTs = m.openTs + 60000; break; }
+        const slHit = dir === 1 ? m.l <= sl : m.h >= sl;
+        if (slHit) { outcome = ctcActive ? 'CTC' : 'SL'; exitPrice = sl; exitTs = m.openTs + 60000; break; }
+        if (dir === 1 ? m.h >= entry + 3 : m.l <= entry - 3) hit3 = true;
+        if (dir === 1 ? m.h >= entry + 4 : m.l <= entry - 4) hit4 = true;
+        if (!ctcActive && ctcLevel !== null && (dir === 1 ? m.h >= ctcLevel : m.l <= ctcLevel)) {
+          ctcActive = true;
+          sl = entry;
+        }
+        if (dir === 1 ? m.h >= target : m.l <= target) { outcome = 'TARGET'; exitPrice = target; exitTs = m.openTs + 60000; break; }
+      }
     }
 
     busyUntil = exitTs;
