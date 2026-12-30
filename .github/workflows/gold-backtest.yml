@@ -39,10 +39,13 @@ jobs:
           ls -lh
 
       - name: Run Gold Engine Backtest
+        env:
+          NODE_OPTIONS: "--max-old-space-size=6144"
         run: |
           node gold/run-cli.mjs --data gold-data --out gold-report
 
       - name: Upload Backtest Report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gold-report
