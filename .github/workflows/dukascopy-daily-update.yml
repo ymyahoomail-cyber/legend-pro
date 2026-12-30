@@ -1,0 +1,116 @@
+name: Dukascopy XAUUSD Daily Update (IST)
+
+on:
+  schedule:
+    - cron: "30 22 * * *" # Roz raat 10:30 PM UTC (4:00 AM IST)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  daily_update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pandas
+        run: pip install pandas
+
+      - name: Download existing current-year 1m CSV from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="dukascopy-xauusd-ist"
+          YEAR=$(date -u +%Y)
+          echo "YEAR=$YEAR" >> $GITHUB_ENV
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "XAUUSD_${YEAR}_1m_IST.csv" \
+            --dir . || true
+
+      - name: Fetch recent 5 days M1 via dukascopy-node
+        run: |
+          FROM=$(date -u -d "5 days ago" +%Y-%m-%d)
+          TO=$(date -u +%Y-%m-%d)
+          echo "Fetching from $FROM to $TO"
+          npx -y dukascopy-node \
+            -i xauusd \
+            -from "$FROM" \
+            -to "$TO" \
+            -t m1 \
+            -p bid \
+            -f csv \
+            -v \
+            -dir ./raw \
+            -fn "recent_m1" \
+            -r 3
+
+      - name: Merge recent M1 into current-year CSV (IST)
+        run: |
+          python - << 'EOF'
+          import os, glob
+          import pandas as pd
+
+          year = os.environ["YEAR"]
+          yearly_file = f"XAUUSD_{year}_1m_IST.csv"
+          raw_files = glob.glob("raw/recent_m1*.csv")
+          if not raw_files:
+              raise SystemExit("No recent M1 file downloaded")
+
+          new_df = pd.read_csv(raw_files[0])
+          new_df.columns = [c.strip().lower() for c in new_df.columns]
+          ts_col = "timestamp" if "timestamp" in new_df.columns else new_df.columns[0]
+          new_df["datetime_ist"] = (
+              pd.to_datetime(new_df[ts_col], unit="ms", utc=True)
+              .dt.tz_convert("Asia/Kolkata")
+              .dt.tz_localize(None)
+          )
+          if "vol" in new_df.columns and "volume" not in new_df.columns:
+              new_df = new_df.rename(columns={"vol": "volume"})
+          if "volume" not in new_df.columns:
+              new_df["volume"] = 0.0
+
+          cols = ["datetime_ist", "open", "high", "low", "close", "volume"]
+          new_df = new_df[cols]
+          new_df = new_df[new_df["datetime_ist"].dt.year == int(year)]
+
+          if os.path.exists(yearly_file):
+              old_df = pd.read_csv(yearly_file)
+              old_df["datetime_ist"] = pd.to_datetime(old_df["datetime_ist"])
+              merged = pd.concat([old_df[cols], new_df], ignore_index=True)
+          else:
+              merged = new_df
+
+          merged = (
+              merged.drop_duplicates(subset=["datetime_ist"], keep="last")
+              .sort_values("datetime_ist")
+              .reset_index(drop=True)
+          )
+          merged.to_csv(yearly_file, index=False)
+          print(f"[{year}] UPDATED {yearly_file} ({len(merged)} rows)")
+          EOF
+
+      - name: Upload updated current-year 1m CSV to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="dukascopy-xauusd-ist"
+          FILE="XAUUSD_${YEAR}_1m_IST.csv"
+          gh release upload "$TAG" "$FILE" --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Trigger Resample All Timeframes (IST)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run dukascopy-resample-ist.yml --repo "$GITHUB_REPOSITORY"
