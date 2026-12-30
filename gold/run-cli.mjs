@@ -1,0 +1,119 @@
+import fs from 'fs';
+import path from 'path';
+import zlib from 'zlib';
+import { runBacktest } from './backtest.mjs';
+import { GOLD_STRATEGIES } from './strategies.mjs';
+
+function parseArgs() {
+  const args = process.argv.slice(2);
+  let dataDir = 'gold-data';
+  let outDir = 'gold-report';
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--data' && args[i + 1]) dataDir = args[++i];
+    if (args[i] === '--out' && args[i + 1]) outDir = args[++i];
+  }
+  return { dataDir, outDir };
+}
+
+function loadBarsFromGz(dataDir) {
+  const files = fs
+    .readdirSync(dataDir)
+    .filter((f) => f.endsWith('.csv.gz'))
+    .sort();
+
+  const bars = [];
+  for (const file of files) {
+    const raw = zlib.gunzipSync(fs.readFileSync(path.join(dataDir, file))).toString('utf8');
+    const lines = raw.split(/\r?\n/);
+    if (lines.length < 2) continue;
+
+    const headers = lines[0].toLowerCase().split(',').map((h) => h.trim());
+    const idxTs = headers.findIndex((h) => ['timestamp', 'datetime', 'time', 'date', 'ts', 'opents'].includes(h));
+    const idxO = headers.findIndex((h) => ['open', 'o'].includes(h));
+    const idxH = headers.findIndex((h) => ['high', 'h'].includes(h));
+    const idxL = headers.findIndex((h) => ['low', 'l'].includes(h));
+    const idxC = headers.findIndex((h) => ['close', 'c'].includes(h));
+    if (idxTs < 0 || idxO < 0 || idxH < 0 || idxL < 0 || idxC < 0) continue;
+
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      const cols = line.split(',');
+      const rawTs = cols[idxTs].trim();
+      let openTs = Number(rawTs);
+      if (Number.isNaN(openTs)) {
+        openTs = Date.parse(rawTs.replace(' ', 'T') + '+05:30');
+      }
+      if (Number.isNaN(openTs)) continue;
+      const o = parseFloat(cols[idxO]);
+      const h = parseFloat(cols[idxH]);
+      const l = parseFloat(cols[idxL]);
+      const c = parseFloat(cols[idxC]);
+      if ([o, h, l, c].some((v) => Number.isNaN(v))) continue;
+      bars.push({ openTs, closeTs: openTs + 60000, o, h, l, c });
+    }
+  }
+  bars.sort((a, b) => a.openTs - b.openTs);
+  return bars;
+}
+
+function resampleBars(bars1m, tfMinutes) {
+  const bucketMs = tfMinutes * 60000;
+  const out = [];
+  let cur = null;
+  for (const b of bars1m) {
+    const bucket = Math.floor(b.openTs / bucketMs) * bucketMs;
+    if (!cur || cur.openTs !== bucket) {
+      if (cur) out.push(cur);
+      cur = { openTs: bucket, closeTs: bucket + bucketMs, o: b.o, h: b.h, l: b.l, c: b.c };
+    } else {
+      if (b.h > cur.h) cur.h = b.h;
+      if (b.l < cur.l) cur.l = b.l;
+      cur.c = b.c;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+const { dataDir, outDir } = parseArgs();
+console.log(`Loading 1m bars from ${dataDir}...`);
+const bars1m = loadBarsFromGz(dataDir);
+console.log(`Loaded ${bars1m.length.toLocaleString()} 1m bars.`);
+
+if (!bars1m.length) {
+  console.error('No bars loaded! Check CSV headers in gold-data.');
+  process.exit(1);
+}
+
+const timeframes = [
+  { label: '15m', mins: 15 },
+  { label: '1h', mins: 60 },
+];
+
+const strategies = Object.keys(GOLD_STRATEGIES);
+const results = [];
+
+for (const tf of timeframes) {
+  console.log(`Resampling to ${tf.label}...`);
+  const barsTF = resampleBars(bars1m, tf.mins);
+  console.log(`${tf.label} bars: ${barsTF.length.toLocaleString()}`);
+
+  for (const name of strategies) {
+    const stats = runBacktest(barsTF, bars1m, name, { ctcUsd: 3.0, targetR: 1.0 });
+    const row = { timeframe: tf.label, strategy: name, ...stats };
+    results.push(row);
+    console.log(`[${tf.label}] ${name}:`, JSON.stringify(stats));
+  }
+}
+
+fs.mkdirSync(outDir, { recursive: true });
+fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(results, null, 2));
+
+const csvHeaders = Object.keys(results[0] || {});
+const csvLines = [
+  csvHeaders.join(','),
+  ...results.map((r) => csvHeaders.map((k) => r[k]).join(',')),
+];
+fs.writeFileSync(path.join(outDir, 'summary.csv'), csvLines.join('\n'));
+console.log(`Saved report to ${outDir}/summary.json and ${outDir}/summary.csv`);
