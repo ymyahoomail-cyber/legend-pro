@@ -12,13 +12,12 @@ const DATA = arg('--data', 'gold-data'), OUT = arg('--out', 'gold-report');
 
 const BASE_COST = 0.45;
 const COSTS = [0.30, 0.45, 0.80];
-const SWAP_STRESS = [0, 0.30, 0.60]; // $/oz per night (strict: calendar nights held)
+const SWAP_STRESS = [0, 0.30, 0.60];
 const ATR_MULTS = [2.5, 3.0, 3.5];
-const HOLD_MS = 15 * 86400000; // 4h = 15 days
+const HOLD_MS = 15 * 86400000;
 const PLACEBO_RUNS = 500;
 const SEED = 20261231;
 
-// ---------- deterministic PRNG (mulberry32) ----------
 function mulberry32(a) {
   return function () {
     let t = (a += 0x6D2B79F5);
@@ -28,7 +27,6 @@ function mulberry32(a) {
   };
 }
 
-// ---------- NY 17:00 DST-aware helpers ----------
 const nyFmt = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
   year: 'numeric', month: '2-digit', day: '2-digit',
@@ -40,39 +38,30 @@ function getNYParts(ts) {
   const parts = nyFmt.formatToParts(new Date(ts));
   const m = {};
   for (const p of parts) m[p.type] = p.value;
-  return {
-    y: +m.year, mo: +m.month, d: +m.day,
-    h: (+m.hour) % 24, mi: +m.minute,
-  };
+  return { y: +m.year, mo: +m.month, d: +m.day, h: (+m.hour) % 24, mi: +m.minute };
 }
 
-// Trading day key starting at 17:00 NY.
-// Sunday evening (>=17:00 NY) merges into Monday's trading day (no Sunday stub).
 function getNYTradingDayKey(ts) {
-  const shifted = ts + 7 * 3600000; // shift so 17:00 NY -> 00:00 next day
-  const p = getNYParts(shifted);
+  const p = getNYParts(ts + 7 * 3600000);
   const dt = new Date(Date.UTC(p.y, p.mo - 1, p.d));
   const dow = dt.getUTCDay();
-  if (dow === 0) dt.setUTCDate(dt.getUTCDate() + 1); // Sunday stub -> Monday
-  if (dow === 6) dt.setUTCDate(dt.getUTCDate() + 2); // Safety for Saturday
+  if (dow === 0) dt.setUTCDate(dt.getUTCDate() + 1);
+  if (dow === 6) dt.setUTCDate(dt.getUTCDate() + 2);
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
 }
 
 function getNY4hBucket(ts) {
   const p = getNYParts(ts);
-  // Shift hour by +7 mod 24 so 17:00 NY = 0
   const sh = (p.h + 7) % 24;
   const block = Math.floor(sh / 4);
-  const dayKey = getNYTradingDayKey(ts);
-  return `${dayKey}#${block}`;
+  return `${getNYTradingDayKey(ts)}#${block}`;
 }
 
-// ---------- fast 1m loader ----------
 function parseTs(s) {
   const n = Number(s);
   if (!Number.isNaN(n)) return n < 1e11 ? n * 1000 : n;
   const iso = s.includes('T') ? s : s.replace(' ', 'T');
-  return Date.parse(/Z$\vert{}[+-]\d\d:\d\d$/.test(iso) ? iso : iso + '+05:30');
+  return Date.parse(/Z$|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + '+05:30');
 }
 
 function load1m() {
@@ -123,7 +112,7 @@ function resampleNY(m, mode) {
     const t = m.ts[i];
     const key = mode === '1d' ? getNYTradingDayKey(t) : getNY4hBucket(t);
     if (key !== curKey) {
-      if (cur) cur.closeTs = t; // strict: closed when next bar opens
+      if (cur) cur.closeTs = t;
       curKey = key;
       cur = { openTs: t, closeTs: t + (mode === '1d' ? 86400000 : 14400000), o: m.o[i], h: m.h[i], l: m.l[i], c: m.c[i] };
       out.push(cur);
@@ -186,7 +175,6 @@ function simulate(m, bars, ind, list, atrMult) {
       const barOpen = m.o[i], hi = m.h[i], lo = m.l[i];
       exitTs = m.ts[i] + 60000;
 
-      // Update trailing SL only after CLOSED 4h candle
       while (tfIdx < bars.length && bars[tfIdx].closeTs <= m.ts[i]) {
         const closedC = bars[tfIdx].c;
         const closedAtr = Math.max(ind.atr[tfIdx] || atrEntry, 0.5);
@@ -195,7 +183,6 @@ function simulate(m, bars, ind, list, atrMult) {
         tfIdx++;
       }
 
-      // Gap / weekend open beyond SL
       if (d === 1 ? barOpen <= sl : barOpen >= sl) {
         result = (d === 1 ? barOpen >= entry : barOpen <= entry) ? 'TRAIL' : 'SL';
         exit = barOpen;
@@ -275,7 +262,6 @@ function runHeroVariant(label, m, bars, d1, atrMult, cut1, cut2, doPlacebo = fal
   const stBuy = stats(buys, BASE_COST, 0);
   const stSell = stats(sells, BASE_COST, 0);
 
-  // Yearly breakdown
   const yMap = new Map();
   for (const x of trades) {
     const y = new Date(x.ts + 19800000).getUTCFullYear();
@@ -291,7 +277,6 @@ function runHeroVariant(label, m, bars, d1, atrMult, cut1, cut2, doPlacebo = fal
   }
   const posYearPct = yMap.size ? +((100 * posYears) / yMap.size).toFixed(1) : 0;
 
-  // Weak parts where PF < 1.2
   const weak = [];
   if (stTrain.pf < 1.2) weak.push(`Train PF=${stTrain.pf}`);
   if (stVal.pf < 1.2) weak.push(`Val PF=${stVal.pf}`);
@@ -299,7 +284,6 @@ function runHeroVariant(label, m, bars, d1, atrMult, cut1, cut2, doPlacebo = fal
   if (stBuy.pf < 1.2) weak.push(`BUY PF=${stBuy.pf}`);
   if (stSell.pf < 1.2) weak.push(`SELL PF=${stSell.pf}`);
 
-  // Cost & Swap stress matrix (on full sample)
   const stress = [];
   for (const c of COSTS) {
     for (const sw of SWAP_STRESS) {
@@ -307,7 +291,6 @@ function runHeroVariant(label, m, bars, d1, atrMult, cut1, cut2, doPlacebo = fal
     }
   }
 
-  // Placebo: 500 random entry sets with same dtrend + same count + same exit
   let placeboPct = null, placeboMedian = null, placeboP95 = null;
   if (doPlacebo) {
     const pool = [];
@@ -343,7 +326,6 @@ function runHeroVariant(label, m, bars, d1, atrMult, cut1, cut2, doPlacebo = fal
   };
 }
 
-// ---------- main ----------
 const m = load1m();
 const first = m.ts[0], span = m.ts[m.n - 1] - first;
 const cut1 = first + span * 0.6, cut2 = first + span * 0.8;
@@ -371,4 +353,31 @@ const summaryRows = results.map((r) => ({
   val_avgR: r.stVal.avgNetR, val_PF: r.stVal.pf,
   test_trades: r.stTest.trades, test_avgR: r.stTest.avgNetR, test_PF: r.stTest.pf,
   buy_PF: r.stBuy.pf, sell_PF: r.stSell.pf, posYearPct: r.posYearPct,
-  placeboPct: r.placeboPct ?? '-', placeboP
+  placeboPct: r.placeboPct ?? '-', placeboP95: r.placeboP95 ?? '-',
+  weakParts: r.weak,
+}));
+fs.writeFileSync(path.join(OUT, 'stepe2.csv'), csv(summaryRows));
+fs.writeFileSync(path.join(OUT, 'stepe2_yearly.csv'), csv(allYearly));
+
+const mdLines = [
+  `# XAUUSD Step E2: Hero Check (4h G7_EMA_PULLBACK + dtrend + ATR trail)`,
+  `NOTE: Test 20% data has already been viewed TWICE (Step D & Step E).`,
+  `Placebo: 500 random entry runs with same dtrend + exit + fixed seed (${SEED}).`,
+  ``,
+  `## UTC vs NY 17:00 (DST) & ATR 2.5 / 3.0 / 3.5`,
+  `| TZ | ATR | All T | All avgR | All PF | Train PF | Val PF | Test T | Test avgR | Test PF | BUY PF | SELL PF | PosYr% | Placebo %ile | PF<1.2 Parts |`,
+  `|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`,
+  ...summaryRows.map((r) => `| ${r.tz} | ${r.atr} | ${r.all_trades} | ${r.all_avgR} | ${r.all_PF} | ${r.train_PF} | ${r.val_PF} | ${r.test_trades} | ${r.test_avgR} | ${r.test_PF} | ${r.buy_PF} | ${r.sell_PF} | ${r.posYearPct}% | ${r.placeboPct} | ${r.weakParts} |`),
+  ``,
+  `## Cost ($0.30 / $0.45 / $0.80) & Swap Stress ($0 / $0.30 / $0.60 per oz/night) — ATR 3.0 NY17`,
+  `| Cost$ | Swap$/night | All avgR | All PF | Test avgR | Test PF |`,
+  `|---|---|---|---|---|---|`,
+  ...results.find((r) => r.label === 'NY17' && r.atrMult === 3.0).stress.map((s) =>
+    `| ${s.cost} | ${s.swap} | ${s.all.avgNetR} | ${s.all.pf} | ${s.test.avgNetR} | ${s.test.pf} |`
+  ),
+];
+
+const md = mdLines.join('\n');
+fs.writeFileSync(path.join(OUT, 'stepe2.md'), md);
+if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n' + md + '\n');
+console.log(md);
