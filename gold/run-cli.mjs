@@ -51,11 +51,7 @@ function loadBarsFromGz(dataDir) {
     if (idxC < 0) idxC = headers.indexOf('c');
 
     if ((idxTs < 0 || idxO < 0 || idxH < 0 || idxL < 0 || idxC < 0) && headers.length >= 5) {
-      idxTs = 0;
-      idxO = 1;
-      idxH = 2;
-      idxL = 3;
-      idxC = 4;
+      idxTs = 0; idxO = 1; idxH = 2; idxL = 3; idxC = 4;
     }
 
     if (idxTs < 0 || idxO < 0 || idxH < 0 || idxL < 0 || idxC < 0) continue;
@@ -77,7 +73,7 @@ function loadBarsFromGz(dataDir) {
       const l = parseFloat(cols[idxL]);
       const c = parseFloat(cols[idxC]);
       if ([o, h, l, c].some((v) => Number.isNaN(v))) continue;
-      bars.push({ openTs, closeTs: openTs + 60000, o, h, l, c });
+      bars.push({ openTs, o, h, l, c });
     }
   }
   bars.sort((a, b) => a.openTs - b.openTs);
@@ -101,6 +97,17 @@ function resampleBars(bars1m, tfMinutes) {
   }
   if (cur) out.push(cur);
   return out;
+}
+
+function saveReport(outDir, results) {
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(results, null, 2));
+  const csvHeaders = Array.from(new Set(results.flatMap((r) => Object.keys(r))));
+  const csvLines = [
+    csvHeaders.join(','),
+    ...results.map((r) => csvHeaders.map((k) => r[k] ?? '').join(',')),
+  ];
+  fs.writeFileSync(path.join(outDir, 'summary.csv'), csvLines.join('\n'));
 }
 
 const { dataDir, outDir } = parseArgs();
@@ -136,16 +143,8 @@ for (const tf of timeframes) {
       console.error(`[${tf.label}] ${name} FAILED: ${err.message}`);
       results.push({ timeframe: tf.label, strategy: name, error: err.message });
     }
+    saveReport(outDir, results);
   }
 }
 
-fs.mkdirSync(outDir, { recursive: true });
-fs.writeFileSync(path.join(outDir, 'summary.json'), JSON.stringify(results, null, 2));
-
-const csvHeaders = Array.from(new Set(results.flatMap((r) => Object.keys(r))));
-const csvLines = [
-  csvHeaders.join(','),
-  ...results.map((r) => csvHeaders.map((k) => r[k] ?? '').join(',')),
-];
-fs.writeFileSync(path.join(outDir, 'summary.csv'), csvLines.join('\n'));
 console.log(`Saved report to ${outDir}/summary.json and ${outDir}/summary.csv`);
