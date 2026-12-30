@@ -54,8 +54,8 @@ export function getISTDayKey(tsMs) {
 }
 
 export function isWeekendIST(tsMs) {
-  const day = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(new Date(tsMs));
-  return day === 'Sat' || day === 'Sun';
+  const day = new Date(tsMs + 19800000).getUTCDay();
+  return day === 0 || day === 6;
 }
 
 // DST-aware session hours
