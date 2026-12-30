@@ -1,0 +1,95 @@
+name: Dukascopy XAUUSD Resample All Timeframes (IST)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  resample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pandas
+        run: pip install pandas
+
+      - name: Download yearly 1m CSVs from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p raw
+          gh release download dukascopy-xauusd-ist \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "XAUUSD_*_1m_IST.csv" \
+            --dir raw
+          ls -lh raw
+
+      - name: Combine & Resample to 9 Timeframes (IST)
+        run: |
+          python - << 'EOF'
+          import glob, os
+          import pandas as pd
+
+          files = sorted(glob.glob("raw/XAUUSD_*_1m_IST.csv"))
+          if not files:
+              raise SystemExit("No yearly 1m CSV files found!")
+
+          print(f"Found {len(files)} yearly CSV files. Loading...")
+          dfs = []
+          for f in files:
+              d = pd.read_csv(f)
+              dfs.append(d)
+
+          df = pd.concat(dfs, ignore_index=True)
+          df["datetime_ist"] = pd.to_datetime(df["datetime_ist"])
+          df = df.drop_duplicates(subset=["datetime_ist"]).sort_values("datetime_ist")
+          df = df.set_index("datetime_ist")
+
+          os.makedirs("out", exist_ok=True)
+
+          # Save combined 1m
+          out_1m = "out/XAUUSD_ALL_1m_IST.csv"
+          df.reset_index().to_csv(out_1m, index=False)
+          print(f"SAVED {out_1m} ({len(df)} rows)")
+
+          # Resample rules (IST)
+          rules = {
+              "5m": "5min",
+              "15m": "15min",
+              "30m": "30min",
+              "1h": "1h",
+              "4h": "4h",
+              "1d": "1D",
+              "1w": "1W",
+              "1mo": "ME",
+          }
+
+          agg = {
+              "open": "first",
+              "high": "max",
+              "low": "min",
+              "close": "last",
+              "volume": "sum",
+          }
+
+          for label, rule in rules.items():
+              r = df.resample(rule).agg(agg).dropna(subset=["open", "high", "low", "close"])
+              out_file = f"out/XAUUSD_ALL_{label}_IST.csv"
+              r.reset_index().to_csv(out_file, index=False)
+              print(f"SAVED {out_file} ({len(r)} rows)")
+          EOF
+
+      - name: Upload all 9 combined CSVs to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload dukascopy-xauusd-ist out/*.csv \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber
+          ls -lh out
