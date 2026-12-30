@@ -15,6 +15,10 @@ function parseArgs() {
   return { dataDir, outDir };
 }
 
+function findIndex(headers, keywords) {
+  return headers.findIndex((h) => keywords.some((k) => h === k || h.includes(k)));
+}
+
 function loadBarsFromGz(dataDir) {
   const files = fs
     .readdirSync(dataDir)
@@ -22,27 +26,51 @@ function loadBarsFromGz(dataDir) {
     .sort();
 
   const bars = [];
-  for (const file of files) {
+  for (let fi = 0; fi < files.length; fi++) {
+    const file = files[fi];
     const raw = zlib.gunzipSync(fs.readFileSync(path.join(dataDir, file))).toString('utf8');
     const lines = raw.split(/\r?\n/);
     if (lines.length < 2) continue;
 
-    const headers = lines[0].toLowerCase().split(',').map((h) => h.trim());
-    const idxTs = headers.findIndex((h) => ['timestamp', 'datetime', 'time', 'date', 'ts', 'opents'].includes(h));
-    const idxO = headers.findIndex((h) => ['open', 'o'].includes(h));
-    const idxH = headers.findIndex((h) => ['high', 'h'].includes(h));
-    const idxL = headers.findIndex((h) => ['low', 'l'].includes(h));
-    const idxC = headers.findIndex((h) => ['close', 'c'].includes(h));
+    if (fi === 0) {
+      console.log(`Sample file: ${file}`);
+      console.log(`Header: ${lines[0]}`);
+      console.log(`Row 1:  ${lines[1]}`);
+    }
+
+    const headers = lines[0].toLowerCase().replace(/^\uFEFF/, '').split(',').map((h) => h.trim());
+    let idxTs = findIndex(headers, ['timestamp', 'datetime', 'time', 'date', 'ts', 'opents', 'ist']);
+    let idxO = findIndex(headers, ['open']);
+    let idxH = findIndex(headers, ['high']);
+    let idxL = findIndex(headers, ['low']);
+    let idxC = findIndex(headers, ['close']);
+
+    if (idxO < 0) idxO = headers.indexOf('o');
+    if (idxH < 0) idxH = headers.indexOf('h');
+    if (idxL < 0) idxL = headers.indexOf('l');
+    if (idxC < 0) idxC = headers.indexOf('c');
+
+    // Fallback: standard OHLCV positional layout (time, open, high, low, close)
+    if ((idxTs < 0 || idxO < 0 || idxH < 0 || idxL < 0 || idxC < 0) && headers.length >= 5) {
+      idxTs = 0;
+      idxO = 1;
+      idxH = 2;
+      idxL = 3;
+      idxC = 4;
+    }
+
     if (idxTs < 0 || idxO < 0 || idxH < 0 || idxL < 0 || idxC < 0) continue;
 
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line) continue;
       const cols = line.split(',');
-      const rawTs = cols[idxTs].trim();
+      const rawTs = cols[idxTs]?.trim();
+      if (!rawTs) continue;
       let openTs = Number(rawTs);
       if (Number.isNaN(openTs)) {
-        openTs = Date.parse(rawTs.replace(' ', 'T') + '+05:30');
+        const iso = rawTs.includes('T') ? rawTs : rawTs.replace(' ', 'T');
+        openTs = Date.parse(iso.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(iso) ? iso : iso + '+05:30');
       }
       if (Number.isNaN(openTs)) continue;
       const o = parseFloat(cols[idxO]);
