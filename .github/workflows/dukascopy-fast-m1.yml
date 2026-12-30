@@ -48,6 +48,7 @@ jobs:
             -t m1 \
             -p bid \
             -f csv \
+            -v \
             -dir ./raw \
             -fn "raw_${YEAR}" \
             -r 3
@@ -66,9 +67,13 @@ jobs:
               raise SystemExit(f"No file downloaded for {year}")
 
           df = pd.read_csv(files[0])
+          df.columns = [c.strip().lower() for c in df.columns]
           ts_col = "timestamp" if "timestamp" in df.columns else df.columns[0]
           df["datetime_ist"] = pd.to_datetime(df[ts_col], unit="ms", utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
-          df = df.rename(columns={"vol": "volume"})
+          if "vol" in df.columns and "volume" not in df.columns:
+              df = df.rename(columns={"vol": "volume"})
+          if "volume" not in df.columns:
+              df["volume"] = 0.0
           cols = ["datetime_ist", "open", "high", "low", "close", "volume"]
           df = df[cols].drop_duplicates(subset=["datetime_ist"]).sort_values("datetime_ist")
 
