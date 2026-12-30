@@ -1,0 +1,53 @@
+name: Verify XAUUSD IST Dataset (2003-2026)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pandas
+        run: pip install pandas
+
+      - name: Download & verify all 9 IST timeframes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="dukascopy-xauusd-ist"
+          gh release download "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "XAUUSD_ALL_*_IST.csv" \
+            --dir ./data
+
+          python - << 'EOF'
+          import os
+          import pandas as pd
+
+          tfs = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo"]
+          print(f"{'TF':<5} {'ROWS':>10} {'START (IST)':<21} {'END (IST)':<21} {'DUPS':>6} {'NULLS':>6}")
+          print("-" * 75)
+          for tf in tfs:
+              path = f"data/XAUUSD_ALL_{tf}_IST.csv"
+              if not os.path.exists(path):
+                  print(f"{tf:<5} MISSING")
+                  continue
+              df = pd.read_csv(path)
+              df["datetime_ist"] = pd.to_datetime(df["datetime_ist"])
+              dups = int(df.duplicated(subset=["datetime_ist"]).sum())
+              nulls = int(df[["open", "high", "low", "close"]].isna().sum().sum())
+              print(
+                  f"{tf:<5} {len(df):>10,} {str(df['datetime_ist'].min()):<21} "
+                  f"{str(df['datetime_ist'].max()):<21} {dups:>6} {nulls:>6}"
+              )
+          EOF
