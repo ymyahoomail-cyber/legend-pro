@@ -1,11 +1,12 @@
 import { GOLD_CONFIG, getISTDayKey, isWeekendIST } from './config.mjs';
 import { buildAllIndicators } from './indicators.mjs';
-import { GOLD_STRATEGIES } from './strategies.mjs';
+import { GOLD_STRATEGIES, precomputeDWM } from './strategies.mjs';
 
 export function runBacktest(barsTF, bars1m, strategyName, { ctcUsd = 3.0, targetR = 1.0 } = {}) {
   const fn = GOLD_STRATEGIES[strategyName];
   if (!fn) throw new Error(`Unknown strategy: ${strategyName}`);
   const ind = buildAllIndicators(barsTF);
+  const dwm = precomputeDWM(barsTF);
   const cost = GOLD_CONFIG.spreadUsd + GOLD_CONFIG.slippageUsd;
   const trades = [];
   const slByDay = new Map();
@@ -19,7 +20,7 @@ export function runBacktest(barsTF, bars1m, strategyName, { ctcUsd = 3.0, target
     const dayKey = getISTDayKey(bar.closeTs);
     if ((slByDay.get(dayKey) || 0) >= GOLD_CONFIG.maxDailySL) continue;
 
-    const sig = fn(barsTF, k, ind);
+    const sig = fn(barsTF, k, ind, dwm);
     if (!sig) continue;
 
     const entry = barsTF[k + 1].o; // Next candle open (no future leak)
