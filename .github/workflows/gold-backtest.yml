@@ -10,22 +10,6 @@ jobs:
   backtest:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - id: part1a
-            strategies: "G1_LIQUIDITY_SWEEP,G2_PDH_PDL_RETEST"
-          - id: part1b
-            strategies: "G3_DWM_SR,G4_ASIA_BREAKOUT"
-          - id: part2a
-            strategies: "G5_LONDON_BREAKOUT,G6_NY_REVERSAL"
-          - id: part2b
-            strategies: "G7_EMA_PULLBACK,G8_MEAN_REVERSION"
-          - id: part3
-            strategies: "G9_RSI_MACD_DIV,G10_OB_FVG,G11_CANDLE_AT_SR"
-          - id: part4
-            strategies: "G12_CL_SCORE,G13_GM_SCORE,G14_FIB_ROUND"
 
     steps:
       - uses: actions/checkout@v4
@@ -54,16 +38,15 @@ jobs:
           done
           ls -lh
 
-      - name: Run Gold Engine Backtest (${{ matrix.id }})
+      - name: Run Gold Engine Backtest
         env:
           NODE_OPTIONS: "--max-old-space-size=3072"
-        run: |
-          node gold/run-cli.mjs --data gold-data --out gold-report --strategies "${{ matrix.strategies }}"
+        run: node gold/run-cli.mjs --data gold-data --out gold-report
 
-      - name: Upload Backtest Report (${{ matrix.id }})
+      - name: Upload Backtest Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gold-report-${{ matrix.id }}
+          name: gold-report
           path: gold-report
           retention-days: 30
