@@ -46,11 +46,11 @@ jobs:
             -from "$FROM" \
             -to "$TO" \
             -t m1 \
+            -p bid \
             -f csv \
             -dir ./raw \
             -fn "raw_${YEAR}" \
-            -r 3 \
-            -p 1000
+            -r 3
 
       - name: Convert UTC to IST & format CSV
         env:
