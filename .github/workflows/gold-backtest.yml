@@ -14,10 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - id: part1
-            strategies: "G1_LIQUIDITY_SWEEP,G2_PDH_PDL_RETEST,G3_DWM_SR,G4_ASIA_BREAKOUT"
-          - id: part2
-            strategies: "G5_LONDON_BREAKOUT,G6_NY_REVERSAL,G7_EMA_PULLBACK,G8_MEAN_REVERSION"
+          - id: part1a
+            strategies: "G1_LIQUIDITY_SWEEP,G2_PDH_PDL_RETEST"
+          - id: part1b
+            strategies: "G3_DWM_SR,G4_ASIA_BREAKOUT"
+          - id: part2a
+            strategies: "G5_LONDON_BREAKOUT,G6_NY_REVERSAL"
+          - id: part2b
+            strategies: "G7_EMA_PULLBACK,G8_MEAN_REVERSION"
           - id: part3
             strategies: "G9_RSI_MACD_DIV,G10_OB_FVG,G11_CANDLE_AT_SR"
           - id: part4
