@@ -1,22 +1,68 @@
-// Standalone Engine 2 XAUUSD Paper-Trade Bot (Telegram Alert)
+// Standalone Engine 2 XAUUSD Paper-Trade Bot (Telegram Alert + Commands)
 // Zero external npm packages. Uses GitHub Secrets: TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID
 // Does NOT touch Engine 1, server, bot, Redis, or rules.json.
 import fs from 'node:fs';
-import path from 'node:path';
 
 const RULES_PATH = 'gold/engine2-rules.json';
 const STATE_PATH = 'gold/engine2-state.json';
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
-const CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
+const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || '').trim();
+const IST = 330 * 60000;
+const istString = ms => new Date(ms + IST).toISOString().slice(0, 16).replace('T', ' ');
 
-const rules = JSON.parse(fs.readFileSync(RULES_PATH, 'utf8'));
+let rules = {};
+if (fs.existsSync(RULES_PATH)) {
+  try { rules = JSON.parse(fs.readFileSync(RULES_PATH, 'utf8')); } catch {}
+}
+
+const STRATEGY_INFO = {
+  SNIPER: {
+    id: 'SNIPER',
+    name: 'SNIPER_7F (74.2% / 82.8%) — 1hTrend+1hMACD+Sweep+Rej+RSI+Candle+Killzone',
+    slAtr: 6.0,
+  },
+  CORE: {
+    id: 'CORE',
+    name: 'CORE_DAILY — 1hTrend+1hMACD+Sweep',
+    slAtr: 4.0,
+  },
+};
 
 function loadState() {
+  const base = {
+    serial: 0,
+    paused: false,
+    enabledStrategies: { SNIPER: true, CORE: true },
+    openTrade: null,
+    closedTrades: [],
+    stats: { total: 0, wins: 0, losses: 0, pnlR: 0 },
+    byStrategy: {
+      SNIPER: { total: 0, wins: 0, losses: 0, pnlR: 0 },
+      CORE: { total: 0, wins: 0, losses: 0, pnlR: 0 },
+    },
+    lastSignalTs: 0,
+    tgOffset: 0,
+    lastPrice: 0,
+    lastBarTs: 0,
+  };
   if (fs.existsSync(STATE_PATH)) {
-    try { return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')); } catch {}
+    try {
+      const saved = JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
+      return {
+        ...base,
+        ...saved,
+        enabledStrategies: { ...base.enabledStrategies, ...(saved.enabledStrategies || {}) },
+        stats: { ...base.stats, ...(saved.stats || {}) },
+        byStrategy: {
+          SNIPER: { ...base.byStrategy.SNIPER, ...(saved.byStrategy?.SNIPER || {}) },
+          CORE: { ...base.byStrategy.CORE, ...(saved.byStrategy?.CORE || {}) },
+        },
+        closedTrades: Array.isArray(saved.closedTrades) ? saved.closedTrades : [],
+      };
+    } catch {}
   }
-  return { openTrade: null, stats: { total: 0, wins: 0, losses: 0, pnlR: 0 }, lastSignalTs: 0 };
+  return base;
 }
 
 function saveState(state) {
@@ -26,20 +72,128 @@ function saveState(state) {
 async function sendTelegram(text) {
   if (!BOT_TOKEN || !CHAT_ID) {
     console.log('[DRY RUN - Telegram secrets missing]\n' + text);
-    return;
+    return false;
   }
   const url = `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: CHAT_ID, text, parse_mode: 'HTML' }),
-  });
-  if (!res.ok) console.error('[TELEGRAM ERR]', await res.text());
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: CHAT_ID, text, parse_mode: 'HTML' }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      console.error('[TELEGRAM ERR]', await res.text());
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error('[TELEGRAM FETCH ERR]', e?.message || e);
+    return false;
+  }
+}
+
+function fmtStratStats(s) {
+  if (!s || !s.total) return '0 trades';
+  const wr = ((s.wins / s.total) * 100).toFixed(1);
+  return `${wr}% (${s.wins}W/${s.losses}L/${s.total}) | Net R: ${s.pnlR}`;
+}
+
+async function pollTelegramCommands(state) {
+  if (!BOT_TOKEN || !CHAT_ID) return false;
+  let changed = false;
+  try {
+    const url = `https://api.telegram.org/bot${BOT_TOKEN}/getUpdates?offset=${state.tgOffset || 0}&timeout=1`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return false;
+    const j = await res.json();
+    for (const u of (j.result || [])) {
+      state.tgOffset = u.update_id + 1;
+      changed = true;
+      const msg = u.message;
+      if (!msg || String(msg.chat?.id) !== CHAT_ID) continue;
+      const text = String(msg.text || '').trim();
+      const [rawCmd, arg1] = text.split(/\s+/);
+      const cmd = (rawCmd || '').toLowerCase().split('@')[0];
+
+      if (cmd === '/start' || cmd === '/help') {
+        await sendTelegram(
+          `<b>Gold Engine (Engine 2 — XAUUSD)</b>\n` +
+          `Commands:\n` +
+          `/status — Bot status, enabled strategies & open trade\n` +
+          `/open — Current open paper trade details\n` +
+          `/stats — Overall & strategy-wise win rate\n` +
+          `/on SNIPER or /on CORE — Enable strategy\n` +
+          `/off SNIPER or /off CORE — Disable strategy\n` +
+          `/pause | /resume — Pause or resume signals`
+        );
+      } else if (cmd === '/status') {
+        const sOn = state.enabledStrategies.SNIPER ? 'ON ✅' : 'OFF ❌';
+        const cOn = state.enabledStrategies.CORE ? 'ON ✅' : 'OFF ❌';
+        const openTxt = state.openTrade
+          ? `#${state.openTrade.id} ${state.openTrade.dir} @ ${state.openTrade.entry.toFixed(2)} (SL: ${state.openTrade.sl.toFixed(2)})`
+          : 'None';
+        await sendTelegram(
+          `<b>Gold Engine Status (XAUUSD)</b>\n` +
+          `Mode: PAPER | Paused: ${state.paused ? 'YES' : 'NO'}\n` +
+          `Last Price: ${state.lastPrice ? state.lastPrice.toFixed(2) : 'n/a'}\n` +
+          `Last Scan: ${state.lastBarTs ? istString(state.lastBarTs) + ' IST' : 'n/a'}\n` +
+          `Serial #: ${state.serial}\n` +
+          `Open Trade: ${openTxt}\n` +
+          `SNIPER_7F: ${sOn}\n` +
+          `CORE_DAILY: ${cOn}\n` +
+          `Total Closed: ${state.stats.total} | Net R: ${state.stats.pnlR}`
+        );
+      } else if (cmd === '/open') {
+        if (!state.openTrade) {
+          await sendTelegram('No open XAUUSD paper trade right now.');
+        } else {
+          const t = state.openTrade;
+          await sendTelegram(
+            `<b>Open Trade — Serial #${t.id}</b>\n` +
+            `XAUUSD ${t.dir}\n` +
+            `Strategy: ${t.strategy}\n` +
+            `Entry: ${t.entry.toFixed(2)}\n` +
+            `SL: ${t.sl.toFixed(2)}\n` +
+            `TP 1:0.50: ${t.tp05.toFixed(2)}\n` +
+            `TP 1:1: ${t.tp1.toFixed(2)}\n` +
+            `Opened: ${istString(t.openedAt)} IST`
+          );
+        }
+      } else if (cmd === '/stats') {
+        const wr = state.stats.total ? ((state.stats.wins / state.stats.total) * 100).toFixed(1) : '0.0';
+        await sendTelegram(
+          `<b>Gold Engine Stats (XAUUSD)</b>\n` +
+          `Overall: ${wr}% (${state.stats.wins}W / ${state.stats.losses}L / ${state.stats.total} total) | Net R: ${state.stats.pnlR}\n\n` +
+          `<b>By Strategy:</b>\n` +
+          `• SNIPER_7F: ${fmtStratStats(state.byStrategy.SNIPER)}\n` +
+          `• CORE_DAILY: ${fmtStratStats(state.byStrategy.CORE)}`
+        );
+      } else if (cmd === '/pause') {
+        state.paused = true;
+        await sendTelegram('Engine 2 PAUSED.');
+      } else if (cmd === '/resume') {
+        state.paused = false;
+        await sendTelegram('Engine 2 RESUMED.');
+      } else if (cmd === '/on' && arg1 && STRATEGY_INFO[arg1.toUpperCase()]) {
+        const k = arg1.toUpperCase();
+        state.enabledStrategies[k] = true;
+        await sendTelegram(`Strategy <b>${k}</b> ENABLED ✅`);
+      } else if (cmd === '/off' && arg1 && STRATEGY_INFO[arg1.toUpperCase()]) {
+        const k = arg1.toUpperCase();
+        state.enabledStrategies[k] = false;
+        await sendTelegram(`Strategy <b>${k}</b> DISABLED ❌`);
+      }
+    }
+  } catch (e) {
+    console.error('[TG POLL ERR]', e?.message || e);
+  }
+  return changed;
 }
 
 async function fetchYahoo(interval, range) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=${interval}&range=${range}`;
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`Yahoo fetch failed: ${res.status}`);
   const data = await res.json();
   const r = data.chart.result[0];
@@ -81,6 +235,8 @@ function calcRsi(bars, period = 14) {
 
 async function main() {
   const state = loadState();
+  const cmdChanged = await pollTelegramCommands(state);
+
   const [bars5, bars1h] = await Promise.all([
     fetchYahoo('5m', '5d'),
     fetchYahoo('1h', '1mo'),
@@ -88,37 +244,57 @@ async function main() {
 
   if (bars5.length < 30 || bars1h.length < 55) {
     console.log('[SKIP] Insufficient live candles.');
+    if (cmdChanged) saveState(state);
     return;
   }
 
   const last = bars5[bars5.length - 1];
   const prev = bars5[bars5.length - 2];
+  state.lastPrice = last.c;
+  state.lastBarTs = last.ts;
 
   // 1. Manage open paper trade
   if (state.openTrade) {
     const t = state.openTrade;
     let closed = null;
     if (t.dir === 'BUY') {
-      if (last.l <= t.sl) closed = { result: 'LOSS', r: -1, price: t.sl };
-      else if (last.h >= t.tp1) closed = { result: 'WIN (1:1)', r: 1, price: t.tp1 };
+      if (last.l <= t.sl) closed = { result: 'SL HIT (LOSS)', r: -1, price: t.sl };
+      else if (last.h >= t.tp1) closed = { result: 'TARGET 1:1 HIT (WIN)', r: 1, price: t.tp1 };
     } else {
-      if (last.h >= t.sl) closed = { result: 'LOSS', r: -1, price: t.sl };
-      else if (last.l <= t.tp1) closed = { result: 'WIN (1:1)', r: 1, price: t.tp1 };
+      if (last.h >= t.sl) closed = { result: 'SL HIT (LOSS)', r: -1, price: t.sl };
+      else if (last.l <= t.tp1) closed = { result: 'TARGET 1:1 HIT (WIN)', r: 1, price: t.tp1 };
     }
     if (closed) {
+      const sk = t.strategyId || (String(t.strategy).includes('SNIPER') ? 'SNIPER' : 'CORE');
       state.stats.total++;
       if (closed.r > 0) state.stats.wins++; else state.stats.losses++;
       state.stats.pnlR = +(state.stats.pnlR + closed.r).toFixed(2);
+
+      state.byStrategy[sk] ||= { total: 0, wins: 0, losses: 0, pnlR: 0 };
+      state.byStrategy[sk].total++;
+      if (closed.r > 0) state.byStrategy[sk].wins++; else state.byStrategy[sk].losses++;
+      state.byStrategy[sk].pnlR = +(state.byStrategy[sk].pnlR + closed.r).toFixed(2);
+
+      state.closedTrades.unshift({ ...t, exit: closed.price, result: closed.result, r: closed.r, closedAt: last.ts });
+      if (state.closedTrades.length > 200) state.closedTrades.pop();
+
       const wr = ((state.stats.wins / state.stats.total) * 100).toFixed(1);
       await sendTelegram(
-        `<b>[PAPER CLOSE] XAUUSD ${t.dir} — ${closed.result}</b>\n` +
+        `<b>[PAPER CLOSE] #${t.id || '-'} XAUUSD ${t.dir} — ${closed.result}</b>\n` +
         `Strategy: ${t.strategy}\n` +
         `Entry: ${t.entry.toFixed(2)} | Exit: ${closed.price.toFixed(2)}\n` +
-        `Total Trades: ${state.stats.total} | Win%: ${wr}% | Net R: ${state.stats.pnlR}`
+        `Overall: ${wr}% (${state.stats.wins}W/${state.stats.losses}L/${state.stats.total}) | Net R: ${state.stats.pnlR}\n` +
+        `Time: ${istString(last.ts)} IST`
       );
       state.openTrade = null;
-      saveState(state);
     }
+    saveState(state);
+    return;
+  }
+
+  if (state.paused) {
+    console.log('[PAUSED] Engine 2 is paused via Telegram.');
+    saveState(state);
     return;
   }
 
@@ -152,41 +328,50 @@ async function main() {
   const rsiOk = rsi5 >= 35 && rsi5 <= 65;
 
   let signal = null;
-  // Sniper 7-Factor check first
-  if (h1Trend === 1 && macdHist > 0 && bullSweep && bullRej && rsiOk && bullCandle && inKillzone) {
-    signal = { dir: 'BUY', strategy: 'SNIPER_7F (74.2% / 82.8%)', slAtr: 6.0 };
-  } else if (h1Trend === -1 && macdHist < 0 && bearSweep && bearRej && rsiOk && bearCandle && inKillzone) {
-    signal = { dir: 'SELL', strategy: 'SNIPER_7F (74.2% / 82.8%)', slAtr: 6.0 };
-  }
-  // Core Daily check
-  else if (h1Trend === 1 && macdHist > 0 && bullSweep) {
-    signal = { dir: 'BUY', strategy: 'CORE_DAILY (1hTrend+1hMACD+Sweep)', slAtr: 4.0 };
-  } else if (h1Trend === -1 && macdHist < 0 && bearSweep) {
-    signal = { dir: 'SELL', strategy: 'CORE_DAILY (1hTrend+1hMACD+Sweep)', slAtr: 4.0 };
+  if (state.enabledStrategies.SNIPER && h1Trend === 1 && macdHist > 0 && bullSweep && bullRej && rsiOk && bullCandle && inKillzone) {
+    signal = { dir: 'BUY', strategyId: 'SNIPER', strategy: STRATEGY_INFO.SNIPER.name, slAtr: STRATEGY_INFO.SNIPER.slAtr };
+  } else if (state.enabledStrategies.SNIPER && h1Trend === -1 && macdHist < 0 && bearSweep && bearRej && rsiOk && bearCandle && inKillzone) {
+    signal = { dir: 'SELL', strategyId: 'SNIPER', strategy: STRATEGY_INFO.SNIPER.name, slAtr: STRATEGY_INFO.SNIPER.slAtr };
+  } else if (state.enabledStrategies.CORE && h1Trend === 1 && macdHist > 0 && bullSweep) {
+    signal = { dir: 'BUY', strategyId: 'CORE', strategy: STRATEGY_INFO.CORE.name, slAtr: STRATEGY_INFO.CORE.slAtr };
+  } else if (state.enabledStrategies.CORE && h1Trend === -1 && macdHist < 0 && bearSweep) {
+    signal = { dir: 'SELL', strategyId: 'CORE', strategy: STRATEGY_INFO.CORE.name, slAtr: STRATEGY_INFO.CORE.slAtr };
   }
 
   if (signal && last.ts > state.lastSignalTs) {
+    state.serial = (state.serial || 0) + 1;
     const slDist = signal.slAtr * atr5;
     const entry = last.c;
+    const slPct = ((slDist / entry) * 100).toFixed(2);
     const sl = signal.dir === 'BUY' ? entry - slDist : entry + slDist;
     const tp1 = signal.dir === 'BUY' ? entry + slDist : entry - slDist;
     const tp05 = signal.dir === 'BUY' ? entry + slDist * 0.5 : entry - slDist * 0.5;
 
-    state.openTrade = { dir: signal.dir, strategy: signal.strategy, entry, sl, tp1, tp05, openedAt: last.ts };
+    state.openTrade = {
+      id: state.serial,
+      strategyId: signal.strategyId,
+      dir: signal.dir,
+      strategy: signal.strategy,
+      entry, sl, tp1, tp05,
+      openedAt: last.ts,
+    };
     state.lastSignalTs = last.ts;
     saveState(state);
 
+    const icon = signal.dir === 'BUY' ? '🟢' : '🔴';
     await sendTelegram(
-      `<b>[PAPER SIGNAL] XAUUSD ${signal.dir}</b>\n` +
+      `<b>[PAPER TRADE] ${icon} Serial #${state.serial} | ${signal.dir} — XAUUSD</b>\n` +
       `Strategy: ${signal.strategy}\n` +
+      `Live Stats (${signal.strategyId}): ${fmtStratStats(state.byStrategy[signal.strategyId])}\n` +
       `Entry: ${entry.toFixed(2)}\n` +
-      `SL (${signal.slAtr} ATR): ${sl.toFixed(2)}\n` +
-      `TP 1:0.5: ${tp05.toFixed(2)}\n` +
-      `TP 1:1: ${tp1.toFixed(2)}\n` +
-      `<i>Paper trade tracking active.</i>`
+      `SL (${signal.slAtr} ATR): ${sl.toFixed(2)} (${slDist.toFixed(2)} pts / ${slPct}%)\n` +
+      `Target 1:0.50: ${tp05.toFixed(2)}\n` +
+      `Target 1:1: ${tp1.toFixed(2)}\n` +
+      `Time: ${istString(last.ts)} IST`
     );
   } else {
     console.log(`[OK] ${new Date(last.ts).toISOString()} Price=${last.c.toFixed(2)} | No signal.`);
+    saveState(state);
   }
 }
 
