@@ -28,29 +28,41 @@ local = threading.local()
 
 def get(path):
     """bytes = ok, b'' = no file (404), None = failed after retries"""
-    for n in range(4):
+    for n in range(6):
+        conn = None
         try:
-            time.sleep(0.15)
-            if getattr(local, "c", None) is None:
-                local.c = http.client.HTTPSConnection(HOST, timeout=15)
-            local.c.request("GET", path, headers={"User-Agent": "Mozilla/5.0"})
-            r = local.c.getresponse()
+            time.sleep(0.35)
+            conn = http.client.HTTPSConnection(HOST, timeout=30)
+            conn.request(
+                "GET",
+                path,
+                headers={"User-Agent": "Mozilla/5.0", "Connection": "close"},
+            )
+            r = conn.getresponse()
             body = r.read()
-            if r.status == 200: return body
-            if r.status == 404: return b""
+            if r.status == 200:
+                return body
+            if r.status == 404:
+                return b""
             print(f"   HTTP {r.status} {path}", flush=True)
         except Exception as e:
             print(f"   {type(e).__name__} {path}", flush=True)
-        if getattr(local, "c", None): local.c.close()
-        local.c = None
-        time.sleep(2 * (n + 1))
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        wait = min(3 * (n + 1), 15)
+        time.sleep(wait)
     return None
 
 def decode(raw, base, scale):
     out = {}
     if raw:
         for s, o, c, l, h, v in REC.iter_unpack(lzma.decompress(raw)):
-            if v > 0: out[base + s] = (o / scale, h / scale, l / scale, c / scale)
+            if v > 0:
+                out[base + s] = (o / scale, h / scale, l / scale, c / scale)
     return out
 
 def month(sym, scale, y, m):
@@ -58,7 +70,8 @@ def month(sym, scale, y, m):
     res = []
     for side in ("BID", "ASK"):
         raw = get(f"/datafeed/{sym}/{y}/{m - 1:02d}/{side}_candles_hour_1.bi5")
-        if raw is None: return (y, m, None)
+        if raw is None:
+            return (y, m, None)
         res.append(decode(raw, base, scale))
     bid, ask = res
     rows = []
@@ -96,4 +109,5 @@ def run(name):
 
 if __name__ == "__main__":
     for n in INST:
-        if not ONLY or n == ONLY: run(n)
+        if not ONLY or n == ONLY:
+            run(n)
