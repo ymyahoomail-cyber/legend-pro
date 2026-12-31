@@ -18,38 +18,53 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Get XAUUSD Max History (Existing Release -> Yahoo Fallback)
+      - name: Get XAUUSD Largest Available History
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p multi-data release-dl
-          echo "Checking GitHub Releases for existing XAUUSD dataset..."
-          FOUND=""
-          for TAG in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName -q '.[].tagName'); do
+          echo "Searching all GitHub Releases (skipping small engine2-multi-data)..."
+          BEST_FILE=""
+          BEST_SIZE=0
+          BEST_TAG=""
+          for TAG in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName -q '.[].tagName'); do
+            if [ "$TAG" = "engine2-multi-data" ]; then
+              echo "Skipping small Yahoo release tag: $TAG"
+              continue
+            fi
             echo "Checking release tag: $TAG"
+            rm -rf release-dl/*
             if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*XAUUSD*.csv*" -D release-dl --clobber 2>/dev/null; then
-              CAND=$(ls -S release-dl/*XAUUSD*.csv* 2>/dev/null | head -n 1 || true)
-              if [ -n "$CAND" ] && [ -s "$CAND" ]; then
-                echo "Found dataset: $CAND (from release: $TAG)"
-                if [[ "$CAND" == *.gz ]]; then
-                  cp "$CAND" multi-data/XAUUSD_M1.csv.gz
-                else
-                  gzip -c "$CAND" > multi-data/XAUUSD_M1.csv.gz
+              for F in release-dl/*XAUUSD*.csv*; do
+                [ -f "$F" ] || continue
+                SZ=$(stat -c%s "$F")
+                echo "  Found $F ($SZ bytes)"
+                if [ "$SZ" -gt "$BEST_SIZE" ]; then
+                  BEST_SIZE="$SZ"
+                  BEST_FILE="$F"
+                  BEST_TAG="$TAG"
+                  cp "$F" multi-data/best_xau.tmp
                 fi
-                FOUND="1"
-                break
-              fi
+              done
             fi
           done
-          if [ -z "$FOUND" ]; then
-            echo "No existing XAUUSD release asset found, falling back to Yahoo Finance GC=F..."
+          if [ -s multi-data/best_xau.tmp ]; then
+            echo "Using largest dataset from release $BEST_TAG ($BEST_SIZE bytes)"
+            if [[ "$BEST_FILE" == *.gz ]]; then
+              mv multi-data/best_xau.tmp multi-data/XAUUSD_M1.csv.gz
+            else
+              gzip -c multi-data/best_xau.tmp > multi-data/XAUUSD_M1.csv.gz
+              rm -f multi-data/best_xau.tmp
+            fi
+          else
+            echo "No larger XAUUSD release asset found, falling back to Yahoo Finance GC=F..."
             python -u gold/fetch_multi.py multi-data XAUUSD
           fi
           ls -lh multi-data/
-      - name: Run Step G
+      - name: Run Step G (XAUUSD)
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
-        run: node gold/step-g.mjs --data multi-data --out engine2-report
+        run: node gold/step-g-xau.mjs --data multi-data --out engine2-report
       - uses: actions/upload-artifact@v4
         if: always()
         with:
