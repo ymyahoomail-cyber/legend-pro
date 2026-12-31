@@ -7,43 +7,45 @@ permissions:
   contents: write
 
 jobs:
-  fetch:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Fetch XAUUSD
-        run: python -u gold/fetch_multi.py multi-data XAUUSD
-      - uses: actions/upload-artifact@v4
-        with:
-          name: data-XAUUSD
-          path: multi-data/XAUUSD_M1.csv.gz
-          retention-days: 30
-
   analyze:
-    needs: fetch
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-python@v5
         with:
-          pattern: data-*
-          merge-multiple: true
-          path: multi-data
-      - name: Cache multi-data to GitHub Release
+          python-version: "3.11"
+      - name: Get XAUUSD Max History (Existing Release -> Yahoo Fallback)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "engine2-multi-data" --repo "$GITHUB_REPOSITORY" || \
-            gh release create "engine2-multi-data" --repo "$GITHUB_REPOSITORY" --title "Engine 2 data" --notes "XAUUSD 1h bars (Yahoo GC=F, spread ASSUMED)"
-          gh release upload "engine2-multi-data" multi-data/*_M1.csv.gz --repo "$GITHUB_REPOSITORY" --clobber
+          mkdir -p multi-data release-dl
+          echo "Checking GitHub Releases for existing XAUUSD dataset..."
+          FOUND=""
+          for TAG in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName -q '.[].tagName'); do
+            echo "Checking release tag: $TAG"
+            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*XAUUSD*.csv*" -D release-dl --clobber 2>/dev/null; then
+              CAND=$(ls -S release-dl/*XAUUSD*.csv* 2>/dev/null | head -n 1 || true)
+              if [ -n "$CAND" ] && [ -s "$CAND" ]; then
+                echo "Found dataset: $CAND (from release: $TAG)"
+                if [[ "$CAND" == *.gz ]]; then
+                  cp "$CAND" multi-data/XAUUSD_M1.csv.gz
+                else
+                  gzip -c "$CAND" > multi-data/XAUUSD_M1.csv.gz
+                fi
+                FOUND="1"
+                break
+              fi
+            fi
+          done
+          if [ -z "$FOUND" ]; then
+            echo "No existing XAUUSD release asset found, falling back to Yahoo Finance GC=F..."
+            python -u gold/fetch_multi.py multi-data XAUUSD
+          fi
+          ls -lh multi-data/
       - name: Run Step G
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
