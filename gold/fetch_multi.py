@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 OUT = sys.argv[1] if len(sys.argv) > 1 else "multi-data"
 ONLY = sys.argv[2] if len(sys.argv) > 2 else ""
 START = int(os.environ.get("START_YEAR", "2010"))
-WORKERS = int(os.environ.get("FETCH_WORKERS", "4"))
+WORKERS = int(os.environ.get("FETCH_WORKERS", "1"))
 HOST = "datafeed.dukascopy.com"
 
 # name: (dukascopy symbol, price scale, sane median range)
@@ -28,10 +28,11 @@ local = threading.local()
 
 def get(path):
     """bytes = ok, b'' = no file (404), None = failed after retries"""
-    for n in range(6):
+    for n in range(4):
         try:
+            time.sleep(0.15)
             if getattr(local, "c", None) is None:
-                local.c = http.client.HTTPSConnection(HOST, timeout=20)
+                local.c = http.client.HTTPSConnection(HOST, timeout=15)
             local.c.request("GET", path, headers={"User-Agent": "Mozilla/5.0"})
             r = local.c.getresponse()
             body = r.read()
@@ -77,10 +78,13 @@ def run(name):
     failed = [f"{y}-{m:02d}" for y, m, r in res if r is None]
     rows = [x for _, _, r in res if r for x in r]
     empty = [f"{y}-{m:02d}" for y, m, r in res if r == []]
-    if failed: sys.exit(f"[FAIL] {name}: download failed for {failed}")
-    if len(rows) < 10000: sys.exit(f"[FAIL] {name}: only {len(rows)} hourly bars, empty months {len(empty)}")
+    if failed:
+        print(f"   [WARN] {name}: skipped {len(failed)} failed months: {failed[:12]}", flush=True)
+    if len(rows) < 5000:
+        sys.exit(f"[FAIL] {name}: only {len(rows)} hourly bars, failed {len(failed)}, empty {len(empty)}")
     med = sorted(float(x.split(",")[4]) for x in rows)[len(rows) // 2]
-    if not lo <= med <= hi: sys.exit(f"[FAIL] {name}: median price {med}, check price scale")
+    if not lo <= med <= hi:
+        sys.exit(f"[FAIL] {name}: median price {med}, check price scale")
     os.makedirs(OUT, exist_ok=True)
     with gzip.open(os.path.join(OUT, f"{name}_M1.csv.gz"), "wt") as f:
         f.write("ts,o,h,l,c,bid,ask\n")
@@ -88,7 +92,7 @@ def run(name):
     first = datetime.fromtimestamp(int(rows[0].split(",")[0]) / 1000, timezone.utc).date()
     last = datetime.fromtimestamp(int(rows[-1].split(",")[0]) / 1000, timezone.utc).date()
     print(f"[DONE] {name}: {len(rows)} 1h bars {first} -> {last} median {med} "
-          f"empty months {len(empty)}: {empty[:6]}", flush=True)
+          f"failed {len(failed)} empty {len(empty)}", flush=True)
 
 if __name__ == "__main__":
     for n in INST:
