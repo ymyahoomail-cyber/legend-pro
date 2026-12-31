@@ -1,31 +1,57 @@
 {
   "engine": "Engine 2 - XAUUSD Standalone",
-  "symbol": "XAUUSD",
-  "timeframe": "5m",
-  "trend_timeframe": "1h",
   "mode": "PAPER_TRADE",
-  "directions": ["BUY", "SELL"],
+  "data_symbol": "GC=F",
+  "spread_usd": 0.3,
+  "ctc_usd": 0,
+  "max_hold_hours": 24,
+  "cooldown_min": 30,
+  "daily_sl_cap": 3,
+  "max_signal_age_min": 25,
+  "heartbeat_hour_ist": 9,
+  "killzone_utc": [
+    7,
+    18
+  ],
   "strategies": [
     {
-      "id": "CORE_DAILY",
-      "name": "Core Daily Engine (1hTrend + 1hMACD + Sweep)",
-      "factors": ["1hTrend", "1hMACD", "Sweep"],
-      "sl_atr": 4.0,
-      "targets": { "rr_1": 1.0, "rr_05": 0.5 },
-      "expected_trades_per_day": 6.0,
-      "backtest_win_rate": { "1:1": "58.2%", "1:0.5": "75.8%" }
+      "id": "CORE",
+      "name": "1h Trend + MACD + Sweep",
+      "sl_atr": 4,
+      "enabled": true
     },
     {
-      "id": "SNIPER_7F",
-      "name": "Sniper 7-Factor Confluence",
-      "factors": ["1hTrend", "1hMACD", "Sweep", "SR_Rej", "RSI", "Candle", "Killzone"],
-      "sl_atr": 6.0,
-      "targets": { "rr_1": 1.0, "rr_05": 0.5 },
-      "killzone_utc": [7, 18],
-      "backtest_win_rate": { "1:1": "74.2%", "1:0.5": "82.8%" }
+      "id": "SNIPER",
+      "name": "7-Factor Confluence",
+      "sl_atr": 6,
+      "enabled": true
+    },
+    {
+      "id": "PULLBACK",
+      "name": "1h Trend + 5m EMA21 Pullback",
+      "sl_atr": 4,
+      "enabled": true
+    },
+    {
+      "id": "BREAKOUT",
+      "name": "1h Trend + MACD + 20-candle Breakout",
+      "sl_atr": 4,
+      "enabled": true
     }
   ],
-  "risk_per_trade_pct": 0.5,
-  "max_open_positions": 1,
-  "spread_assumption_usd": 0.30
+  "news_window_min": 30,
+  "news_events_utc": [
+    {
+      "name": "US NFP",
+      "utc": "2027-01-08T13:30:00Z"
+    },
+    {
+      "name": "US CPI",
+      "utc": "2027-01-13T13:30:00Z"
+    },
+    {
+      "name": "US FOMC",
+      "utc": "2027-01-27T19:00:00Z"
+    }
+  ]
 }
