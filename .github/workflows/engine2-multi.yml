@@ -7,34 +7,51 @@ permissions:
   contents: write
 
 jobs:
-  engine2-multi:
+  fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        sym: [XAGUSD, WTI, EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, BTCUSD, ETHUSD]
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Restore cached multi-data from GitHub Release
+      - name: Restore cached file
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p multi-data
           gh release download "engine2-multi-data" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern "*_M1.csv.gz" \
+            --pattern "${{ matrix.sym }}_M1.csv.gz" \
             --dir multi-data || true
+      - name: Fetch ${{ matrix.sym }}
+        run: python -u gold/fetch_multi.py multi-data ${{ matrix.sym }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-${{ matrix.sym }}
+          path: multi-data/${{ matrix.sym }}_M1.csv.gz
+          retention-days: 7
 
-      - name: Fetch Dukascopy 1m BID+ASK (missing only)
-        run: python gold/fetch_multi.py multi-data
-
+  analyze:
+    needs: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download all symbol artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: data-*
+          merge-multiple: true
+          path: multi-data
       - name: Cache multi-data to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,12 +59,10 @@ jobs:
           gh release view "engine2-multi-data" --repo "$GITHUB_REPOSITORY" || \
             gh release create "engine2-multi-data" --repo "$GITHUB_REPOSITORY" --title "Engine 2 Multi-Asset 1m Cache" --notes "Dukascopy 1m BID+ASK cache"
           gh release upload "engine2-multi-data" multi-data/*_M1.csv.gz --repo "$GITHUB_REPOSITORY" --clobber
-
       - name: Run Engine 2 Step G (Multi-Asset 4h G7)
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
         run: node gold/step-g.mjs --data multi-data --out engine2-report
-
       - name: Upload Engine 2 Report
         if: always()
         uses: actions/upload-artifact@v4
