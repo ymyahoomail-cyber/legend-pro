@@ -1,11 +1,11 @@
-# Fetch Dukascopy 1m BID+ASK data (low-concurrency, retry-safe, supports single instrument arg).
+# Fast Dukascopy 1m BID+ASK fetcher using HTTP Keep-Alive (no repeated SSL handshake).
 import os
 import sys
 import lzma
 import struct
 import gzip
-import time
-import urllib.request
+import http.client
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -26,30 +26,38 @@ INSTRUMENTS = [
     ("ETHUSD", "ETHUSD", 10.0, True),
 ]
 
-START_YEAR = int(os.environ.get("START_YEAR", "2023"))
+START_YEAR = int(os.environ.get("START_YEAR", "2024"))
 END_YEAR = int(os.environ.get("END_YEAR", "2026"))
-WORKERS = int(os.environ.get("FETCH_WORKERS", "6"))
+WORKERS = int(os.environ.get("FETCH_WORKERS", "12"))
+
+_local = threading.local()
+
+def get_conn():
+    conn = getattr(_local, "conn", None)
+    if conn is None:
+        conn = http.client.HTTPSConnection("datafeed.dukascopy.com", timeout=4)
+        _local.conn = conn
+    return conn
 
 def fetch_and_decode(args):
     duka_sym, dt, div = args
-    url = (
-        f"https://datafeed.dukascopy.com/datafeed/{duka_sym}/"
-        f"{dt.year}/{dt.month - 1:02d}/{dt.day:02d}/{dt.hour:02d}h_ticks.bi5"
-    )
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    path = f"/datafeed/{duka_sym}/{dt.year}/{dt.month - 1:02d}/{dt.day:02d}/{dt.hour:02d}h_ticks.bi5"
     raw = b""
-    for attempt in range(2):
+    try:
+        conn = get_conn()
+        conn.request("GET", path, headers={"User-Agent": "Mozilla/5.0", "Connection": "keep-alive"})
+        resp = conn.getresponse()
+        raw = resp.read()
+        if resp.status != 200 or not raw:
+            return []
+    except Exception:
         try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                raw = resp.read()
-            break
+            _local.conn.close()
         except Exception:
-            if attempt == 0:
-                time.sleep(0.3)
-            else:
-                return []
-    if not raw:
+            pass
+        _local.conn = None
         return []
+
     try:
         data = lzma.decompress(raw)
     except Exception:
@@ -80,7 +88,7 @@ def fetch_instrument(name, duka_sym, div, is_crypto):
     if os.path.exists(out_path):
         print(f"[CACHE] {name} already exists: {out_path}", flush=True)
         return
-    print(f"[FETCH] {name} ({duka_sym}) div={div} crypto={is_crypto} {START_YEAR}-{END_YEAR} workers={WORKERS}", flush=True)
+    print(f"[FETCH] {name} ({duka_sym}) {START_YEAR}-{END_YEAR} workers={WORKERS} keep-alive", flush=True)
 
     tasks = []
     cur = datetime(START_YEAR, 1, 1, 0, 0, tzinfo=timezone.utc)
@@ -94,27 +102,21 @@ def fetch_instrument(name, duka_sym, div, is_crypto):
     total = len(tasks)
     done = 0
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        for res in ex.map(fetch_and_decode, tasks, chunksize=16):
+        for res in ex.map(fetch_and_decode, tasks, chunksize=32):
             for m_ts, b in res:
                 all_bars[m_ts] = b
             done += 1
-            if done % 5000 == 0:
-                print(f"   ... {name}: {done}/{total} hours scanned ({len(all_bars)} bars)", flush=True)
+            if done % 2000 == 0:
+                print(f"   ... {name}: {done}/{total} hours ({len(all_bars)} bars)", flush=True)
 
     sorted_ts = sorted(all_bars.keys())
-    samples = []
     with gzip.open(out_path, "wt", encoding="utf-8") as gz:
         gz.write("ts,o,h,l,c,bid,ask\n")
         for m_ts in sorted_ts:
             o, h, l, c, bid, ask = all_bars[m_ts]
             gz.write(f"{m_ts},{o:.6f},{h:.6f},{l:.6f},{c:.6f},{bid:.6f},{ask:.6f}\n")
-            if len(samples) < 3 and (len(samples) == 0 or m_ts - samples[-1][0] > 30 * 86400000):
-                dt_str = datetime.fromtimestamp(m_ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
-                samples.append((m_ts, dt_str, o, bid, ask))
 
     print(f"[DONE] {name}: {len(sorted_ts)} 1m bars", flush=True)
-    for s in samples:
-        print(f"   SAMPLE {name} {s[1]}: mid={s[2]:.5f} bid={s[3]:.5f} ask={s[4]:.5f} spread={s[4]-s[3]:.5f}", flush=True)
 
 if __name__ == "__main__":
     for inst in INSTRUMENTS:
