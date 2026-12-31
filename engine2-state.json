@@ -5,13 +5,45 @@
     "SNIPER": true,
     "CORE": true,
     "PULLBACK": true,
-    "BREAKOUT": true
+    "BREAKOUT": true,
+    "RSIOB_1M": true,
+    "VWAP_1M": true,
+    "FAKEOUT_3M": true,
+    "PINBAR_3M": true,
+    "CHOCH_5M": true,
+    "DOJI_5M": true,
+    "MACD_5M": true,
+    "MARU_5M": true,
+    "RSIDIV_5M": true,
+    "SQUEEZE_5M": true,
+    "SESSION_10M": true,
+    "STOCH_10M": true,
+    "TWEEZER_10M": true,
+    "BOS_15M": true,
+    "EQHL_15M": true,
+    "TWEEZER_15M": true
   },
   "openTrades": {
     "CORE": null,
     "SNIPER": null,
     "PULLBACK": null,
-    "BREAKOUT": null
+    "BREAKOUT": null,
+    "RSIOB_1M": null,
+    "VWAP_1M": null,
+    "FAKEOUT_3M": null,
+    "PINBAR_3M": null,
+    "CHOCH_5M": null,
+    "DOJI_5M": null,
+    "MACD_5M": null,
+    "MARU_5M": null,
+    "RSIDIV_5M": null,
+    "SQUEEZE_5M": null,
+    "SESSION_10M": null,
+    "STOCH_10M": null,
+    "TWEEZER_10M": null,
+    "BOS_15M": null,
+    "EQHL_15M": null,
+    "TWEEZER_15M": null
   },
   "stats": {
     "total": 0,
@@ -57,6 +89,150 @@
       "timed": 0,
       "hit05": 0,
       "netR": 0
+    },
+    "RSIOB_1M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "VWAP_1M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "FAKEOUT_3M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "PINBAR_3M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "CHOCH_5M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "DOJI_5M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "MACD_5M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "MARU_5M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "RSIDIV_5M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "SQUEEZE_5M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "SESSION_10M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "STOCH_10M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "TWEEZER_10M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "BOS_15M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "EQHL_15M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "TWEEZER_15M": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
     }
   },
   "closedTrades": [],
@@ -66,9 +242,11 @@
   "tgOffset": 111785861,
   "lastBarTs": 1798754100000,
   "lastPrice": 3588.89990234375,
-  "lastRunAt": 1798757469759,
+  "lastRunAt": 1798759345679,
   "lastDailyReportDate": "",
-  "lastErrorAlert": 0,
+  "lastScanAt": 1798759345679,
+  "tfSeen": {},
+  "lastErrorAlert": 1798759345679,
   "lastStaleAlert": 0,
   "lastNewsWarn": "",
   "why": {
