@@ -1,21 +1,26 @@
 // Engine 2: standalone XAUUSD PAPER-trade Telegram bot. Zero npm packages.
-// Runs on GitHub Actions only. Does not touch Engine 1.
+// Runs on Render through gold/engine2-server.mjs. Does not touch Engine 1.
 import fs from 'node:fs';
+import { fromBars, resample, prepare, htfTrend, trendAt, signalAt, SETUPS, MIN_BARS } from './engine2-scalp.mjs';
 
 const RULES_PATH = 'gold/engine2-rules.json';
 const STATE_PATH = 'gold/engine2-state.json';
 const TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const CHAT = (process.env.TELEGRAM_CHAT_ID || '').trim();
 const WINDOW = 3000; // candles used for every signal, live and backtest
-const M5 = 300000, H1 = 3600000, IST = 19800000;
+const M1 = 60000, M5 = 300000, H1 = 3600000, IST = 19800000;
 
 const rules = JSON.parse(fs.readFileSync(RULES_PATH, 'utf8'));
-const STRATS = rules.strategies;
+const OLD = rules.strategies; // the original four, logic unchanged
+const SC = rules.scalp;
+const SCALPS = rules.scalps.map((x) => ({ ...x, name: `${SETUPS[x.setup][0]} | ${x.tf}m${x.htf ? ` + ${x.htf}m trend` : ''}`, scalp: true }));
+const STRATS = [...OLD, ...SCALPS];
+const cfgOf = (id) => STRATS.find((x) => x.id === id);
 const istStr = (ms) => new Date(ms + IST).toISOString().slice(0, 16).replace('T', ' ') + ' IST';
 const istDay = (ms) => new Date(ms + IST).toISOString().slice(0, 10);
 const f2 = (x) => x.toFixed(2);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const nameOf = (id) => STRATS.find((x) => x.id === id)?.name || id;
+const nameOf = (id) => cfgOf(id)?.name || id;
 const emptyStats = () => ({ total: 0, wins: 0, losses: 0, be: 0, timed: 0, hit05: 0, netR: 0 });
 
 function loadState() {
@@ -25,7 +30,7 @@ function loadState() {
   const state = {
     serial: 0, paused: false, enabledStrategies: {}, openTrades: {}, stats: emptyStats(), byStrategy: {}, closedTrades: [], lastSignalTs: {},
     slDay: {}, outbox: [], tgOffset: 0, lastBarTs: 0, lastPrice: 0, lastRunAt: 0,
-    lastDailyReportDate: '', lastErrorAlert: 0, lastStaleAlert: 0, lastNewsWarn: '', why: {}, backtest: null, wantBacktest: false, ...s,
+    lastDailyReportDate: '', lastScanAt: 0, tfSeen: {}, lastErrorAlert: 0, lastStaleAlert: 0, lastNewsWarn: '', why: {}, backtest: null, wantBacktest: false, ...s,
   };
   for (const x of STRATS) {
     state.enabledStrategies[x.id] ??= x.enabled !== false;
@@ -46,7 +51,14 @@ async function tg(method, body) {
   return j.result;
 }
 
-const queue = (state, text) => state.outbox.push(text);
+function queue(state, text) {
+  let part = '';
+  for (const line of String(text).split('\n')) {
+    if (part && part.length + line.length > 3500) { state.outbox.push(part); part = ''; }
+    part += (part ? '\n' : '') + line;
+  }
+  if (part) state.outbox.push(part);
+}
 
 async function flush(state) {
   while (state.outbox.length) {
@@ -55,7 +67,7 @@ async function flush(state) {
       state.outbox.shift();
     } catch (e) {
       console.error('[TELEGRAM]', e.message);
-      state.outbox = state.outbox.slice(-30);
+      state.outbox = state.outbox.slice(-100);
       process.exitCode = 1; // red run, message stays queued
       return;
     }
@@ -77,30 +89,41 @@ function command(state, text) {
   const arg = (a || '').toUpperCase();
   const ids = STRATS.map((x) => x.id);
   const openList = ids.map((id) => state.openTrades[id]).filter(Boolean);
+  const total = (id) => state.byStrategy[id]?.total || 0;
   if (cmd === '/start' || cmd === '/help') {
-    return `<b>Gold Engine 2 (PAPER)</b>\n/status /open /stats /why /backtest\n/trade 5\n/on ID | /off ID (ya all)\n/pause /resume\nID: ${ids.join(', ')}\n\nReply agle run par aata hai.`;
+    return `<b>Gold Engine 2 (PAPER)</b>\n/status /open /stats /why ID /backtest [ID]\n/trade 5\n/on ID | /off ID\n/off scalp | /on scalp | /off all | /on all\n/pause /resume\n\nID list /status me hai. Reply 2-10 sec me (Render).`;
   }
   if (cmd === '/status') {
-    return `<b>Engine 2 Status</b>\nPaused: ${state.paused ? 'YES' : 'NO'}\nLast run: ${state.lastRunAt ? istStr(state.lastRunAt) : 'first run'}\n` +
-      `Last closed candle: ${state.lastBarTs ? istStr(state.lastBarTs + M5) : 'n/a'}\nPrice (GC futures): ${state.lastPrice ? f2(state.lastPrice) : 'n/a'}\n` +
-      `Serial #: ${state.serial}\nOpen: ${openList.length ? openList.map((t) => `#${t.id} ${t.dir} ${t.sid} @ ${f2(t.entry)} SL ${f2(t.sl)}`).join('; ') : 'none'}\n` +
-      `Closed: ${state.stats.total} | Net R ${f2(state.stats.netR)}\n` + ids.map((id) => `${state.enabledStrategies[id] ? '✅' : '❌'} ${id}`).join('\n');
+    return `<b>Engine 2 Status</b>\nMode: PAPER | Paused: ${state.paused ? 'YES' : 'NO'}\nLast scan: ${state.lastScanAt ? istStr(state.lastScanAt) : 'n/a'}\n` +
+      `Price (GC futures): ${state.lastPrice ? f2(state.lastPrice) : 'n/a'}\nSerial #: ${state.serial} | Open: ${openList.length}\n` +
+      `Closed: ${state.stats.total} | Net R ${f2(state.stats.netR)}\n\n` + ids.map((id) => `${state.enabledStrategies[id] ? '✅' : '❌'} ${id}`).join('\n');
   }
   if (cmd === '/open') return openList.length ? openList.map(tradeText).join('\n\n') : 'Koi open paper trade nahi.';
-  if (cmd === '/stats') return `<b>Live paper stats</b>\n<b>Overall</b>: ${statLine(state.stats)}\n` + ids.map((id) => `<b>${id}</b>: ${statLine(state.byStrategy[id])}`).join('\n');
-  if (cmd === '/why') return '<b>Last candle: pass ✅ / fail ❌</b>\n' + ids.map((id) => `<b>${id}</b>\n${esc(state.why[id] || 'n/a')}`).join('\n\n');
-  if (cmd === '/backtest') { state.wantBacktest = true; return 'Backtest chal raha hai, result neeche aayega.'; }
+  if (cmd === '/stats') {
+    const used = ids.filter(total);
+    return `<b>Live paper stats</b>\n<b>Overall</b>: ${statLine(state.stats)}\n\n` + (used.length ? used.map((id) => `<b>${id}</b>: ${statLine(state.byStrategy[id])}`).join('\n') : 'Abhi kisi strategy ka closed trade nahi.');
+  }
+  if (cmd === '/why') {
+    if (arg && ids.includes(arg)) return `<b>${arg}</b>\n${esc(state.why[arg] || 'abhi data nahi')}`;
+    return '<b>Last candle: pass ✅ / fail ❌</b>\n' + OLD.map((x) => `<b>${x.id}</b>\n${esc(state.why[x.id] || 'n/a')}`).join('\n\n') + '\n\nScalp ke liye: /why ID';
+  }
+  if (cmd === '/backtest') {
+    const one = arg && cfgOf(arg);
+    if (one) return `<b>${one.id}</b> — ${esc(one.name)}\n${backtestFull(one)}`;
+    return `<b>Backtest ${esc(rules.bt_period)}</b>\nT1% | T2% | trades/din | avg R\n` +
+      STRATS.map((x) => `${x.id}: ${x.bt.t1} | ${x.bt.t2} | ${x.bt.per_day} | ${x.bt.avg_r}`).join('\n') + '\n\nMinus avg R = lambe data par nuksaan. Detail: /backtest ID';
+  }
   if (cmd === '/trade') {
     const n = Number(a);
     const t = openList.find((x) => x.id === n) || state.closedTrades.find((x) => x.id === n);
-    return t ? tradeText(t) + `\n${esc(nameOf(t.sid))}` + (t.result ? `\nResult: ${t.result} @ ${f2(t.exit)} | ${f2(t.netR)}R\nClosed ${istStr(t.closedAt + M5)}` : '\nStatus: OPEN') : 'Trade nahi mila.';
+    return t ? tradeText(t) + `\n${esc(nameOf(t.sid))}` + (t.result ? `\nResult: ${t.result} @ ${f2(t.exit)} | ${f2(t.netR)}R\nClosed ${istStr(t.closedAt)}` : '\nStatus: OPEN') : 'Trade nahi mila.';
   }
   if (cmd === '/pause' || cmd === '/resume') { state.paused = cmd === '/pause'; return state.paused ? 'Naye signal band. Open trade track hote rahenge.' : 'Signals chalu.'; }
   if (cmd === '/on' || cmd === '/off') {
-    const list = arg === 'ALL' ? ids : ids.filter((x) => x === arg);
-    if (!list.length) return `ID likho: ${ids.join(', ')} ya all`;
+    const list = arg === 'ALL' ? ids : arg === 'SCALP' ? SCALPS.map((x) => x.id) : ids.filter((x) => x === arg);
+    if (!list.length) return 'Sahi ID likho (/status me list hai), ya scalp / all';
     for (const id of list) state.enabledStrategies[id] = cmd === '/on';
-    return `${list.join(', ')}: ${cmd === '/on' ? 'ON ✅' : 'OFF ❌'}`;
+    return `${list.length > 4 ? `${list.length} strategies` : list.join(', ')}: ${cmd === '/on' ? 'ON ✅' : 'OFF ❌'}`;
   }
   return 'Command samajh nahi aaya. /help';
 }
@@ -118,11 +141,11 @@ async function poll(state) {
   }
 }
 
-async function fetchBars(range = '1mo') {
+async function fetchBars(interval = '5m', range = '1mo', min = 800) {
   let lastErr;
   for (const host of ['query1', 'query2']) {
     try {
-      const res = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(rules.data_symbol)}?interval=5m&range=${range}`,
+      const res = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(rules.data_symbol)}?interval=${interval}&range=${range}`,
         { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`Yahoo HTTP ${res.status}`);
       const r = (await res.json()).chart.result[0];
@@ -130,9 +153,9 @@ async function fetchBars(range = '1mo') {
       const bars = [];
       (r.timestamp || []).forEach((t, i) => {
         if ([q.open[i], q.high[i], q.low[i], q.close[i]].some((v) => v == null)) return;
-        bars.push({ ts: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i] });
+        bars.push({ ts: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume?.[i] || 0 });
       });
-      if (bars.length < 800) throw new Error(`Yahoo returned only ${bars.length} candles`);
+      if (bars.length < min) throw new Error(`Yahoo returned only ${bars.length} candles`);
       return bars;
     } catch (e) { lastErr = e; }
   }
@@ -215,71 +238,55 @@ function closeTrade(state, t, result, price, when) {
   }
   if (result === 'LOSS') { const k = `${istDay(when)}|${t.sid}`; state.slDay[k] = (state.slDay[k] || 0) + 1; }
   state.closedTrades.unshift({ ...t, result, exit: price, netR: +r.toFixed(3), closedAt: when });
-  state.closedTrades.length = Math.min(state.closedTrades.length, 300);
+  state.closedTrades.length = Math.min(state.closedTrades.length, 1000);
   state.openTrades[t.sid] = null;
-  queue(state, `<b>[PAPER CLOSE] #${t.id} ${t.dir} — ${result}</b>\nStrategy: ${t.sid} — ${esc(nameOf(t.sid))}\nEntry ${f2(t.entry)} → Exit ${f2(price)} | ${f2(r)}R (spread ke baad)\n${statLine(s)}\nOverall: ${statLine(state.stats)}\nTime: ${istStr(when + M5)}`);
+  queue(state, `<b>[PAPER CLOSE] #${t.id} ${t.dir} — ${result}</b>\nStrategy: ${t.sid} — ${esc(nameOf(t.sid))}\nEntry ${f2(t.entry)} → Exit ${f2(price)} | ${f2(r)}R (spread ke baad)\n${statLine(s)}\nOverall: ${statLine(state.stats)}\nTime: ${istStr(when + (cfgOf(t.sid)?.scalp ? M1 : M5))}`);
 }
 
 // Walks every closed candle since entry, so nothing is lost when a run is late.
-function manage(state, bars) {
-  for (const cfg of STRATS) {
+function manage(state, bars, list = OLD) {
+  const dur = bars.length > 1 ? bars.at(-1).ts - bars.at(-2).ts : M5;
+  for (const cfg of list) {
     const t = state.openTrades[cfg.id];
     if (!t) continue;
     const up = t.dir === 'BUY';
     for (const b of bars) {
       if (b.ts < t.nextTs) continue;
-      t.nextTs = b.ts + M5;
+      t.nextTs = b.ts + (cfg.scalp ? M1 : M5);
+      // session break / weekend: a scalp is closed at the last price before the gap
+      if (cfg.scalp && t.prevTs && b.ts - t.prevTs > 1800000) { closeTrade(state, t, 'TIME', t.prevClose, t.prevTs); break; }
+      t.prevTs = b.ts; t.prevClose = b.c;
       const gapSl = up ? b.o <= t.sl : b.o >= t.sl;
       if (gapSl || (up ? b.l <= t.sl : b.h >= t.sl)) { closeTrade(state, t, t.ctc ? 'CTC' : 'LOSS', gapSl ? b.o : t.sl, b.ts); break; }
       if (!t.hit05 && (up ? b.h >= t.tp05 : b.l <= t.tp05)) {
         t.hit05 = true;
-        if (!rules.ctc_usd) { t.ctc = true; t.sl = t.entry; }
+        if (cfg.scalp || !rules.ctc_usd) { t.ctc = true; t.sl = t.entry; }
         queue(state, `🎯 T1 (1:0.50) HIT — Serial #${t.id}\n${t.dir} XAUUSD | ${t.sid} — ${esc(nameOf(t.sid))}\nPrice ${f2(t.tp05)}\n` +
-          `${t.ctc ? '🛡️ SL moved to CTC (Entry)' : 'SL'}: ${f2(t.sl)}\nHolding for T2 1:1: ${f2(t.tp1)}\nTime: ${istStr(b.ts + M5)}`);
+          `${t.ctc ? '🛡️ SL moved to CTC (Entry)' : 'SL'}: ${f2(t.sl)}\nHolding for T2 1:1: ${f2(t.tp1)}\nTime: ${istStr(b.ts + (cfg.scalp ? M1 : M5))}`);
       }
       if (up ? b.h >= t.tp1 : b.l <= t.tp1) { closeTrade(state, t, 'WIN', t.tp1, b.ts); break; }
-      if (!t.ctc && rules.ctc_usd > 0 && (up ? b.h - t.entry : t.entry - b.l) >= rules.ctc_usd) {
+      if (!cfg.scalp && !t.ctc && rules.ctc_usd > 0 && (up ? b.h - t.entry : t.entry - b.l) >= rules.ctc_usd) {
         t.ctc = true; t.sl = t.entry;
         queue(state, `🔒 #${t.id} [${t.sid}] +$${rules.ctc_usd} mila: SL ko entry ${f2(t.entry)} par lao (CTC). Target ${f2(t.tp1)}`);
       }
-      if (b.ts - t.openedAt >= rules.max_hold_hours * H1) { closeTrade(state, t, 'TIME', b.c, b.ts); break; }
+      if (b.ts - t.openedAt >= (cfg.scalp ? SC.max_hold_min * 60000 : rules.max_hold_hours * H1)) { closeTrade(state, t, 'TIME', b.c, b.ts); break; }
     }
   }
 }
 
 const blackout = (now) => (rules.news_events_utc || []).find((e) => Math.abs(now - Date.parse(e.utc)) <= rules.news_window_min * 60000);
 
-function backtestLine(state, id) {
-  const s = state.backtest?.by?.[id];
-  if (!s || !s.total) return 'data nahi';
-  const pct = (n) => ((100 * n) / s.total).toFixed(1) + '%';
-  return `1:0.50 ${pct(s.hit05)} | 1:1 ${pct(s.wins)} | ${s.total} trades | Net R ${f2(s.netR)} (${state.backtest.days} din)`;
-}
-
-// Same signal and trade-management code as live, replayed candle by candle on Yahoo's last ~60 days.
-function runBacktest(bars) {
-  const sim = {
-    serial: 0, paused: false, enabledStrategies: {}, openTrades: {}, stats: emptyStats(), byStrategy: {},
-    closedTrades: [], lastSignalTs: {}, slDay: {}, outbox: [], why: {}, backtest: null,
-  };
-  for (const x of STRATS) { sim.enabledStrategies[x.id] = true; sim.openTrades[x.id] = null; sim.byStrategy[x.id] = emptyStats(); }
-  for (let i = 1500; i < bars.length; i++) {
-    manage(sim, [bars[i]]);
-    const win = bars.slice(Math.max(0, i + 1 - WINDOW), i + 1);
-    signals(sim, win, win, bars[i].ts + M5);
-    sim.outbox.length = 0;
-  }
-  const days = Math.round((bars.at(-1).ts - bars[1500].ts) / 86400000);
-  return { days, from: istDay(bars[1500].ts), to: istDay(bars.at(-1).ts), by: sim.byStrategy };
-}
+const backtestLine = (id) => { const x = cfgOf(id).bt; return `T1 ${x.t1}% | T2 ${x.t2}% | ${x.n} trades | avg ${x.avg_r}R (2010-26)`; };
+const backtestFull = (c) => { const x = c.bt; return `${x.n} trades | ${x.per_day}/din\nT1 1:0.50 ${x.t1}% | T2 1:1 ${x.t2}%\nW ${x.win} L ${x.loss} CTC ${x.ctc} Time ${x.time}\nNet R ${x.net_r} | avg ${x.avg_r}R | 2023-26 avg ${x.recent_avg_r}R` + (x.max_dd_r ? `\nMax DD ${x.max_dd_r}R | Best ${x.best} | Worst ${x.worst} session` : ''); };
 
 function signals(state, closed, raw, now) {
   const bar = closed.at(-1);
+  if (!bar) return;
   const ev = evaluate(closed.slice(-WINDOW));
   if (!ev) return;
   const age = (now - (bar.ts + M5)) / 60000;
   const price = raw.at(-1).c;
-  for (const cfg of STRATS) {
+  for (const cfg of OLD) {
     const id = cfg.id;
     let dir = null;
     const lines = [];
@@ -314,7 +321,56 @@ function signals(state, closed, raw, now) {
       `Entry ${f2(t.entry)} (GC futures)\nSL ${f2(t.sl)} (${f2(risk)} pts / ${(100 * risk / price).toFixed(2)}%)\n` +
       `T1 1:0.50 ${f2(t.tp05)} (${f2(risk / 2)} pts)\nT2 1:1 ${f2(t.tp1)} (${f2(risk)} pts)\n` +
       `CTC: ${rules.ctc_usd ? `+$${rules.ctc_usd} par` : 'T1 hit par'} SL = entry\n` +
-      `Live: ${statLine(state.byStrategy[id])}\nBacktest ref: ${backtestLine(state, id)}\nSignal time: ${istStr(now)}\nCandle close: ${istStr(bar.ts + M5)} | Data ${Math.round(age)} min purana`);
+      `Live: ${statLine(state.byStrategy[id])}\nBacktest: ${backtestLine(id)}\nSignal time: ${istStr(now)}\nCandle close: ${istStr(bar.ts + M5)} | Data ${Math.round(age)} min purana`);
+  }
+}
+
+function scalpSignals(state, m1, m5, now) {
+  const price = m1.at(-1).c, last1 = m1.at(-1).ts;
+  const base = { 1: m1.filter((b) => b.ts % M1 === 0 && b.ts + M1 <= now), 5: m5.filter((b) => b.ts % M5 === 0 && b.ts + M5 <= now) };
+  const series = { 1: fromBars(base[1]), 5: fromBars(base[5]) };
+  const asOf = { 1: base[1].at(-1).ts + M1, 5: base[5].at(-1).ts + M5 };
+  const htfs = {};
+  const news = blackout(now);
+  for (const tf of [...new Set(SCALPS.map((x) => x.tf))]) {
+    const src = tf < 5 ? 1 : 5;
+    const s = tf === src ? series[src] : resample(series[src], tf, asOf[src]);
+    const i = s.n - 1;
+    if (i < MIN_BARS) continue;
+    const barTs = s.t[i], closeTs = barTs + tf * M1;
+    if (barTs <= (state.tfSeen[tf] || 0)) continue; // this candle was already checked
+    state.tfSeen[tf] = barTs;
+    const x = prepare(s), age = (now - closeTs) / 60000;
+    for (const cfg of SCALPS.filter((c) => c.tf === tf)) {
+      const id = cfg.id;
+      const d = signalAt(cfg.setup, s, x, i);
+      let trendOk = true;
+      if (d && cfg.htf) {
+        htfs[cfg.htf] ||= htfTrend(series[5], cfg.htf, asOf[5]);
+        trendOk = trendAt(htfs[cfg.htf], closeTs, { j: -1 }) === d;
+      }
+      const block = !d ? 'setup nahi bana (ya market dead / ATR low)'
+        : !trendOk ? `${cfg.htf}m trend saath nahi`
+        : !state.enabledStrategies[id] ? 'strategy OFF'
+        : state.paused ? 'bot paused'
+        : state.openTrades[id] ? 'is strategy ka trade pehle se open'
+        : age > SC.max_signal_age_min ? 'candle purani'
+        : news ? `news blackout (${news.name})`
+        : state.lastSignalTs[id] === barTs ? 'is candle par signal ho chuka'
+        : '';
+      state.why[id] = `${d ? `✅ setup ${d === 1 ? 'BUY' : 'SELL'}` : '❌ setup'}${d && cfg.htf ? ` | ${trendOk ? '✅' : '❌'} ${cfg.htf}m trend` : ''}\nNateeja: ${block || 'signal bana'} (${istStr(closeTs)})`;
+      if (block) continue;
+      const t = {
+        id: ++state.serial, sid: id, dir: d === 1 ? 'BUY' : 'SELL', entry: price, risk: SC.sl_usd, sl: price - d * SC.sl_usd,
+        tp05: price + d * SC.t1_usd, tp1: price + d * SC.t2_usd, hit05: false, ctc: false, openedAt: now, nextTs: last1 + M1,
+      };
+      state.openTrades[id] = t;
+      state.lastSignalTs[id] = barTs;
+      queue(state, `<b>[PAPER TRADE] ${d === 1 ? '🟢' : '🔴'} #${t.id} ${t.dir} XAUUSD</b>\nStrategy: ${id} — ${esc(cfg.name)}\n` +
+        `Entry ${f2(t.entry)} (GC futures)\nSL ${f2(t.sl)} ($${SC.sl_usd} / ${(100 * SC.sl_usd / price).toFixed(2)}%)\n` +
+        `T1 1:0.50 ${f2(t.tp05)} → SL = entry\nT2 1:1 ${f2(t.tp1)}\nLive: ${statLine(state.byStrategy[id])}\n` +
+        `Backtest: ${backtestLine(id)}\nSignal: ${istStr(now)} | Data ${Math.round(age)} min purana`);
+    }
   }
 }
 
@@ -335,7 +391,7 @@ function heartbeat(state, now) {
   state.lastDailyReportDate = istDay(now);
   const day = state.closedTrades.filter((t) => now - t.closedAt < 86400000);
   queue(state, `💓 <b>Engine 2 zinda hai</b> — ${istStr(now)}\nPichhle 24h: ${day.length} closed, Net R ${f2(day.reduce((a, t) => a + t.netR, 0))}\n` +
-    STRATS.map((x) => `${state.enabledStrategies[x.id] ? '✅' : '❌'} ${x.id}: ${statLine(state.byStrategy[x.id])}`).join('\n'));
+    `Strategies ON: ${STRATS.filter((x) => state.enabledStrategies[x.id]).length}/${STRATS.length}\nDetail: /stats`);
 }
 
 async function main() {
@@ -345,29 +401,20 @@ async function main() {
   try {
     if (process.env.TEST_PING === 'true') queue(state, `🧪 Engine 2 test OK — ${istStr(now)}`);
     await poll(state);
-    try {
-      const raw = await fetchBars();
+    // Commands are answered on every call; Yahoo is asked at most once per scan_sec.
+    if (now - state.lastScanAt >= SC.scan_sec * 1000) try {
+      state.lastScanAt = now;
+      const [raw, m1] = await Promise.all([fetchBars(), fetchBars('1m', '5d', 300)]);
       const closed = raw.filter((b) => b.ts % M5 === 0 && b.ts + M5 <= now);
       const last = closed.at(-1);
-      state.lastPrice = raw.at(-1).c;
-      manage(state, closed);
-      if (state.wantBacktest || state.backtest?.day !== istDay(now)) {
-        try {
-          const long = (await fetchBars('60d')).filter((b) => b.ts % M5 === 0 && b.ts + M5 <= now);
-          state.backtest = { day: istDay(now), ...runBacktest(long) };
-          if (state.wantBacktest) queue(state, `<b>Backtest reference</b> (${state.backtest.from} se ${state.backtest.to})\n` +
-            STRATS.map((x) => `<b>${x.id}</b>: ${backtestLine(state, x.id)}`).join('\n') +
-            `\n\nChhota sample, GC futures, sirf ${rules.spread_usd}$ spread. Aage ki guarantee nahi.`);
-        } catch (e) {
-          console.error('[BACKTEST]', e.message);
-          if (state.wantBacktest) queue(state, `Backtest fail: ${esc(e.message)}`);
-        }
-        state.wantBacktest = false;
-      }
+      state.lastPrice = m1.at(-1).c;
+      manage(state, closed, OLD);
+      manage(state, m1.filter((b) => b.ts % M1 === 0 && b.ts + M1 <= now), SCALPS);
       if (last.ts > state.lastBarTs) {
         signals(state, closed, raw, now);
         state.lastBarTs = last.ts;
       }
+      scalpSignals(state, m1, raw, now);
       const ageMin = (now - last.ts - M5) / 60000;
       if (ageMin > 40 && marketShouldBeOpen(now) && now - state.lastStaleAlert > 6 * H1) {
         state.lastStaleAlert = now;
