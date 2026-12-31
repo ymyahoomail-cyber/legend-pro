@@ -238,12 +238,12 @@ async function main() {
   const cmdChanged = await pollTelegramCommands(state);
 
   const [bars5, bars1h] = await Promise.all([
-    fetchYahoo('5m', '5d'),
-    fetchYahoo('1h', '1mo'),
+    fetchYahoo('5m', '10d'),
+    fetchYahoo('1h', '3mo'),
   ]);
 
   if (bars5.length < 30 || bars1h.length < 55) {
-    console.log('[SKIP] Insufficient live candles.');
+    console.log(`[SKIP] Insufficient live candles. bars5=${bars5.length}, bars1h=${bars1h.length}`);
     if (cmdChanged) saveState(state);
     return;
   }
@@ -370,7 +370,7 @@ async function main() {
       `Time: ${istString(last.ts)} IST`
     );
   } else {
-    console.log(`[OK] ${new Date(last.ts).toISOString()} Price=${last.c.toFixed(2)} | No signal.`);
+    console.log(`[OK] ${new Date(last.ts).toISOString()} Price=${last.c.toFixed(2)} | bars5=${bars5.length}, bars1h=${bars1h.length} | No signal.`);
     saveState(state);
   }
 }
