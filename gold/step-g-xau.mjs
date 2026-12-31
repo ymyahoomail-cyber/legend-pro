@@ -1,10 +1,6 @@
-// Engine 2 XAUUSD (Gold) Pro Robustness & Accuracy Sweep (2003-2026).
-// Zero external npm packages. Loads XAUUSD_M1.csv.gz once and checks:
-//   - Deep grid: D-EMA (50, 100), 4h EMA (13, 21, 34, 50), ATR Mult (3.5, 4.0, 4.5, 5.0)
-//   - Realistic spread + slippage stress test ($0.60/oz round-trip)
-//   - Out-of-Sample (OOS) check: 2003-2018 (IS) vs 2019-2026 (OOS)
-//   - Losing streak & Calmar Ratio (Net Return / Max DD)
-// Leaves gold/step-g.mjs and Engine 1 completely untouched.
+// Engine 2 XAUUSD (Gold) High-Win-Rate Fixed R:R Sweep (2003-2026).
+// Tests Fixed TP/SL ratios: 1:1 (target >= 65% WR) and 1:0.5 (target ~80% WR).
+// Zero external npm packages. Leaves gold/step-g.mjs and Engine 1 untouched.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -101,7 +97,7 @@ function buildDailyTrend(emaLen) {
 
 const OOS_SPLIT_YEAR = 2019;
 
-function runBacktest({ dEmaLen, h4EmaLen, atrMult, costPerOz = 0.60, riskPct = 0.01 }) {
+function runFixedRR({ rr, slAtr, dEmaLen, h4EmaLen, costPerOz = 0.60, riskPct = 0.01 }) {
   const dailyTrend = buildDailyTrend(dEmaLen);
   let ema4 = bars4[0]?.c || 0;
   const k4 = 2 / (h4EmaLen + 1);
@@ -111,10 +107,7 @@ function runBacktest({ dEmaLen, h4EmaLen, atrMult, costPerOz = 0.60, riskPct = 0
 
   let equity = 10000, peak = equity, maxDD = 0;
   let wins = 0, losses = 0, grossWin = 0, grossLoss = 0;
-  let curLossStreak = 0, maxLossStreak = 0;
-
-  let isWin = 0, isLoss = 0, oosWin = 0, oosLoss = 0;
-  const yearly = new Map();
+  let isW = 0, isL = 0, oosW = 0, oosL = 0;
 
   for (let i = 1; i < bars4.length; i++) {
     const b = bars4[i];
@@ -126,24 +119,22 @@ function runBacktest({ dEmaLen, h4EmaLen, atrMult, costPerOz = 0.60, riskPct = 0
 
     const dTrend = dailyTrend.get(Math.floor(b.ts / D1_MS) * D1_MS) || 0;
     if (pos) {
-      const ns = b.h - atrMult * atr;
-      if (ns > pos.stop) pos.stop = ns;
-      if (b.l <= pos.stop) {
-        const exitPnl = (pos.stop - pos.entry - costPerOz) * pos.qty;
-        equity += exitPnl;
+      let exitPrice = null;
+      // Conservative: check SL first if both touched in same 4h bar
+      if (b.l <= pos.sl) exitPrice = pos.sl;
+      else if (b.h >= pos.tp) exitPrice = pos.tp;
+
+      if (exitPrice !== null) {
+        const pnl = (exitPrice - pos.entry - costPerOz) * pos.qty;
+        equity += pnl;
         const yr = new Date(b.ts).getUTCFullYear();
-        yearly.set(yr, (yearly.get(yr) || 0) + exitPnl);
-
-        if (exitPnl > 0) {
-          wins++; grossWin += exitPnl; curLossStreak = 0;
-          if (yr < OOS_SPLIT_YEAR) isWin += exitPnl; else oosWin += exitPnl;
+        if (pnl > 0) {
+          wins++; grossWin += pnl;
+          if (yr < OOS_SPLIT_YEAR) isW++; else oosW++;
         } else {
-          const absLoss = Math.abs(exitPnl);
-          losses++; grossLoss += absLoss; curLossStreak++;
-          if (curLossStreak > maxLossStreak) maxLossStreak = curLossStreak;
-          if (yr < OOS_SPLIT_YEAR) isLoss += absLoss; else oosLoss += absLoss;
+          losses++; grossLoss += Math.abs(pnl);
+          if (yr < OOS_SPLIT_YEAR) isL++; else oosL++;
         }
-
         pos = null;
         if (equity > peak) peak = equity;
         const dd = (peak - equity) / peak * 100;
@@ -151,60 +142,65 @@ function runBacktest({ dEmaLen, h4EmaLen, atrMult, costPerOz = 0.60, riskPct = 0
       }
     } else {
       if (dTrend === 1 && b.l <= ema4 && b.c > ema4) {
-        const riskUsd = equity * riskPct;
-        const stopDist = atrMult * atr;
-        pos = { entry: b.c, stop: b.c - stopDist, qty: riskUsd / stopDist };
+        const slDist = slAtr * atr;
+        const tpDist = slDist * rr;
+        pos = {
+          entry: b.c,
+          sl: b.c - slDist,
+          tp: b.c + tpDist,
+          qty: (equity * riskPct) / slDist,
+        };
       }
     }
   }
 
   const trades = wins + losses;
-  const pf = grossLoss > 0 ? grossWin / grossLoss : (grossWin > 0 ? 99 : 0);
-  const pfIS = isLoss > 0 ? isWin / isLoss : 0;
-  const pfOOS = oosLoss > 0 ? oosWin / oosLoss : 0;
   const wr = trades > 0 ? (wins / trades) * 100 : 0;
+  const wrIS = (isW + isL) > 0 ? (isW / (isW + isL)) * 100 : 0;
+  const wrOOS = (oosW + oosL) > 0 ? (oosW / (oosW + oosL)) * 100 : 0;
+  const pf = grossLoss > 0 ? grossWin / grossLoss : (grossWin > 0 ? 99 : 0);
   const ret = ((equity - 10000) / 10000) * 100;
-  const calmar = maxDD > 0 ? ret / maxDD : 0;
-  const pass = trades >= 150 && pf >= 1.50 && pfIS >= 1.25 && pfOOS >= 1.50 && maxDD <= 15;
-  return { dEmaLen, h4EmaLen, atrMult, trades, wr, pf, pfIS, pfOOS, ret, equity, maxDD, maxLossStreak, calmar, pass, yearly };
+  return { rr, slAtr, dEmaLen, h4EmaLen, trades, wins, losses, wr, wrIS, wrOOS, pf, ret, maxDD };
 }
 
-const results = [];
-for (const dEmaLen of [50, 100]) {
-  for (const h4EmaLen of [13, 21, 34, 50]) {
-    for (const atrMult of [3.5, 4.0, 4.5, 5.0]) {
-      results.push(runBacktest({ dEmaLen, h4EmaLen, atrMult, costPerOz: 0.60 }));
+function summarize(rr, targetWr) {
+  const res = [];
+  for (const dEmaLen of [50, 100, 200]) {
+    for (const h4EmaLen of [13, 21, 34]) {
+      for (const slAtr of [2.0, 2.5, 3.0, 4.0]) {
+        res.push(runFixedRR({ rr, slAtr, dEmaLen, h4EmaLen, costPerOz: 0.60 }));
+      }
     }
   }
+  res.sort((a, b) => b.wr - a.wr || b.pf - a.pf);
+  return { targetWr, top: res.slice(0, 6) };
 }
 
-results.sort((a, b) => b.calmar - a.calmar || b.pf - a.pf);
-const top12 = results.slice(0, 12);
-const best = results[0];
+const s11 = summarize(1.0, 65);
+const s05 = summarize(0.5, 80);
+
 const startDate = new Date(firstTs).toISOString().slice(0, 10);
 const endDate = new Date(lastTs).toISOString().slice(0, 10);
 
-const linesOut = [
-  '# Engine 2 XAUUSD Pro Robustness Report (LONG_ONLY | $0.60 Spread+Slippage)',
-  `- **Range:** ${startDate} -> ${endDate} | **Raw Rows:** ${rowCount.toLocaleString()}`,
-  `- **OOS Split:** In-Sample (2003-2018) vs Out-of-Sample (2019-2026)`,
-  '',
-  '| D-EMA | 4h-EMA | ATR | Trades | Win% | PF | PF(IS) | PF(OOS) | Ret% | DD% | MaxL | Calmar | Verdict |',
-  '|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
-  ...top12.map(r =>
-    `| ${r.dEmaLen} | ${r.h4EmaLen} | ${r.atrMult.toFixed(1)} | ${r.trades} | ${r.wr.toFixed(1)}% | ${r.pf.toFixed(2)} | ${r.pfIS.toFixed(2)} | ${r.pfOOS.toFixed(2)} | ${r.ret.toFixed(1)}% | ${r.maxDD.toFixed(1)}% | ${r.maxLossStreak} | ${r.calmar.toFixed(1)} | **${r.pass ? 'PRO_PASS' : 'PASS/CHECK'}** |`
+const fmtTable = (title, obj) => [
+  `## ${title} (Target Win%: >= ${obj.targetWr}%)`,
+  '| D-EMA | 4h-EMA | SL(ATR) | Trades | Win% | IS% | OOS% | PF | Ret% | DD% | Status |',
+  '|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
+  ...obj.top.map(r =>
+    `| ${r.dEmaLen} | ${r.h4EmaLen} | ${r.slAtr.toFixed(1)} | ${r.trades} | **${r.wr.toFixed(1)}%** | ${r.wrIS.toFixed(1)}% | ${r.wrOOS.toFixed(1)}% | ${r.pf.toFixed(2)} | ${r.ret.toFixed(1)}% | ${r.maxDD.toFixed(1)}% | ${r.wr >= obj.targetWr ? '**HIT**' : 'BELOW'} |`
   ),
   '',
-  `## #1 Pro Config: LONG_ONLY | D-EMA ${best.dEmaLen} | 4h-EMA ${best.h4EmaLen} | ATR ${best.atrMult.toFixed(1)}`,
-  `- Start: $10,000 -> End: $${best.equity.toFixed(2)} (+${best.ret.toFixed(2)}%)`,
-  `- PF: **${best.pf.toFixed(2)}** (IS: ${best.pfIS.toFixed(2)} | OOS: ${best.pfOOS.toFixed(2)})`,
-  `- Max DD: **${best.maxDD.toFixed(2)}%** | Max Losing Streak: **${best.maxLossStreak}** | Calmar: **${best.calmar.toFixed(2)}**`,
-  '',
-  '### Yearly PnL (USD) for #1 Config:',
-  ...Array.from(best.yearly.entries()).sort((a, b) => a[0] - b[0]).map(([y, v]) => `- ${y}: ${v >= 0 ? '+' : ''}$${v.toFixed(2)}`),
 ];
 
-const report = linesOut.join('\n');
+const report = [
+  '# Engine 2 XAUUSD Fixed R:R High-Accuracy Sweep (LONG_ONLY | $0.60 Spread+Slippage)',
+  `- **Range:** ${startDate} -> ${endDate} | **Raw Rows:** ${rowCount.toLocaleString()}`,
+  '- **Note:** Conservative fill (if SL and TP both hit in same 4h bar, SL counted first).',
+  '',
+  ...fmtTable('1:1 R:R (TP = 1.0x SL)', s11),
+  ...fmtTable('1:0.5 R:R (TP = 0.5x SL)', s05),
+].join('\n');
+
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'stepg.md'), report + '\n', 'utf8');
 console.log(report);
