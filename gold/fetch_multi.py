@@ -1,124 +1,95 @@
-# Fast Dukascopy 1m BID+ASK fetcher using HTTP Keep-Alive (no repeated SSL handshake).
-import os
-import sys
-import lzma
-import struct
-import gzip
-import http.client
-import threading
+# Dukascopy BID+ASK HOURLY candles (monthly files). Stdlib only.
+# Output name stays {SYM}_M1.csv.gz for step-g.mjs, but rows are 1-HOUR bars.
+import os, sys, lzma, struct, gzip, time, threading, http.client
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
-OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else "multi-data"
-ONLY_SYM = sys.argv[2] if len(sys.argv) > 2 else ""
-os.makedirs(OUT_DIR, exist_ok=True)
+OUT = sys.argv[1] if len(sys.argv) > 1 else "multi-data"
+ONLY = sys.argv[2] if len(sys.argv) > 2 else ""
+START = int(os.environ.get("START_YEAR", "2010"))
+WORKERS = int(os.environ.get("FETCH_WORKERS", "4"))
+HOST = "datafeed.dukascopy.com"
 
-INSTRUMENTS = [
-    ("XAGUSD", "XAGUSD", 1000.0, False),
-    ("WTI", "LIGHTCMDUSD", 1000.0, False),
-    ("EURUSD", "EURUSD", 100000.0, False),
-    ("GBPUSD", "GBPUSD", 100000.0, False),
-    ("USDJPY", "USDJPY", 1000.0, False),
-    ("AUDUSD", "AUDUSD", 100000.0, False),
-    ("USDCAD", "USDCAD", 100000.0, False),
-    ("USDCHF", "USDCHF", 100000.0, False),
-    ("BTCUSD", "BTCUSD", 10.0, True),
-    ("ETHUSD", "ETHUSD", 10.0, True),
-]
+# name: (dukascopy symbol, price scale, sane median range)
+INST = {
+    "XAGUSD": ("XAGUSD", 1000, (5, 300)),
+    "WTI":    ("LIGHTCMDUSD", 1000, (15, 250)),
+    "EURUSD": ("EURUSD", 100000, (0.8, 1.7)),
+    "GBPUSD": ("GBPUSD", 100000, (0.9, 2.2)),
+    "USDJPY": ("USDJPY", 1000, (70, 200)),
+    "AUDUSD": ("AUDUSD", 100000, (0.45, 1.2)),
+    "USDCAD": ("USDCAD", 100000, (0.9, 1.7)),
+    "USDCHF": ("USDCHF", 100000, (0.6, 1.3)),
+    "BTCUSD": ("BTCUSD", 10, (200, 250000)),
+    "ETHUSD": ("ETHUSD", 10, (20, 15000)),
+}
+REC = struct.Struct(">5If")  # sec from month start, open, close, low, high, volume
+local = threading.local()
 
-START_YEAR = int(os.environ.get("START_YEAR", "2024"))
-END_YEAR = int(os.environ.get("END_YEAR", "2026"))
-WORKERS = int(os.environ.get("FETCH_WORKERS", "12"))
-
-_local = threading.local()
-
-def get_conn():
-    conn = getattr(_local, "conn", None)
-    if conn is None:
-        conn = http.client.HTTPSConnection("datafeed.dukascopy.com", timeout=4)
-        _local.conn = conn
-    return conn
-
-def fetch_and_decode(args):
-    duka_sym, dt, div = args
-    path = f"/datafeed/{duka_sym}/{dt.year}/{dt.month - 1:02d}/{dt.day:02d}/{dt.hour:02d}h_ticks.bi5"
-    raw = b""
-    try:
-        conn = get_conn()
-        conn.request("GET", path, headers={"User-Agent": "Mozilla/5.0", "Connection": "keep-alive"})
-        resp = conn.getresponse()
-        raw = resp.read()
-        if resp.status != 200 or not raw:
-            return []
-    except Exception:
+def get(path):
+    """bytes = ok, b'' = no file (404), None = failed after retries"""
+    for n in range(6):
         try:
-            _local.conn.close()
-        except Exception:
-            pass
-        _local.conn = None
-        return []
+            if getattr(local, "c", None) is None:
+                local.c = http.client.HTTPSConnection(HOST, timeout=20)
+            local.c.request("GET", path, headers={"User-Agent": "Mozilla/5.0"})
+            r = local.c.getresponse()
+            body = r.read()
+            if r.status == 200: return body
+            if r.status == 404: return b""
+            print(f"   HTTP {r.status} {path}", flush=True)
+        except Exception as e:
+            print(f"   {type(e).__name__} {path}", flush=True)
+        if getattr(local, "c", None): local.c.close()
+        local.c = None
+        time.sleep(2 * (n + 1))
+    return None
 
-    try:
-        data = lzma.decompress(raw)
-    except Exception:
-        return []
+def decode(raw, base, scale):
+    out = {}
+    if raw:
+        for s, o, c, l, h, v in REC.iter_unpack(lzma.decompress(raw)):
+            if v > 0: out[base + s] = (o / scale, h / scale, l / scale, c / scale)
+    return out
 
-    hour_ts_ms = int(dt.timestamp() * 1000)
-    bars = {}
-    n = len(data) // 20
-    for i in range(n):
-        t_off, ask_i, bid_i, _, _ = struct.unpack(">3I2f", data[i * 20:(i + 1) * 20])
-        m_ts = ((hour_ts_ms + t_off) // 60000) * 60000
-        bid = bid_i / div
-        ask = ask_i / div
-        mid = (bid + ask) * 0.5
-        if m_ts not in bars:
-            bars[m_ts] = [mid, mid, mid, mid, bid, ask]
-        else:
-            b = bars[m_ts]
-            if mid > b[1]: b[1] = mid
-            if mid < b[2]: b[2] = mid
-            b[3] = mid
-            b[4] = bid
-            b[5] = ask
-    return [(k, bars[k]) for k in sorted(bars.keys())]
+def month(sym, scale, y, m):
+    base = int(datetime(y, m, 1, tzinfo=timezone.utc).timestamp())
+    res = []
+    for side in ("BID", "ASK"):
+        raw = get(f"/datafeed/{sym}/{y}/{m - 1:02d}/{side}_candles_hour_1.bi5")
+        if raw is None: return (y, m, None)
+        res.append(decode(raw, base, scale))
+    bid, ask = res
+    rows = []
+    for t in sorted(bid.keys() & ask.keys()):
+        b, a = bid[t], ask[t]
+        o, h, l, c = ((x + z) / 2 for x, z in zip(b, a))
+        rows.append(f"{t * 1000},{o:.6f},{h:.6f},{l:.6f},{c:.6f},{b[3]:.6f},{a[3]:.6f}\n")
+    return (y, m, rows)
 
-def fetch_instrument(name, duka_sym, div, is_crypto):
-    out_path = os.path.join(OUT_DIR, f"{name}_M1.csv.gz")
-    if os.path.exists(out_path):
-        print(f"[CACHE] {name} already exists: {out_path}", flush=True)
-        return
-    print(f"[FETCH] {name} ({duka_sym}) {START_YEAR}-{END_YEAR} workers={WORKERS} keep-alive", flush=True)
-
-    tasks = []
-    cur = datetime(START_YEAR, 1, 1, 0, 0, tzinfo=timezone.utc)
-    end = datetime(END_YEAR, 12, 29, 23, 0, tzinfo=timezone.utc)
-    while cur <= end:
-        if is_crypto or cur.weekday() != 5:
-            tasks.append((duka_sym, cur, div))
-        cur += timedelta(hours=1)
-
-    all_bars = {}
-    total = len(tasks)
-    done = 0
-    with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        for res in ex.map(fetch_and_decode, tasks, chunksize=32):
-            for m_ts, b in res:
-                all_bars[m_ts] = b
-            done += 1
-            if done % 2000 == 0:
-                print(f"   ... {name}: {done}/{total} hours ({len(all_bars)} bars)", flush=True)
-
-    sorted_ts = sorted(all_bars.keys())
-    with gzip.open(out_path, "wt", encoding="utf-8") as gz:
-        gz.write("ts,o,h,l,c,bid,ask\n")
-        for m_ts in sorted_ts:
-            o, h, l, c, bid, ask = all_bars[m_ts]
-            gz.write(f"{m_ts},{o:.6f},{h:.6f},{l:.6f},{c:.6f},{bid:.6f},{ask:.6f}\n")
-
-    print(f"[DONE] {name}: {len(sorted_ts)} 1m bars", flush=True)
+def run(name):
+    sym, scale, (lo, hi) = INST[name]
+    now = datetime.now(timezone.utc)
+    months = [(y, m) for y in range(START, now.year + 1) for m in range(1, 13)
+              if (y, m) < (now.year, now.month)]
+    with ThreadPoolExecutor(WORKERS) as ex:
+        res = list(ex.map(lambda ym: month(sym, scale, *ym), months))
+    failed = [f"{y}-{m:02d}" for y, m, r in res if r is None]
+    rows = [x for _, _, r in res if r for x in r]
+    empty = [f"{y}-{m:02d}" for y, m, r in res if r == []]
+    if failed: sys.exit(f"[FAIL] {name}: download failed for {failed}")
+    if len(rows) < 10000: sys.exit(f"[FAIL] {name}: only {len(rows)} hourly bars, empty months {len(empty)}")
+    med = sorted(float(x.split(",")[4]) for x in rows)[len(rows) // 2]
+    if not lo <= med <= hi: sys.exit(f"[FAIL] {name}: median price {med}, check price scale")
+    os.makedirs(OUT, exist_ok=True)
+    with gzip.open(os.path.join(OUT, f"{name}_M1.csv.gz"), "wt") as f:
+        f.write("ts,o,h,l,c,bid,ask\n")
+        f.writelines(rows)
+    first = datetime.fromtimestamp(int(rows[0].split(",")[0]) / 1000, timezone.utc).date()
+    last = datetime.fromtimestamp(int(rows[-1].split(",")[0]) / 1000, timezone.utc).date()
+    print(f"[DONE] {name}: {len(rows)} 1h bars {first} -> {last} median {med} "
+          f"empty months {len(empty)}: {empty[:6]}", flush=True)
 
 if __name__ == "__main__":
-    for inst in INSTRUMENTS:
-        if not ONLY_SYM or inst[0] == ONLY_SYM:
-            fetch_instrument(*inst)
+    for n in INST:
+        if not ONLY or n == ONLY: run(n)
