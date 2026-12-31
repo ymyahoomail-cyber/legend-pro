@@ -9,10 +9,9 @@ permissions:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         sym: [XAGUSD, WTI, EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD, USDCHF, BTCUSD, ETHUSD]
     steps:
@@ -20,49 +19,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Restore cached file
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p multi-data
-          gh release download "engine2-multi-data" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "${{ matrix.sym }}_M1.csv.gz" \
-            --dir multi-data || true
-      - name: Restore raw-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: raw-cache
-          key: raw-${{ matrix.sym }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: raw-${{ matrix.sym }}-
       - name: Fetch ${{ matrix.sym }}
-        env:
-          BUDGET_MIN: "38"
         run: python -u gold/fetch_multi.py multi-data ${{ matrix.sym }}
-      - name: Save raw-cache
-        uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: raw-cache
-          key: raw-${{ matrix.sym }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: data-${{ matrix.sym }}
           path: multi-data/${{ matrix.sym }}_M1.csv.gz
-          retention-days: 7
+          retention-days: 30
 
   analyze:
     needs: fetch
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Download all symbol artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           pattern: data-*
           merge-multiple: true
@@ -72,15 +46,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "engine2-multi-data" --repo "$GITHUB_REPOSITORY" || \
-            gh release create "engine2-multi-data" --repo "$GITHUB_REPOSITORY" --title "Engine 2 Multi-Asset 1m Cache" --notes "Dukascopy 1m BID+ASK cache"
+            gh release create "engine2-multi-data" --repo "$GITHUB_REPOSITORY" --title "Engine 2 data" --notes "1h bars (Yahoo/Binance, spread ASSUMED)"
           gh release upload "engine2-multi-data" multi-data/*_M1.csv.gz --repo "$GITHUB_REPOSITORY" --clobber
-      - name: Run Engine 2 Step G (Multi-Asset 4h G7)
+      - name: Run Step G
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
         run: node gold/step-g.mjs --data multi-data --out engine2-report
-      - name: Upload Engine 2 Report
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
           name: engine2-report
           path: engine2-report
