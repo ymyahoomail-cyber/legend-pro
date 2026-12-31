@@ -1,8 +1,7 @@
 name: Engine 2 XAUUSD Paper Bot
 
+# Schedule removed: the bot now runs on Render. Running both sends duplicate trades.
 on:
-  schedule:
-    - cron: '2-59/5 * * * *'
   workflow_dispatch:
     inputs:
       test:
