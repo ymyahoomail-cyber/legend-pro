@@ -1,5 +1,7 @@
 // Standalone Engine 2 XAUUSD (Gold) backtest runner (4h EMA Pullback + Daily Trend + ATR 3.0 Trailing).
-// Zero external npm packages. Reads multi-data/XAUUSD_M1.csv.gz (1m or 1h bars).
+// Zero external npm packages. Supports both:
+//   - datetime_ist,open,high,low,close,volume (IST timestamps, e.g. 2003-2026 Dukascopy dataset)
+//   - ts,o,h,l,c,bid,ask (epoch ms/s)
 // Leaves gold/step-g.mjs and Engine 1 completely untouched.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,21 +20,36 @@ if (!fs.existsSync(filePath)) {
 console.log(`[LOAD] Reading ${filePath}...`);
 const raw = zlib.gunzipSync(fs.readFileSync(filePath)).toString('utf8');
 const lines = raw.trim().split(/\r?\n/);
-const header = lines[0].toLowerCase().split(',');
-const iTs = header.indexOf('ts');
-const iO = header.indexOf('o');
-const iH = header.indexOf('h');
-const iL = header.indexOf('l');
-const iC = header.indexOf('c');
-const iBid = header.indexOf('bid');
-const iAsk = header.indexOf('ask');
+const header = lines[0].toLowerCase().split(',').map(s => s.trim());
+
+const pick = (...names) => names.map(n => header.indexOf(n)).find(i => i >= 0) ?? -1;
+
+const iTs = pick('ts', 'timestamp', 'datetime_ist', 'datetime', 'date', 'time');
+const iO = pick('o', 'open');
+const iH = pick('h', 'high');
+const iL = pick('l', 'low');
+const iC = pick('c', 'close');
+const iBid = pick('bid');
+const iAsk = pick('ask');
+const isIst = header.includes('datetime_ist');
 
 if (iTs < 0 || iO < 0 || iH < 0 || iL < 0 || iC < 0) {
   console.error(`[FAIL] Invalid CSV header: ${lines[0]}`);
   process.exit(1);
 }
 
-// Aggregate into 4h bars (ts aligned to 4h UTC)
+function parseTs(val) {
+  const num = Number(val);
+  if (Number.isFinite(num) && num > 0) {
+    return num < 1e12 ? num * 1000 : num;
+  }
+  const s = val.trim().replace(' ', 'T');
+  const iso = /[zZ]|[+-]\d{2}:?\d{2}$/.test(s) ? s : `${s}${isIst ? '+05:30' : 'Z'}`;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+// Aggregate into 4h & Daily bars
 const H4_MS = 4 * 3600 * 1000;
 const D1_MS = 24 * 3600 * 1000;
 const h4Map = new Map();
@@ -46,14 +63,15 @@ for (let i = 1; i < lines.length; i++) {
   const line = lines[i];
   if (!line) continue;
   const p = line.split(',');
-  let ts = Number(p[iTs]);
-  if (!Number.isFinite(ts) || ts <= 0) continue;
-  if (ts < 1e12) ts *= 1000; // normalize seconds -> ms if needed
+  const ts = parseTs(p[iTs] || '');
+  if (!ts) continue;
+
   const o = Number(p[iO]);
   const h = Number(p[iH]);
   const l = Number(p[iL]);
   const c = Number(p[iC]);
   if (!Number.isFinite(c) || c <= 0) continue;
+
   const bid = iBid >= 0 ? Number(p[iBid]) : c - 0.15;
   const ask = iAsk >= 0 ? Number(p[iAsk]) : c + 0.15;
   const spread = Number.isFinite(ask - bid) && ask > bid ? (ask - bid) : 0.30;
@@ -86,6 +104,11 @@ for (let i = 1; i < lines.length; i++) {
 
 const bars4 = Array.from(h4Map.values()).sort((a, b) => a.ts - b.ts);
 const barsD = Array.from(d1Map.values()).sort((a, b) => a.ts - b.ts);
+
+if (bars4.length < 100) {
+  console.error(`[FAIL] Too few 4h bars parsed: ${bars4.length} (raw rows: ${rowCount})`);
+  process.exit(1);
+}
 
 // Daily EMA 50 trend map (1 = bull, -1 = bear)
 const dailyTrend = new Map();
