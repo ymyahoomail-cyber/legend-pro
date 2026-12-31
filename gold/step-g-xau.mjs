@@ -1,10 +1,7 @@
-// Engine 2 XAUUSD (Gold) Multi-Confluence Research Lab (2003-2026).
-// Tests BOTH directions (CALL/BUY & PUT/SELL) using combinations of:
-//   - 1h EMA(20/50) trend filter
-//   - 5m & 15m Swing High/Low Liquidity Sweep + Support/Resistance Rejection
-//   - RSI(14) momentum / reversal filter
-//   - Bollinger Bands(20, 2) mean-reversion / squeeze filter
-//   - Candle confirmation (bullish/bearish engulfing or strong body close)
+// Engine 2 XAUUSD (Gold) Brute-Force Multi-Factor Confluence Scanner (2003-2026).
+// Merges Timeframes (1h, 15m, 5m) + Liquidity Sweep + S/R Rejection + FVG +
+// Candle Confirmation + EMA + MACD + ADX + RSI + Bollinger Bands.
+// Scans hundreds of factor combinations automatically for BOTH CALL (BUY) & PUT (SELL).
 // Zero external npm packages. Leaves gold/step-g.mjs and Engine 1 untouched.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -79,7 +76,6 @@ for (let i = 1; i < lines.length; i++) {
       b.c = c;
     }
   };
-
   agg(m5Map, Math.floor(ts / M5_MS) * M5_MS);
   agg(m15Map, Math.floor(ts / M15_MS) * M15_MS);
   agg(h1Map, Math.floor(ts / H1_MS) * H1_MS);
@@ -90,49 +86,49 @@ const bars15 = Array.from(m15Map.values()).sort((a, b) => a.ts - b.ts);
 const bars1h = Array.from(h1Map.values()).sort((a, b) => a.ts - b.ts);
 const tradingDays = Math.max(1, daySet.size);
 
-// Precompute 1h EMA(20) & EMA(50) bias
-const h1Bias = new Map();
-let e20 = bars1h[0]?.c || 0, e50 = e20;
-const k20 = 2 / 21, k50 = 2 / 51;
-for (const b of bars1h) {
-  e20 = b.c * k20 + e20 * (1 - k20);
-  e50 = b.c * k50 + e50 * (1 - k50);
-  h1Bias.set(b.ts, e20 > e50 && b.c > e20 ? 1 : (e20 < e50 && b.c < e20 ? -1 : 0));
-}
-
-// Compute indicators on any timeframe bars
-function computeIndicators(bars) {
+function computeInd(bars) {
   const n = bars.length;
-  const ema9 = new Float64Array(n);
-  const ema21 = new Float64Array(n);
-  const atr = new Float64Array(n);
-  const rsi = new Float64Array(n);
-  const bbUp = new Float64Array(n);
-  const bbLo = new Float64Array(n);
-  const swingHi = new Float64Array(n);
-  const swingLo = new Float64Array(n);
+  const ema9 = new Float64Array(n), ema21 = new Float64Array(n), ema50 = new Float64Array(n);
+  const atr = new Float64Array(n), rsi = new Float64Array(n);
+  const macdHist = new Float64Array(n), adx = new Float64Array(n);
+  const bbUp = new Float64Array(n), bbLo = new Float64Array(n);
 
-  let e9 = bars[0]?.c || 0, e21 = e9, a = 0, avgG = 0, avgL = 0;
+  let e9 = bars[0]?.c || 0, e21 = e9, e50 = e9, e12 = e9, e26 = e9, sig = 0;
+  let a = 0, avgG = 0, avgL = 0, smTr = 0, smPdm = 0, smMdm = 0, dxSm = 0;
   let sum = 0, sumSq = 0;
 
   for (let i = 0; i < n; i++) {
-    const b = bars[i];
-    const pc = i > 0 ? bars[i - 1].c : b.c;
+    const b = bars[i], p = i > 0 ? bars[i - 1] : b;
     e9 = b.c * (2 / 10) + e9 * (1 - 2 / 10);
     e21 = b.c * (2 / 22) + e21 * (1 - 2 / 22);
-    ema9[i] = e9; ema21[i] = e21;
+    e50 = b.c * (2 / 51) + e50 * (1 - 2 / 51);
+    ema9[i] = e9; ema21[i] = e21; ema50[i] = e50;
 
-    const tr = Math.max(b.h - b.l, Math.abs(b.h - pc), Math.abs(b.l - pc));
+    e12 = b.c * (2 / 13) + e12 * (1 - 2 / 13);
+    e26 = b.c * (2 / 27) + e26 * (1 - 2 / 27);
+    const macd = e12 - e26;
+    sig = macd * (2 / 10) + sig * (1 - 2 / 10);
+    macdHist[i] = macd - sig;
+
+    const tr = Math.max(b.h - b.l, Math.abs(b.h - p.c), Math.abs(b.l - p.c));
     a = i === 0 ? tr : (a * 13 + tr) / 14;
     atr[i] = a;
 
-    const diff = b.c - pc;
-    const g = diff > 0 ? diff : 0;
-    const l = diff < 0 ? -diff : 0;
-    avgG = i === 0 ? g : (avgG * 13 + g) / 14;
-    avgL = i === 0 ? l : (avgL * 13 + l) / 14;
-    const rs = avgL === 0 ? 100 : avgG / avgL;
-    rsi[i] = 100 - 100 / (1 + rs);
+    const diff = b.c - p.c;
+    avgG = i === 0 ? Math.max(0, diff) : (avgG * 13 + Math.max(0, diff)) / 14;
+    avgL = i === 0 ? Math.max(0, -diff) : (avgL * 13 + Math.max(0, -diff)) / 14;
+    rsi[i] = 100 - 100 / (1 + (avgL === 0 ? 100 : avgG / avgL));
+
+    const up = b.h - p.h, dn = p.l - b.l;
+    const pdm = up > dn && up > 0 ? up : 0, mdm = dn > up && dn > 0 ? dn : 0;
+    smTr = i === 0 ? tr : smTr - smTr / 14 + tr;
+    smPdm = i === 0 ? pdm : smPdm - smPdm / 14 + pdm;
+    smMdm = i === 0 ? mdm : smMdm - smMdm / 14 + mdm;
+    const pdi = smTr > 0 ? (smPdm / smTr) * 100 : 0;
+    const mdi = smTr > 0 ? (smMdm / smTr) * 100 : 0;
+    const dx = (pdi + mdi) > 0 ? (Math.abs(pdi - mdi) / (pdi + mdi)) * 100 : 0;
+    dxSm = i === 0 ? dx : (dxSm * 13 + dx) / 14;
+    adx[i] = dxSm;
 
     sum += b.c; sumSq += b.c * b.c;
     if (i >= 20) {
@@ -140,185 +136,189 @@ function computeIndicators(bars) {
       sum -= old; sumSq -= old * old;
       const mean = sum / 20;
       const sd = Math.sqrt(Math.max(0, sumSq / 20 - mean * mean));
-      bbUp[i] = mean + 2 * sd;
-      bbLo[i] = mean - 2 * sd;
-    }
-
-    // Prior 20-bar Support/Resistance (excluding current bar)
-    if (i >= 20) {
-      let hi = -Infinity, lo = Infinity;
-      for (let j = i - 20; j < i; j++) {
-        if (bars[j].h > hi) hi = bars[j].h;
-        if (bars[j].l < lo) lo = bars[j].l;
-      }
-      swingHi[i] = hi;
-      swingLo[i] = lo;
+      bbUp[i] = mean + 2 * sd; bbLo[i] = mean - 2 * sd;
     }
   }
-  return { ema9, ema21, atr, rsi, bbUp, bbLo, swingHi, swingLo };
+  return { ema9, ema21, ema50, atr, rsi, macdHist, adx, bbUp, bbLo };
 }
 
-const ind5 = computeIndicators(bars5);
-const ind15 = computeIndicators(bars15);
+console.log('[CALC] Computing indicators for 1h, 15m, 5m...');
+const i1h = computeInd(bars1h);
+const i15 = computeInd(bars15);
+const i5 = computeInd(bars5);
 
-// 15m directional map for MTF confluence
-const m15Dir = new Map();
-for (let i = 1; i < bars15.length; i++) {
+const h1MapCtx = new Map();
+for (let i = 50; i < bars1h.length; i++) {
+  const b = bars1h[i];
+  const dir = i1h.ema21[i] > i1h.ema50[i] && b.c > i1h.ema21[i] ? 1
+    : (i1h.ema21[i] < i1h.ema50[i] && b.c < i1h.ema21[i] ? -1 : 0);
+  h1MapCtx.set(b.ts, { dir, macd: i1h.macdHist[i], adx: i1h.adx[i] });
+}
+
+const m15MapCtx = new Map();
+for (let i = 30; i < bars15.length; i++) {
   const b = bars15[i];
-  const up = b.c > ind15.ema21[i] && ind15.rsi[i] > 50;
-  const dn = b.c < ind15.ema21[i] && ind15.rsi[i] < 50;
-  m15Dir.set(b.ts, up ? 1 : (dn ? -1 : 0));
+  m15MapCtx.set(b.ts, {
+    up: b.c > i15.ema21[i] && i15.rsi[i] > 50,
+    dn: b.c < i15.ema21[i] && i15.rsi[i] < 50,
+  });
 }
 
-function runCombo({ name, bars, ind, rr, slAtr, costPerOz, signalFn, riskPct = 0.005 }) {
-  let pos = null;
-  let equity = 10000, peak = equity, maxDD = 0;
-  let wins = 0, losses = 0, gw = 0, gl = 0;
-  let buyT = 0, sellT = 0;
+// Precompute bitmasks for every 5m bar: bullMask (10 bits) & bearMask (10 bits)
+// Bit 0: 1h Trend   | Bit 1: 1h ADX>20 | Bit 2: 1h MACD  | Bit 3: 15m Dir
+// Bit 4: 5m Sweep   | Bit 5: 5m S/R Rej| Bit 6: 5m FVG   | Bit 7: 5m BB
+// Bit 8: 5m RSI     | Bit 9: 5m Candle Confirmation (Engulf / Strong Body)
+const NAMES = ['1hTrend', '1hADX', '1hMACD', '15mDir', 'Sweep', 'SR_Rej', 'FVG', 'BB', 'RSI', 'Candle'];
+const n = bars5.length;
+const bullMask = new Uint16Array(n);
+const bearMask = new Uint16Array(n);
 
-  for (let i = 60; i < bars.length; i++) {
-    const b = bars[i];
-    const curAtr = ind.atr[i];
-    if (curAtr <= 0) continue;
+console.log('[CALC] Building 10-factor confluence bitmasks...');
+for (let i = 60; i < n; i++) {
+  const b = bars5[i], p = bars5[i - 1], p2 = bars5[i - 2];
+  const c1 = h1MapCtx.get(Math.floor(b.ts / H1_MS) * H1_MS);
+  const c15 = m15MapCtx.get(Math.floor(b.ts / M15_MS) * M15_MS);
 
-    if (pos) {
-      let exitPrice = null;
-      if (pos.dir === 1) {
-        if (b.l <= pos.sl) exitPrice = pos.sl;
-        else if (b.h >= pos.tp) exitPrice = pos.tp;
-      } else {
-        if (b.h >= pos.sl) exitPrice = pos.sl;
-        else if (b.l <= pos.tp) exitPrice = pos.tp;
-      }
-      if (exitPrice !== null) {
-        const raw = pos.dir === 1 ? (exitPrice - pos.entry) : (pos.entry - exitPrice);
-        const pnl = (raw - costPerOz) * pos.qty;
-        equity += pnl;
-        if (pnl > 0) { wins++; gw += pnl; }
-        else { losses++; gl += Math.abs(pnl); }
-        pos = null;
-        if (equity > peak) peak = equity;
-        const dd = (peak - equity) / peak * 100;
-        if (dd > maxDD) maxDD = dd;
-      }
+  let hi20 = -Infinity, lo20 = Infinity;
+  for (let j = i - 20; j < i; j++) {
+    if (bars5[j].h > hi20) hi20 = bars5[j].h;
+    if (bars5[j].l < lo20) lo20 = bars5[j].l;
+  }
+
+  const rng = b.h - b.l || 1e-9;
+  const body = Math.abs(b.c - b.o);
+  let bm = 0, sm = 0;
+
+  if (c1?.dir === 1) bm |= 1;
+  if (c1?.dir === -1) sm |= 1;
+
+  if (c1 && c1.adx > 20) { bm |= 2; sm |= 2; }
+  if (c1 && c1.macd > 0) bm |= 4;
+  if (c1 && c1.macd < 0) sm |= 4;
+
+  if (c15?.up) bm |= 8;
+  if (c15?.dn) sm |= 8;
+
+  if ((b.l < lo20 || p.l < lo20) && b.c > lo20) bm |= 16;
+  if ((b.h > hi20 || p.h > hi20) && b.c < hi20) sm |= 16;
+
+  if (b.l <= lo20 * 1.0005 && (Math.min(b.o, b.c) - b.l) / rng > 0.35) bm |= 32;
+  if (b.h >= hi20 * 0.9995 && (b.h - Math.max(b.o, b.c)) / rng > 0.35) sm |= 32;
+
+  if (b.l > p2.h && b.c > b.o) bm |= 64;
+  if (b.h < p2.l && b.c < b.o) sm |= 64;
+
+  if (b.l <= i5.bbLo[i] && b.c > i5.bbLo[i]) bm |= 128;
+  if (b.h >= i5.bbUp[i] && b.c < i5.bbUp[i]) sm |= 128;
+
+  if (i5.rsi[i] >= 35 && i5.rsi[i] <= 65 && b.c > i5.ema9[i]) bm |= 256;
+  if (i5.rsi[i] >= 35 && i5.rsi[i] <= 65 && b.c < i5.ema9[i]) sm |= 256;
+
+  if (b.c > b.o && (b.c > p.h || body / rng > 0.55)) bm |= 512;
+  if (b.c < b.o && (b.c < p.l || body / rng > 0.55)) sm |= 512;
+
+  bullMask[i] = bm;
+  bearMask[i] = sm;
+}
+
+// Precompute outcomes for every bar at SL=4.0 ATR, RR=1.0 and RR=0.5 (conservative SL first)
+console.log('[CALC] Precomputing 1:1 & 1:0.5 outcomes...');
+const out11B = new Int8Array(n), out11S = new Int8Array(n);
+const out05B = new Int8Array(n), out05S = new Int8Array(n);
+const MAX_LOOK = 120; // up to 10 hours on 5m
+
+function evalOutcome(i, dir, rr, slAtr) {
+  const entry = bars5[i].c, slD = slAtr * i5.atr[i];
+  if (slD <= 0) return 0;
+  const sl = dir === 1 ? entry - slD : entry + slD;
+  const tp = dir === 1 ? entry + slD * rr : entry - slD * rr;
+  const end = Math.min(n - 1, i + MAX_LOOK);
+  for (let j = i + 1; j <= end; j++) {
+    const bj = bars5[j];
+    if (dir === 1) {
+      if (bj.l <= sl) return -1;
+      if (bj.h >= tp) return 1;
     } else {
-      const dir = signalFn(bars, ind, i);
-      if (dir !== 0) {
-        if (dir === 1) buyT++; else sellT++;
-        const slDist = slAtr * curAtr;
-        pos = {
-          dir,
-          entry: b.c,
-          sl: dir === 1 ? b.c - slDist : b.c + slDist,
-          tp: dir === 1 ? b.c + slDist * rr : b.c - slDist * rr,
-          qty: (equity * riskPct) / slDist,
-        };
+      if (bj.h >= sl) return -1;
+      if (bj.l <= tp) return 1;
+    }
+  }
+  return 0;
+}
+
+for (let i = 60; i < n - 1; i++) {
+  if (i5.atr[i] <= 0) continue;
+  out11B[i] = evalOutcome(i, 1, 1.0, 4.0);
+  out11S[i] = evalOutcome(i, -1, 1.0, 4.0);
+  out05B[i] = evalOutcome(i, 1, 0.5, 4.0);
+  out05S[i] = evalOutcome(i, -1, 0.5, 4.0);
+}
+
+// Generate all 3-factor, 4-factor, and 5-factor bitmasks (total 120 + 210 + 252 = 582 combos!)
+const masks = [];
+for (let a = 0; a < 10; a++) {
+  for (let b = a + 1; b < 10; b++) {
+    for (let c = b + 1; c < 10; c++) {
+      masks.push((1 << a) | (1 << b) | (1 << c));
+      for (let d = c + 1; d < 10; d++) {
+        masks.push((1 << a) | (1 << b) | (1 << c) | (1 << d));
+        for (let e = d + 1; e < 10; e++) {
+          masks.push((1 << a) | (1 << b) | (1 << c) | (1 << d) | (1 << e));
+        }
       }
     }
   }
-
-  const trades = wins + losses;
-  const wr = trades > 0 ? (wins / trades) * 100 : 0;
-  const pf = gl > 0 ? gw / gl : 0;
-  const ret = ((equity - 10000) / 10000) * 100;
-  return { name, rr, trades, tpd: trades / tradingDays, buyT, sellT, wr, pf, ret, maxDD };
 }
 
-// Helper checks
-const isBullRej = (b) => b.c > b.o && (Math.min(b.o, b.c) - b.l) > (b.h - b.l) * 0.35;
-const isBearRej = (b) => b.c < b.o && (b.h - Math.max(b.o, b.c)) > (b.h - b.l) * 0.35;
+function maskLabel(m) {
+  const parts = [];
+  for (let k = 0; k < 10; k++) if (m & (1 << k)) parts.push(NAMES[k]);
+  return parts.join(' + ');
+}
 
-const strategies = [
-  {
-    name: 'S1: 5m Liquidity Sweep + Rejection (BOTH)',
-    bars: bars5, ind: ind5, slAtr: 3.5,
-    signalFn: (bars, ind, i) => {
-      const b = bars[i], b1 = bars[i - 1];
-      if ((b.l < ind.swingLo[i] || b1.l < ind.swingLo[i - 1]) && b.c > ind.swingLo[i] && isBullRej(b) && ind.rsi[i] < 45) return 1;
-      if ((b.h > ind.swingHi[i] || b1.h > ind.swingHi[i - 1]) && b.c < ind.swingHi[i] && isBearRej(b) && ind.rsi[i] > 55) return -1;
-      return 0;
-    },
-  },
-  {
-    name: 'S2: 5m BB Reversion + RSI Extreme + Rejection (BOTH)',
-    bars: bars5, ind: ind5, slAtr: 3.5,
-    signalFn: (bars, ind, i) => {
-      const b = bars[i];
-      if (b.l <= ind.bbLo[i] && ind.rsi[i] < 32 && b.c > b.o && b.c > ind.bbLo[i]) return 1;
-      if (b.h >= ind.bbUp[i] && ind.rsi[i] > 68 && b.c < b.o && b.c < ind.bbUp[i]) return -1;
-      return 0;
-    },
-  },
-  {
-    name: 'S3: MTF 1hBias + 15mDir + 5m EMA9 Pullback + RSI (BOTH)',
-    bars: bars5, ind: ind5, slAtr: 4.0,
-    signalFn: (bars, ind, i) => {
-      const b = bars[i];
-      const b1h = h1Bias.get(Math.floor(b.ts / H1_MS) * H1_MS) || 0;
-      const d15 = m15Dir.get(Math.floor(b.ts / M15_MS) * M15_MS) || 0;
-      if (b1h === 1 && d15 === 1 && b.l <= ind.ema9[i] && b.c > ind.ema9[i] && b.c > b.o && ind.rsi[i] >= 48 && ind.rsi[i] <= 68) return 1;
-      if (b1h === -1 && d15 === -1 && b.h >= ind.ema9[i] && b.c < ind.ema9[i] && b.c < b.o && ind.rsi[i] <= 52 && ind.rsi[i] >= 32) return -1;
-      return 0;
-    },
-  },
-  {
-    name: 'S4: 5m Liquidity Sweep + 1h Bias + Engulf (BOTH)',
-    bars: bars5, ind: ind5, slAtr: 4.0,
-    signalFn: (bars, ind, i) => {
-      const b = bars[i], p = bars[i - 1];
-      const b1h = h1Bias.get(Math.floor(b.ts / H1_MS) * H1_MS) || 0;
-      if (b1h === 1 && b.l < ind.swingLo[i] && b.c > p.h && b.c > b.o) return 1;
-      if (b1h === -1 && b.h > ind.swingHi[i] && b.c < p.l && b.c < b.o) return -1;
-      return 0;
-    },
-  },
-  {
-    name: 'S5: 15m Liquidity Sweep + BB + RSI (BOTH)',
-    bars: bars15, ind: ind15, slAtr: 3.5,
-    signalFn: (bars, ind, i) => {
-      const b = bars[i];
-      if (b.l <= ind.swingLo[i] && b.l <= ind.bbLo[i] && ind.rsi[i] < 38 && b.c > b.o) return 1;
-      if (b.h >= ind.swingHi[i] && b.h >= ind.bbUp[i] && ind.rsi[i] > 62 && b.c < b.o) return -1;
-      return 0;
-    },
-  },
-  {
-    name: 'S6: 15m 1hBias + EMA21 Pullback + Strong Candle (BOTH)',
-    bars: bars15, ind: ind15, slAtr: 4.0,
-    signalFn: (bars, ind, i) => {
-      const b = bars[i];
-      const b1h = h1Bias.get(Math.floor(b.ts / H1_MS) * H1_MS) || 0;
-      const body = Math.abs(b.c - b.o), rng = b.h - b.l || 1;
-      if (b1h === 1 && b.l <= ind.ema21[i] && b.c > ind.ema21[i] && b.c > b.o && body / rng > 0.5) return 1;
-      if (b1h === -1 && b.h >= ind.ema21[i] && b.c < ind.ema21[i] && b.c < b.o && body / rng > 0.5) return -1;
-      return 0;
-    },
-  },
-];
+console.log(`[SCAN] Testing ${masks.length} factor combinations across ${n.toLocaleString()} 5m bars...`);
+const top11 = [], top05 = [];
+const MIN_TRADES = 60;
 
-const res11 = strategies.map(s => runCombo({ ...s, rr: 1.0, costPerOz: 0.30 })).sort((a, b) => b.wr - a.wr || b.pf - a.pf);
-const res05 = strategies.map(s => runCombo({ ...s, rr: 0.5, costPerOz: 0.30 })).sort((a, b) => b.wr - a.wr || b.pf - a.pf);
+for (const m of masks) {
+  let w1 = 0, l1 = 0, w5 = 0, l5 = 0;
+  for (let i = 60; i < n - 1; i++) {
+    const isB = (bullMask[i] & m) === m;
+    const isS = (bearMask[i] & m) === m;
+    if (isB) {
+      if (out11B[i] === 1) w1++; else if (out11B[i] === -1) l1++;
+      if (out05B[i] === 1) w5++; else if (out05B[i] === -1) l5++;
+    } else if (isS) {
+      if (out11S[i] === 1) w1++; else if (out11S[i] === -1) l1++;
+      if (out05S[i] === 1) w5++; else if (out05S[i] === -1) l5++;
+    }
+  }
+  const t1 = w1 + l1, t5 = w5 + l5;
+  if (t1 >= MIN_TRADES) top11.push({ m, t: t1, w: w1, wr: (w1 / t1) * 100 });
+  if (t5 >= MIN_TRADES) top05.push({ m, t: t5, w: w5, wr: (w5 / t5) * 100 });
+}
 
-const startDate = new Date(firstTs).toISOString().slice(0, 10);
-const endDate = new Date(lastTs).toISOString().slice(0, 10);
+top11.sort((a, b) => b.wr - a.wr || b.t - a.t);
+top05.sort((a, b) => b.wr - a.wr || b.t - a.t);
 
-const fmt = (title, rows, target) => [
-  `## ${title} (Target: >= ${target}%)`,
-  '| Strategy | Trades | /Day | BUY/SELL | Win% | PF | Ret% | DD% |',
-  '|---|---:|---:|---:|---:|---:|---:|---:|',
-  ...rows.map(r =>
-    `| ${r.name} | ${r.trades} | ${r.tpd.toFixed(2)} | ${r.buyT}/${r.sellT} | **${r.wr.toFixed(1)}%** | ${r.pf.toFixed(2)} | ${r.ret.toFixed(1)}% | ${r.maxDD.toFixed(1)}% |`
+const fmt = (title, rows, tgt) => [
+  `## ${title} (Min Trades: ${MIN_TRADES} | Target: >= ${tgt}%)`,
+  '| Rank | Merged Factors | Trades | Wins | Win% | Status |',
+  '|---:|---|---:|---:|---:|---|',
+  ...rows.slice(0, 12).map((r, idx) =>
+    `| ${idx + 1} | ${maskLabel(r.m)} | ${r.t} | ${r.w} | **${r.wr.toFixed(1)}%** | ${r.wr >= tgt ? '**HIT**' : 'BELOW'} |`
   ),
   '',
 ];
 
 const report = [
-  '# Engine 2 XAUUSD Multi-Confluence Lab (BOTH Sides | $0.30 ECN Spread)',
-  `- **Range:** ${startDate} -> ${endDate} | **Trading Days:** ${tradingDays.toLocaleString()}`,
-  '- **Note:** Conservative fill (SL counted first). Tests 1:1 & 1:0.5 R:R with Call+Put trades.',
+  '# Engine 2 XAUUSD Brute-Force 10-Factor Confluence Report (2003-2026)',
+  `- **Combos Tested:** ${masks.length} (all 3, 4, and 5-factor merges of 1h/15m/5m + Liquidity + S/R + FVG + BB + RSI + ADX + MACD + Candle)`,
+  `- **Dataset:** ${new Date(firstTs).toISOString().slice(0, 10)} -> ${new Date(lastTs).toISOString().slice(0, 10)} (${tradingDays} days, ${n.toLocaleString()} 5m bars)`,
+  '- **Note:** Conservative fill (SL counted first), CALL + PUT combined, SL = 4.0 ATR.',
   '',
-  ...fmt('1:1 R:R — Ranked by Accuracy', res11, 65),
-  ...fmt('1:0.5 R:R — Ranked by Accuracy', res05, 80),
+  ...fmt('Top 12 — 1:1 R:R (Brute-Force Ranked by Accuracy)', top11, 65),
+  ...fmt('Top 12 — 1:0.5 R:R (Brute-Force Ranked by Accuracy)', top05, 80),
 ].join('\n');
 
 fs.mkdirSync(outDir, { recursive: true });
