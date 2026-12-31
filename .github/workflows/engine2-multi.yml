@@ -29,10 +29,22 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --pattern "${{ matrix.sym }}_M1.csv.gz" \
             --dir multi-data || true
+      - name: Restore raw-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: raw-cache
+          key: raw-${{ matrix.sym }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: raw-${{ matrix.sym }}-
       - name: Fetch ${{ matrix.sym }}
         env:
-          START_YEAR: "2018"
+          BUDGET_MIN: "38"
         run: python -u gold/fetch_multi.py multi-data ${{ matrix.sym }}
+      - name: Save raw-cache
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: raw-cache
+          key: raw-${{ matrix.sym }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
