@@ -39,6 +39,3 @@
     {"id": "TWEEZER_15M", "setup": "TWEEZER", "tf": 15, "htf": 120, "enabled": true, "bt": {"per_day": 0.51, "n": 2223, "t1": 57.3, "t2": 25.4, "win": 564, "loss": 499, "ctc": 567, "time": 593, "net_r": -232, "avg_r": -0.104, "recent_avg_r": -0.086, "max_dd_r": 242, "best": "Asia", "worst": "NY"}}
   ]
 }
-```[span_0](start_span)[span_0](end_span)
-
-**Commit changes** dabao aur **`next`** likho.
