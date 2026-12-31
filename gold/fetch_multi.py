@@ -1,15 +1,16 @@
-# Fetch Dukascopy 1m BID+ASK data for Engine 2 Multi-Asset research (Parallel + Live Logs).
-# Zero-delete, new file only. Standard library only.
+# Fetch Dukascopy 1m BID+ASK data (low-concurrency, retry-safe, supports single instrument arg).
 import os
 import sys
 import lzma
 import struct
 import gzip
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else "multi-data"
+ONLY_SYM = sys.argv[2] if len(sys.argv) > 2 else ""
 os.makedirs(OUT_DIR, exist_ok=True)
 
 INSTRUMENTS = [
@@ -27,7 +28,7 @@ INSTRUMENTS = [
 
 START_YEAR = int(os.environ.get("START_YEAR", "2023"))
 END_YEAR = int(os.environ.get("END_YEAR", "2026"))
-WORKERS = int(os.environ.get("FETCH_WORKERS", "32"))
+WORKERS = int(os.environ.get("FETCH_WORKERS", "6"))
 
 def fetch_and_decode(args):
     duka_sym, dt, div = args
@@ -36,11 +37,20 @@ def fetch_and_decode(args):
         f"{dt.year}/{dt.month - 1:02d}/{dt.day:02d}/{dt.hour:02d}h_ticks.bi5"
     )
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    raw = b""
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                raw = resp.read()
+            break
+        except Exception:
+            if attempt == 0:
+                time.sleep(0.3)
+            else:
+                return []
+    if not raw:
+        return []
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            raw = resp.read()
-        if not raw:
-            return []
         data = lzma.decompress(raw)
     except Exception:
         return []
@@ -84,7 +94,7 @@ def fetch_instrument(name, duka_sym, div, is_crypto):
     total = len(tasks)
     done = 0
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-        for res in ex.map(fetch_and_decode, tasks, chunksize=64):
+        for res in ex.map(fetch_and_decode, tasks, chunksize=16):
             for m_ts, b in res:
                 all_bars[m_ts] = b
             done += 1
@@ -108,4 +118,5 @@ def fetch_instrument(name, duka_sym, div, is_crypto):
 
 if __name__ == "__main__":
     for inst in INSTRUMENTS:
-        fetch_instrument(*inst)
+        if not ONLY_SYM or inst[0] == ONLY_SYM:
+            fetch_instrument(*inst)
