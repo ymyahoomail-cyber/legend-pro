@@ -2,56 +2,43 @@
   "engine": "Engine 2 - XAUUSD Standalone",
   "mode": "PAPER_TRADE",
   "data_symbol": "GC=F",
-  "spread_usd": 0.3,
+  "spread_usd": 0.4,
   "ctc_usd": 0,
   "max_hold_hours": 24,
   "cooldown_min": 30,
   "daily_sl_cap": 3,
   "max_signal_age_min": 25,
   "heartbeat_hour_ist": 9,
-  "killzone_utc": [
-    7,
-    18
-  ],
-  "strategies": [
-    {
-      "id": "CORE",
-      "name": "1h Trend + MACD + Sweep",
-      "sl_atr": 4,
-      "enabled": true
-    },
-    {
-      "id": "SNIPER",
-      "name": "7-Factor Confluence",
-      "sl_atr": 6,
-      "enabled": true
-    },
-    {
-      "id": "PULLBACK",
-      "name": "1h Trend + 5m EMA21 Pullback",
-      "sl_atr": 4,
-      "enabled": true
-    },
-    {
-      "id": "BREAKOUT",
-      "name": "1h Trend + MACD + 20-candle Breakout",
-      "sl_atr": 4,
-      "enabled": true
-    }
-  ],
+  "killzone_utc": [7, 18],
   "news_window_min": 30,
-  "news_events_utc": [
-    {
-      "name": "US NFP",
-      "utc": "2027-01-08T13:30:00Z"
-    },
-    {
-      "name": "US CPI",
-      "utc": "2027-01-13T13:30:00Z"
-    },
-    {
-      "name": "US FOMC",
-      "utc": "2027-01-27T19:00:00Z"
-    }
+  "news_events_utc": [{"name": "US NFP", "utc": "2027-01-08T13:30:00Z"}, {"name": "US CPI", "utc": "2027-01-13T13:30:00Z"}, {"name": "US FOMC", "utc": "2027-01-27T19:00:00Z"}],
+  "bt_period": "2010-2026, Dukascopy XAUUSD 1m BID, cost 0.40",
+  "scalp": {"sl_usd": 3, "t1_usd": 1.5, "t2_usd": 3, "max_hold_min": 120, "max_signal_age_min": 25, "scan_sec": 50},
+  "strategies": [
+    {"id": "CORE", "name": "1h Trend + MACD + Sweep", "sl_atr": 4, "enabled": true, "bt": {"per_day": 2.36, "n": 10380, "t1": 67.0, "t2": 33.4, "win": 3464, "loss": 3245, "ctc": 3379, "time": 292, "net_r": -921, "avg_r": -0.089, "recent_avg_r": -0.065}},
+    {"id": "SNIPER", "name": "7-Factor Confluence", "sl_atr": 6, "enabled": true, "bt": {"per_day": 0.14, "n": 636, "t1": 67.3, "t2": 34.3, "win": 218, "loss": 177, "ctc": 199, "time": 42, "net_r": 4, "avg_r": 0.006, "recent_avg_r": 0.047}},
+    {"id": "PULLBACK", "name": "1h Trend + 5m EMA21 Pullback", "sl_atr": 4, "enabled": true, "bt": {"per_day": 2.63, "n": 11540, "t1": 64.7, "t2": 33.7, "win": 3884, "loss": 3852, "ctc": 3495, "time": 309, "net_r": -1055, "avg_r": -0.091, "recent_avg_r": -0.027}},
+    {"id": "BREAKOUT", "name": "1h Trend + MACD + 20-candle Breakout", "sl_atr": 4, "enabled": true, "bt": {"per_day": 2.03, "n": 8928, "t1": 65.8, "t2": 34.4, "win": 3072, "loss": 2897, "ctc": 2730, "time": 229, "net_r": -788, "avg_r": -0.088, "recent_avg_r": -0.001}}
+  ],
+  "scalps": [
+    {"id": "RSIOB_1M", "setup": "RSIOB", "tf": 1, "htf": 0, "enabled": true, "bt": {"per_day": 17.29, "n": 75941, "t1": 59.3, "t2": 27.8, "win": 21108, "loss": 20859, "ctc": 19821, "time": 14153, "net_r": -9548, "avg_r": -0.126, "recent_avg_r": -0.157, "max_dd_r": 9558, "best": "London", "worst": "NY"}},
+    {"id": "VWAP_1M", "setup": "VWAP", "tf": 1, "htf": 15, "enabled": true, "bt": {"per_day": 2.58, "n": 11316, "t1": 52.4, "t2": 24.7, "win": 2791, "loss": 2815, "ctc": 2407, "time": 3303, "net_r": -1701, "avg_r": -0.15, "recent_avg_r": -0.157, "max_dd_r": 1707, "best": "NY", "worst": "Asia"}},
+    {"id": "FAKEOUT_3M", "setup": "FAKEOUT", "tf": 3, "htf": 30, "enabled": true, "bt": {"per_day": 3.78, "n": 16606, "t1": 55.6, "t2": 26.0, "win": 4318, "loss": 4192, "ctc": 3944, "time": 4152, "net_r": -2226, "avg_r": -0.134, "recent_avg_r": -0.143, "max_dd_r": 2228, "best": "NY", "worst": "Asia"}},
+    {"id": "PINBAR_3M", "setup": "PINBAR", "tf": 3, "htf": 0, "enabled": true, "bt": {"per_day": 8.76, "n": 38466, "t1": 59.0, "t2": 27.5, "win": 10579, "loss": 10312, "ctc": 9769, "time": 7806, "net_r": -4662, "avg_r": -0.121, "recent_avg_r": -0.141, "max_dd_r": 4662, "best": "NY", "worst": "Asia"}},
+    {"id": "CHOCH_5M", "setup": "CHOCH", "tf": 5, "htf": 60, "enabled": true, "bt": {"per_day": 1.32, "n": 5782, "t1": 58.7, "t2": 27.8, "win": 1610, "loss": 1365, "ctc": 1453, "time": 1354, "net_r": -597, "avg_r": -0.103, "recent_avg_r": -0.113, "max_dd_r": 603, "best": "London", "worst": "NY"}},
+    {"id": "DOJI_5M", "setup": "DOJI", "tf": 5, "htf": 60, "enabled": true, "bt": {"per_day": 0.64, "n": 2821, "t1": 54.6, "t2": 25.3, "win": 714, "loss": 710, "ctc": 640, "time": 757, "net_r": -385, "avg_r": -0.136, "recent_avg_r": -0.133, "max_dd_r": 394, "best": "NY", "worst": "London"}},
+    {"id": "MACD_5M", "setup": "MACD", "tf": 5, "htf": 60, "enabled": true, "bt": {"per_day": 4.39, "n": 19295, "t1": 57.1, "t2": 28.0, "win": 5395, "loss": 4922, "ctc": 4597, "time": 4381, "net_r": -2340, "avg_r": -0.121, "recent_avg_r": -0.121, "max_dd_r": 2342, "best": "Asia", "worst": "NY"}},
+    {"id": "MARU_5M", "setup": "MARU", "tf": 5, "htf": 60, "enabled": true, "bt": {"per_day": 3.27, "n": 14361, "t1": 58.9, "t2": 29.2, "win": 4194, "loss": 3864, "ctc": 3638, "time": 2665, "net_r": -1778, "avg_r": -0.124, "recent_avg_r": -0.113, "max_dd_r": 1781, "best": "London", "worst": "NY"}},
+    {"id": "RSIDIV_5M", "setup": "RSIDIV", "tf": 5, "htf": 60, "enabled": true, "bt": {"per_day": 1.05, "n": 4602, "t1": 57.1, "t2": 26.5, "win": 1220, "loss": 1142, "ctc": 1138, "time": 1102, "net_r": -553, "avg_r": -0.12, "recent_avg_r": -0.124, "max_dd_r": 556, "best": "NY", "worst": "Asia"}},
+    {"id": "SQUEEZE_5M", "setup": "SQUEEZE", "tf": 5, "htf": 60, "enabled": true, "bt": {"per_day": 1.14, "n": 5006, "t1": 57.3, "t2": 27.4, "win": 1370, "loss": 1195, "ctc": 1217, "time": 1224, "net_r": -577, "avg_r": -0.115, "recent_avg_r": -0.126, "max_dd_r": 579, "best": "Asia", "worst": "NY"}},
+    {"id": "SESSION_10M", "setup": "SESSION", "tf": 10, "htf": 120, "enabled": true, "bt": {"per_day": 0.79, "n": 3469, "t1": 59.8, "t2": 28.0, "win": 971, "loss": 944, "ctc": 958, "time": 596, "net_r": -457, "avg_r": -0.132, "recent_avg_r": -0.114, "max_dd_r": 458, "best": "Asia", "worst": "NY"}},
+    {"id": "STOCH_10M", "setup": "STOCH", "tf": 10, "htf": 120, "enabled": true, "bt": {"per_day": 2.38, "n": 10432, "t1": 56.4, "t2": 26.0, "win": 2714, "loss": 2531, "ctc": 2504, "time": 2683, "net_r": -1207, "avg_r": -0.116, "recent_avg_r": -0.119, "max_dd_r": 1212, "best": "Asia", "worst": "NY"}},
+    {"id": "TWEEZER_10M", "setup": "TWEEZER", "tf": 10, "htf": 120, "enabled": true, "bt": {"per_day": 0.82, "n": 3619, "t1": 57.0, "t2": 27.1, "win": 980, "loss": 886, "ctc": 850, "time": 903, "net_r": -375, "avg_r": -0.104, "recent_avg_r": -0.085, "max_dd_r": 379, "best": "London", "worst": "NY"}},
+    {"id": "BOS_15M", "setup": "BOS", "tf": 15, "htf": 120, "enabled": true, "bt": {"per_day": 0.6, "n": 2622, "t1": 57.7, "t2": 28.9, "win": 757, "loss": 698, "ctc": 642, "time": 525, "net_r": -333, "avg_r": -0.127, "recent_avg_r": -0.161, "max_dd_r": 337, "best": "NY", "worst": "London"}},
+    {"id": "EQHL_15M", "setup": "EQHL", "tf": 15, "htf": 0, "enabled": true, "bt": {"per_day": 0.88, "n": 3880, "t1": 56.9, "t2": 26.9, "win": 1042, "loss": 955, "ctc": 932, "time": 951, "net_r": -430, "avg_r": -0.111, "recent_avg_r": -0.11, "max_dd_r": 430, "best": "London", "worst": "Asia"}},
+    {"id": "TWEEZER_15M", "setup": "TWEEZER", "tf": 15, "htf": 120, "enabled": true, "bt": {"per_day": 0.51, "n": 2223, "t1": 57.3, "t2": 25.4, "win": 564, "loss": 499, "ctc": 567, "time": 593, "net_r": -232, "avg_r": -0.104, "recent_avg_r": -0.086, "max_dd_r": 242, "best": "Asia", "worst": "NY"}}
   ]
 }
+```[span_0](start_span)[span_0](end_span)
+
+**Commit changes** dabao aur **`next`** likho.
