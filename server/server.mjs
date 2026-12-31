@@ -1286,13 +1286,13 @@ export function createApp(env = process.env) {
   let tgTimer = null, cmdTimer = null;
   async function startEngine() {
     await loadRules();
-    if (!(await loadState())) await sendTG('Warning: Redis state read failed. Scanning is on hold until it works.');
+    if (!(await loadState())) console.error('Warning: Redis state read failed. Scanning is on hold until it works.');
     const news = checkNewsBlackout(Date.now(), 30);
     if (!useRedis) await sendTG('Warning: UPSTASH_REDIS_REST_URL/TOKEN missing. Running in RAM only (state resets on restart).');
     if (!rulesData.valid) await sendTG(`Warning: rules.json missing or invalid (${rulesData.note}). Server running, NO signals will be sent.`);
     if (rulesData.valid && !rulesData.rules.length) await sendTG('⚠️ Warning: rules.json mein 0 rules hain. Koi signal nahi aayega.');
     if (!news.hasFuture) await sendTG('Warning: NEWS_BLACKOUT_EVENTS has no future CPI/NFP/FOMC dates left.');
-    if (restoredState) await sendTG(`Engine restarted. Restored Serial #${state.serial}, ${state.openTrades.length} open trade(s).`);
+    if (restoredState) console.log(`Engine restarted. Restored Serial #${state.serial}, ${state.openTrades.length} open trade(s).`);
     tgTimer = setInterval(() => { scanEngine().catch(() => {}); }, 60000);
     tgTimer.unref?.();
     cmdTimer = setInterval(() => { pollTelegramCommands().catch(() => {}); }, 5000);
