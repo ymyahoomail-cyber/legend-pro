@@ -1,0 +1,31 @@
+{
+  "engine": "Engine 2 - XAUUSD Standalone",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "trend_timeframe": "1h",
+  "mode": "PAPER_TRADE",
+  "directions": ["BUY", "SELL"],
+  "strategies": [
+    {
+      "id": "CORE_DAILY",
+      "name": "Core Daily Engine (1hTrend + 1hMACD + Sweep)",
+      "factors": ["1hTrend", "1hMACD", "Sweep"],
+      "sl_atr": 4.0,
+      "targets": { "rr_1": 1.0, "rr_05": 0.5 },
+      "expected_trades_per_day": 6.0,
+      "backtest_win_rate": { "1:1": "58.2%", "1:0.5": "75.8%" }
+    },
+    {
+      "id": "SNIPER_7F",
+      "name": "Sniper 7-Factor Confluence",
+      "factors": ["1hTrend", "1hMACD", "Sweep", "SR_Rej", "RSI", "Candle", "Killzone"],
+      "sl_atr": 6.0,
+      "targets": { "rr_1": 1.0, "rr_05": 0.5 },
+      "killzone_utc": [7, 18],
+      "backtest_win_rate": { "1:1": "74.2%", "1:0.5": "82.8%" }
+    }
+  ],
+  "risk_per_trade_pct": 0.5,
+  "max_open_positions": 1,
+  "spread_assumption_usd": 0.30
+}
