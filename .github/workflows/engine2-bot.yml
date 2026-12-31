@@ -2,31 +2,56 @@ name: Engine 2 XAUUSD Paper Bot
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '2-59/5 * * * *'
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'Send Telegram test message'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
+concurrency:
+  group: engine2-bot
+  cancel-in-progress: false
+
 jobs:
   run-bot:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+      - name: Restore state
+        id: restore
+        run: |
+          set +e
+          git ls-remote --exit-code --heads origin engine2-state >/dev/null
+          rc=$?
+          set -e
+          if [ "$rc" = "0" ]; then
+            git fetch --depth=1 origin engine2-state
+            git show FETCH_HEAD:engine2-state.json > gold/engine2-state.json
+          elif [ "$rc" != "2" ]; then
+            echo "Cannot read state branch"; exit 1
+          fi
       - name: Run Engine 2 Paper Bot
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST_PING: ${{ inputs.test }}
         run: node gold/engine2-bot.mjs
-      - name: Save paper trade state
+      - name: Save state to engine2-state branch
+        if: always() && steps.restore.outcome == 'success'
         run: |
-          if [ -f gold/engine2-state.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add gold/engine2-state.json
-            git diff --cached --quiet || git commit -m "chore: update engine2 paper trade state"
-            git push
-          fi
+          [ -f gold/engine2-state.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          blob=$(git hash-object -w gold/engine2-state.json)
+          tree=$(printf '100644 blob %s\tengine2-state.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "engine2 state [skip render]")
+          git push -f origin "$commit:refs/heads/engine2-state"
