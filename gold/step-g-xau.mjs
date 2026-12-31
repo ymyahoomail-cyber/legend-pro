@@ -1,5 +1,6 @@
-// Engine 2 XAUUSD (Gold) 15m Intraday High-Frequency Sweep (2003-2026).
-// Target: ~3-4 trades/day with Fixed R:R (1:1 and 1:0.5) & $0.60 spread+slippage.
+// Engine 2 XAUUSD (Gold) 5m & 1m High-Frequency Intraday Sweep (2003-2026).
+// Adds London+NY session filter (07:00-18:00 UTC / 12:30-23:30 IST) to cut noise.
+// Compares both $0.30/oz (tight ECN) and $0.60/oz (stress test) spread+slippage.
 // Zero external npm packages. Leaves gold/step-g.mjs and Engine 1 untouched.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,12 +43,12 @@ function parseTs(val) {
   return Number.isFinite(ms) ? ms : 0;
 }
 
-// Use 15m bars (Intraday) + 1h trend filter
-const M15_MS = 15 * 60 * 1000;
+const M5_MS = 5 * 60 * 1000;
 const H1_MS = 60 * 60 * 1000;
-const m15Map = new Map();
+const m5Map = new Map();
 const h1Map = new Map();
 const daySet = new Set();
+const m1Recent = []; // Use last ~3 years of 1m bars for fast memory-safe 1m sweep
 let firstTs = Infinity, lastTs = 0, rowCount = 0;
 
 for (let i = 1; i < lines.length; i++) {
@@ -65,13 +66,13 @@ for (let i = 1; i < lines.length; i++) {
   rowCount++;
   daySet.add(Math.floor(ts / 86400000));
 
-  const b15 = Math.floor(ts / M15_MS) * M15_MS;
-  let bar15 = m15Map.get(b15);
-  if (!bar15) m15Map.set(b15, { ts: b15, o, h, l, c });
+  const b5 = Math.floor(ts / M5_MS) * M5_MS;
+  let bar5 = m5Map.get(b5);
+  if (!bar5) m5Map.set(b5, { ts: b5, o, h, l, c });
   else {
-    if (h > bar15.h) bar15.h = h;
-    if (l < bar15.l) bar15.l = l;
-    bar15.c = c;
+    if (h > bar5.h) bar5.h = h;
+    if (l < bar5.l) bar5.l = l;
+    bar5.c = c;
   }
 
   const b1h = Math.floor(ts / H1_MS) * H1_MS;
@@ -82,144 +83,138 @@ for (let i = 1; i < lines.length; i++) {
     if (l < bar1h.l) bar1h.l = l;
     bar1h.c = c;
   }
-}
 
-const bars15 = Array.from(m15Map.values()).sort((a, b) => a.ts - b.ts);
-const bars1h = Array.from(h1Map.values()).sort((a, b) => a.ts - b.ts);
-const tradingDays = Math.max(1, daySet.size);
-
-// Precompute 1h EMA trends
-function build1hTrend(emaLen) {
-  const m = new Map();
-  let ema = bars1h[0]?.c || 0;
-  const k = 2 / (emaLen + 1);
-  for (const b of bars1h) {
-    ema = b.c * k + ema * (1 - k);
-    m.set(b.ts, b.c >= ema ? 1 : -1);
+  if (ts >= Date.UTC(2024, 0, 1)) {
+    m1Recent.push({ ts, o, h, l, c });
   }
-  return m;
 }
 
-const h1Trends = {
-  20: build1hTrend(20),
-  50: build1hTrend(50),
-};
+const bars5 = Array.from(m5Map.values()).sort((a, b) => a.ts - b.ts);
+const bars1h = Array.from(h1Map.values()).sort((a, b) => a.ts - b.ts);
+const tradingDays5 = Math.max(1, daySet.size);
 
-// Precompute 15m ATR(14) once for speed
-const atrs = new Float64Array(bars15.length);
-let atr = 0, prevC = bars15[0]?.c || 0;
-for (let i = 1; i < bars15.length; i++) {
-  const b = bars15[i];
-  const tr = Math.max(b.h - b.l, Math.abs(b.h - prevC), Math.abs(b.l - prevC));
-  atr = i === 1 ? tr : (atr * 13 + tr) / 14;
-  atrs[i] = atr;
-  prevC = b.c;
+// Precompute 1h EMA 20 trend
+const h1Trend = new Map();
+let e1h = bars1h[0]?.c || 0;
+const k1h = 2 / 21;
+for (const b of bars1h) {
+  e1h = b.c * k1h + e1h * (1 - k1h);
+  h1Trend.set(b.ts, b.c >= e1h ? 1 : -1);
 }
 
+function computeAtr(bars) {
+  const arr = new Float64Array(bars.length);
+  let atr = 0, pc = bars[0]?.c || 0;
+  for (let i = 1; i < bars.length; i++) {
+    const b = bars[i];
+    const tr = Math.max(b.h - b.l, Math.abs(b.h - pc), Math.abs(b.l - pc));
+    atr = i === 1 ? tr : (atr * 13 + tr) / 14;
+    arr[i] = atr;
+    pc = b.c;
+  }
+  return arr;
+}
+
+const atr5 = computeAtr(bars5);
+const atr1 = computeAtr(m1Recent);
 const OOS_SPLIT_MS = Date.UTC(2019, 0, 1);
 
-function runIntraday({ mode, rr, h1EmaLen, m15EmaLen, slAtr, costPerOz = 0.60, riskPct = 0.005 }) {
-  const trendMap = h1Trends[h1EmaLen];
-  let ema15 = bars15[0]?.c || 0;
-  const k15 = 2 / (m15EmaLen + 1);
+function runSim(bars, atrs, tradingDays, { tf, rr, emaLen, slAtr, sessionOnly, costPerOz, riskPct = 0.005 }) {
+  let ema = bars[0]?.c || 0;
+  const k = 2 / (emaLen + 1);
   let pos = null;
-
   let equity = 10000, peak = equity, maxDD = 0;
-  let wins = 0, losses = 0, grossWin = 0, grossLoss = 0;
-  let isW = 0, isL = 0, oosW = 0, oosL = 0;
+  let wins = 0, losses = 0, gw = 0, gl = 0;
 
-  for (let i = 1; i < bars15.length; i++) {
-    const b = bars15[i];
-    ema15 = b.c * k15 + ema15 * (1 - k15);
+  for (let i = 1; i < bars.length; i++) {
+    const b = bars[i];
+    ema = b.c * k + ema * (1 - k);
     const curAtr = atrs[i];
     if (i < 100 || curAtr <= 0) continue;
 
     if (pos) {
       let exitPrice = null;
-      if (pos.dir === 1) {
-        if (b.l <= pos.sl) exitPrice = pos.sl;
-        else if (b.h >= pos.tp) exitPrice = pos.tp;
-      } else {
-        if (b.h >= pos.sl) exitPrice = pos.sl;
-        else if (b.l <= pos.tp) exitPrice = pos.tp;
-      }
-
+      if (b.l <= pos.sl) exitPrice = pos.sl;
+      else if (b.h >= pos.tp) exitPrice = pos.tp;
       if (exitPrice !== null) {
-        const rawDiff = pos.dir === 1 ? (exitPrice - pos.entry) : (pos.entry - exitPrice);
-        const pnl = (rawDiff - costPerOz) * pos.qty;
+        const pnl = (exitPrice - pos.entry - costPerOz) * pos.qty;
         equity += pnl;
-        const isOos = b.ts >= OOS_SPLIT_MS;
-        if (pnl > 0) {
-          wins++; grossWin += pnl;
-          if (isOos) oosW++; else isW++;
-        } else {
-          losses++; grossLoss += Math.abs(pnl);
-          if (isOos) oosL++; else isL++;
-        }
+        if (pnl > 0) { wins++; gw += pnl; }
+        else { losses++; gl += Math.abs(pnl); }
         pos = null;
         if (equity > peak) peak = equity;
         const dd = (peak - equity) / peak * 100;
         if (dd > maxDD) maxDD = dd;
       }
     } else {
-      const h1T = trendMap.get(Math.floor(b.ts / H1_MS) * H1_MS) || 0;
-      const slDist = slAtr * curAtr;
-      const tpDist = slDist * rr;
-      if (h1T === 1 && b.l <= ema15 && b.c > ema15) {
-        pos = { dir: 1, entry: b.c, sl: b.c - slDist, tp: b.c + tpDist, qty: (equity * riskPct) / slDist };
-      } else if (mode === 'BOTH' && h1T === -1 && b.h >= ema15 && b.c < ema15) {
-        pos = { dir: -1, entry: b.c, sl: b.c + slDist, tp: b.c - tpDist, qty: (equity * riskPct) / slDist };
+      if (sessionOnly) {
+        const hr = new Date(b.ts).getUTCHours();
+        // 07:00-18:00 UTC = 12:30-23:30 IST (London + NY)
+        if (hr < 7 || hr >= 18) continue;
+      }
+      const t1h = h1Trend.get(Math.floor(b.ts / H1_MS) * H1_MS) || 0;
+      if (t1h === 1 && b.l <= ema && b.c > ema) {
+        const slDist = slAtr * curAtr;
+        pos = {
+          entry: b.c,
+          sl: b.c - slDist,
+          tp: b.c + slDist * rr,
+          qty: (equity * riskPct) / slDist,
+        };
       }
     }
   }
 
   const trades = wins + losses;
-  const tpd = trades / tradingDays;
   const wr = trades > 0 ? (wins / trades) * 100 : 0;
-  const wrIS = (isW + isL) > 0 ? (isW / (isW + isL)) * 100 : 0;
-  const wrOOS = (oosW + oosL) > 0 ? (oosW / (oosW + oosL)) * 100 : 0;
-  const pf = grossLoss > 0 ? grossWin / grossLoss : 0;
+  const pf = gl > 0 ? gw / gl : 0;
   const ret = ((equity - 10000) / 10000) * 100;
-  return { mode, rr, h1EmaLen, m15EmaLen, slAtr, trades, tpd, wr, wrIS, wrOOS, pf, ret, maxDD };
+  return { tf, rr, emaLen, slAtr, sessionOnly, costPerOz, trades, tpd: trades / tradingDays, wr, pf, ret, maxDD };
 }
 
-function sweep(rr) {
-  const out = [];
-  for (const mode of ['BOTH', 'LONG_ONLY']) {
-    for (const h1EmaLen of [20, 50]) {
-      for (const m15EmaLen of [9, 13, 21]) {
-        for (const slAtr of [1.5, 2.0, 2.5, 3.0]) {
-          out.push(runIntraday({ mode, rr, h1EmaLen, m15EmaLen, slAtr, costPerOz: 0.60 }));
-        }
+const m5Results = [];
+for (const rr of [1.0, 0.5]) {
+  for (const emaLen of [9, 21]) {
+    for (const slAtr of [3.0, 4.0]) {
+      for (const sessionOnly of [false, true]) {
+        m5Results.push(runSim(bars5, atr5, tradingDays5, { tf: '5m', rr, emaLen, slAtr, sessionOnly, costPerOz: 0.30 }));
+        m5Results.push(runSim(bars5, atr5, tradingDays5, { tf: '5m', rr, emaLen, slAtr, sessionOnly, costPerOz: 0.60 }));
       }
     }
   }
-  out.sort((a, b) => b.pf - a.pf || b.wr - a.wr);
-  return out.slice(0, 8);
 }
 
-const top11 = sweep(1.0);
-const top05 = sweep(0.5);
-const startDate = new Date(firstTs).toISOString().slice(0, 10);
-const endDate = new Date(lastTs).toISOString().slice(0, 10);
+const m1Days = Math.max(1, new Set(m1Recent.map(b => Math.floor(b.ts / 86400000))).size);
+const m1Results = [];
+for (const rr of [1.0, 0.5]) {
+  for (const emaLen of [9, 21]) {
+    for (const slAtr of [3.0, 4.0]) {
+      m1Results.push(runSim(m1Recent, atr1, m1Days, { tf: '1m(2024-26)', rr, emaLen, slAtr, sessionOnly: true, costPerOz: 0.30 }));
+      m1Results.push(runSim(m1Recent, atr1, m1Days, { tf: '1m(2024-26)', rr, emaLen, slAtr, sessionOnly: true, costPerOz: 0.60 }));
+    }
+  }
+}
+
+m5Results.sort((a, b) => b.pf - a.pf || b.wr - a.wr);
+m1Results.sort((a, b) => b.pf - a.pf || b.wr - a.wr);
 
 const fmt = (title, rows) => [
   `## ${title}`,
-  '| Mode | 1h-EMA | 15m-EMA | SL(ATR) | Trades | /Day | Win% | IS% | OOS% | PF | Ret% | DD% |',
-  '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
-  ...rows.map(r =>
-    `| ${r.mode} | ${r.h1EmaLen} | ${r.m15EmaLen} | ${r.slAtr.toFixed(1)} | ${r.trades} | **${r.tpd.toFixed(2)}** | **${r.wr.toFixed(1)}%** | ${r.wrIS.toFixed(1)}% | ${r.wrOOS.toFixed(1)}% | ${r.pf.toFixed(2)} | ${r.ret.toFixed(1)}% | ${r.maxDD.toFixed(1)}% |`
+  '| TF | R:R | EMA | SL(ATR) | Session | Cost | Trades | /Day | Win% | PF | Ret% | DD% |',
+  '|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|',
+  ...rows.slice(0, 10).map(r =>
+    `| ${r.tf} | 1:${r.rr} | ${r.emaLen} | ${r.slAtr.toFixed(1)} | ${r.sessionOnly ? 'LDN+NY' : '24h'} | $${r.costPerOz.toFixed(2)} | ${r.trades} | **${r.tpd.toFixed(2)}** | **${r.wr.toFixed(1)}%** | ${r.pf.toFixed(2)} | ${r.ret.toFixed(1)}% | ${r.maxDD.toFixed(1)}% |`
   ),
   '',
 ];
 
 const report = [
-  '# Engine 2 XAUUSD 15m Intraday Sweep ($0.60 Spread+Slippage | 0.5% Risk/Trade)',
-  `- **Range:** ${startDate} -> ${endDate} | **Trading Days:** ${tradingDays.toLocaleString()} | **15m Bars:** ${bars15.length.toLocaleString()}`,
-  '- **Note:** Conservative fill (if SL & TP hit in same 15m bar, SL counted first).',
+  '# Engine 2 XAUUSD 5m (2003-2026) & 1m (2024-2026) High-Frequency Sweep',
+  `- **5m Bars:** ${bars5.length.toLocaleString()} (${tradingDays5} days) | **1m Bars (2024-26):** ${m1Recent.length.toLocaleString()} (${m1Days} days)`,
+  '- **Note:** LONG_ONLY + 1h EMA 20 trend filter. Conservative fill (SL counted first).',
   '',
-  ...fmt('1:1 R:R (15m Intraday)', top11),
-  ...fmt('1:0.5 R:R (15m Intraday)', top05),
+  ...fmt('Top 10 — 5m Timeframe (2003-2026)', m5Results),
+  ...fmt('Top 10 — 1m Timeframe (2024-2026, LDN+NY Killzone)', m1Results),
 ].join('\n');
 
 fs.mkdirSync(outDir, { recursive: true });
