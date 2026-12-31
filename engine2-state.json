@@ -1,0 +1,126 @@
+{
+  "serial": 0,
+  "paused": false,
+  "enabledStrategies": {
+    "SNIPER": true,
+    "CORE": true,
+    "PULLBACK": true,
+    "BREAKOUT": true
+  },
+  "openTrades": {
+    "CORE": null,
+    "SNIPER": null,
+    "PULLBACK": null,
+    "BREAKOUT": null
+  },
+  "stats": {
+    "total": 0,
+    "wins": 0,
+    "losses": 0,
+    "pnlR": 0
+  },
+  "byStrategy": {
+    "SNIPER": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0,
+      "pnlR": 0
+    },
+    "CORE": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0,
+      "pnlR": 0
+    },
+    "PULLBACK": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    },
+    "BREAKOUT": {
+      "total": 0,
+      "wins": 0,
+      "losses": 0,
+      "be": 0,
+      "timed": 0,
+      "hit05": 0,
+      "netR": 0
+    }
+  },
+  "closedTrades": [],
+  "lastSignalTs": 0,
+  "slDay": {},
+  "outbox": [],
+  "tgOffset": 111785861,
+  "lastBarTs": 1798754100000,
+  "lastPrice": 3588.89990234375,
+  "lastRunAt": 1798757469759,
+  "lastDailyReportDate": "",
+  "lastErrorAlert": 0,
+  "lastStaleAlert": 0,
+  "lastNewsWarn": "",
+  "why": {
+    "CORE": "BUY: ✅1hTrend ✅1hMACD ❌Sweep\nSELL: ❌1hTrend ❌1hMACD ❌Sweep\nNateeja: conditions poori nahi (2027-01-01 03:30 IST)",
+    "SNIPER": "BUY: ✅1hTrend ✅1hMACD ❌Sweep ❌Rejection ✅RSI ❌Candle ❌Killzone\nSELL: ❌1hTrend ❌1hMACD ❌Sweep ✅Rejection ✅RSI ❌Candle ❌Killzone\nNateeja: conditions poori nahi (2027-01-01 03:30 IST)",
+    "PULLBACK": "BUY: ✅1hTrend ❌Pullback ❌Killzone\nSELL: ❌1hTrend ❌Pullback ❌Killzone\nNateeja: conditions poori nahi (2027-01-01 03:30 IST)",
+    "BREAKOUT": "BUY: ✅1hTrend ✅1hMACD ❌Breakout ❌Body\nSELL: ❌1hTrend ❌1hMACD ❌Breakout ❌Body\nNateeja: conditions poori nahi (2027-01-01 03:30 IST)"
+  },
+  "backtest": {
+    "day": "2027-01-01",
+    "days": 64,
+    "from": "2026-10-28",
+    "to": "2027-01-01",
+    "by": {
+      "CORE": {
+        "total": 97,
+        "wins": 29,
+        "losses": 34,
+        "be": 32,
+        "timed": 2,
+        "hit05": 62,
+        "netR": -7.183
+      },
+      "SNIPER": {
+        "total": 9,
+        "wins": 4,
+        "losses": 3,
+        "be": 0,
+        "timed": 2,
+        "hit05": 5,
+        "netR": 0.546
+      },
+      "PULLBACK": {
+        "total": 109,
+        "wins": 40,
+        "losses": 33,
+        "be": 35,
+        "timed": 1,
+        "hit05": 75,
+        "netR": 2.513
+      },
+      "BREAKOUT": {
+        "total": 96,
+        "wins": 35,
+        "losses": 31,
+        "be": 30,
+        "timed": 0,
+        "hit05": 65,
+        "netR": 0.384
+      }
+    }
+  },
+  "wantBacktest": false,
+  "openTrade": null
+}
