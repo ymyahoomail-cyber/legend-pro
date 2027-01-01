@@ -199,7 +199,9 @@
         <button data-tf="5m" class="on">5m</button>
         <button data-tf="15m">15m</button>
         <button data-tf="30m">30m</button>
+        <button data-tf="45m">45m</button>
         <button data-tf="1h">1H</button>
+        <button data-tf="2h">2H</button>
         <button data-tf="4h">4H</button>
         <button data-tf="1d">Daily</button>
         <button data-tf="1w">Weekly</button>
@@ -231,7 +233,10 @@
             <option value="1000">1,000 Candles (Fast)</option>
             <option value="3000">3,000 Candles</option>
             <option value="5000">5,000 Candles</option>
-            <option value="10000" selected>10,000 Candles (Max)</option>
+            <option value="10000" selected>10,000 Candles</option>
+            <option value="25000">25,000 Candles</option>
+            <option value="50000">50,000 Candles (Deep)</option>
+            <option value="since2018">From 2018 / Full Available</option>
           </select>
         </label>
         <label>Target (R:R)
@@ -253,7 +258,7 @@
 
     <div class="card" id="histCard" style="display:none;">
       <div class="head" style="margin-bottom:6px;">
-        <strong>📊 Full Multi-Year Archive (2017–2026) — Supertrend (6, 1.5)</strong>
+        <strong>📊 Full Multi-Year Archive (2018–2027) — Supertrend (6, 1.5)</strong>
         <span class="badge top" id="histBadge">Loaded</span>
       </div>
       <div class="hist-box" id="histSummary"></div>
@@ -398,7 +403,8 @@
     ];
 
     const SOURCES = ['Close', 'Open', 'High', 'Low', 'HL2', 'HLC3', 'OHLC4'];
-    const TFS = ['Chart', '1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'];
+    const ALL_TFS = ['1m', '3m', '5m', '15m', '30m', '45m', '1h', '2h', '4h', '1d', '1w', '1M'];
+    const TFS = ['Chart', ...ALL_TFS];
 
     function getDefaultSettingsFor(ind) {
       const n = ind.toLowerCase();
@@ -408,7 +414,7 @@
         color: '#34d399',
         lineWidth: 2,
         showSignals: true,
-        vis: { '1m': true, '3m': true, '5m': true, '15m': true, '30m': true, '1h': true, '4h': true, '1d': true, '1w': true, '1M': true }
+        vis: Object.fromEntries(ALL_TFS.map(k => [k, true]))
       };
       if (n.includes('fvg') || n.includes('fair value gap')) {
         return { ...base, inputs: [
@@ -547,8 +553,7 @@
         body.querySelector('#mWidth').addEventListener('change', e => modalDraft.lineWidth = +e.target.value);
         body.querySelector('#mShowSig').addEventListener('change', e => modalDraft.showSignals = e.target.checked);
       } else {
-        const keys = ['1m','3m','5m','15m','30m','1h','4h','1d','1w','1M'];
-        body.innerHTML = `<div class="vis-grid">${keys.map(k => `
+        body.innerHTML = `<div class="vis-grid">${ALL_TFS.map(k => `
           <label class="tv-check">
             <input type="checkbox" data-vis-k="${k}" ${modalDraft.vis?.[k] !== false ? 'checked' : ''} />
             <span>${k}</span>
@@ -768,7 +773,7 @@
       if (!pair) { card.style.display = 'none'; return; }
 
       let block = null;
-      let rangeTxt = '2017-08 to 2026-11';
+      let rangeTxt = '2018-01 to 2027-01';
       if (state.tf === '1m' && state.hist1m?.symbols?.[pair]) {
         const s = state.hist1m.symbols[pair];
         rangeTxt = s.range || rangeTxt;
@@ -848,30 +853,66 @@
       return `${p.year}-${p.month}-${p.day} (${p.weekday}) ${p.hour}:${p.minute} IST`;
     }
 
-    async function fetchBinanceMax(sym, tf, targetCount = 10000) {
+    // Resample 15m bars into exact 45m candles
+    function aggregateTo45m(bars15m) {
+      const MS_45 = 45 * 60 * 1000;
+      const buckets = new Map();
+      for (const b of bars15m) {
+        const key = Math.floor(b.ts / MS_45) * MS_45;
+        let agg = buckets.get(key);
+        if (!agg) {
+          agg = { ts: key, t: fmtDate(key, '45m'), o: b.o, h: b.h, l: b.l, c: b.c };
+          buckets.set(key, agg);
+        } else {
+          if (b.h > agg.h) agg.h = b.h;
+          if (b.l < agg.l) agg.l = b.l;
+          agg.c = b.c;
+        }
+      }
+      return Array.from(buckets.values()).sort((a, b) => a.ts - b.ts);
+    }
+
+    async function fetchBinanceMax(sym, tf, modeValue = '10000') {
       const pair = sym === 'XAUUSD' ? 'PAXGUSDT' : sym === 'BTCUSD' ? 'BTCUSDT' : sym === 'ETHUSD' ? 'ETHUSDT' : null;
       if (!pair) return null;
+
+      const is45m = tf === '45m';
+      const fetchTf = is45m ? '15m' : tf;
+      const since2018 = modeValue === 'since2018';
+      const startCutoff = Date.UTC(2018, 0, 1);
+      const targetCount = since2018 ? 100000 : Math.max(1000, parseInt(modeValue) || 10000);
+      const fetchTarget = is45m ? targetCount * 3 : targetCount;
+
       let all = [];
       let endTime = null;
-      const maxBatches = Math.ceil(targetCount / 1000);
+      const maxBatches = Math.ceil(fetchTarget / 1000);
       try {
         for (let b = 0; b < maxBatches; b++) {
-          const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${tf}&limit=1000` + (endTime ? `&endTime=${endTime}` : '');
-          $('dataSourceBadge').innerHTML = `<span class="dot"></span> Loading ${all.length}/${targetCount}...`;
+          const url = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${fetchTf}&limit=1000` + (endTime ? `&endTime=${endTime}` : '');
+          const label = since2018 ? `2018+ (${all.length} raw)` : `${all.length}/${fetchTarget}`;
+          $('dataSourceBadge').innerHTML = `<span class="dot"></span> Loading ${label}...`;
           const res = await fetch(url);
           if (!res.ok) break;
           const rows = await res.json();
           if (!Array.isArray(rows) || !rows.length) break;
-          let batch = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+          let batch = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], fetchTf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
           if (sym === 'XAUUSD') {
             batch = batch.filter(bar => !isWeekendIST(bar.ts));
           }
           all = batch.concat(all);
+          if (since2018 && rows[0][0] <= startCutoff) break;
           if (rows.length < 1000) break;
           endTime = rows[0][0] - 1;
         }
+        if (since2018) {
+          all = all.filter(b => b.ts >= startCutoff);
+        }
+        if (is45m) {
+          all = aggregateTo45m(all);
+        }
         return all.length > 20 ? all : null;
       } catch {
+        if (is45m && all.length > 60) return aggregateTo45m(all);
         return all.length > 20 ? all : null;
       }
     }
@@ -880,15 +921,21 @@
       if (state.isFetching || !state.liveCandles.length) return;
       const pair = state.sym === 'XAUUSD' ? 'PAXGUSDT' : state.sym === 'BTCUSD' ? 'BTCUSDT' : state.sym === 'ETHUSD' ? 'ETHUSDT' : null;
       if (!pair) return;
+      const is45m = state.tf === '45m';
+      const fetchTf = is45m ? '15m' : state.tf;
+      const limit = is45m ? 15 : 5;
       try {
-        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${state.tf}&limit=5`);
+        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${fetchTf}&limit=${limit}`);
         if (!res.ok) return;
         const rows = await res.json();
         if (!Array.isArray(rows) || !rows.length) return;
         let updated = false;
-        let latest = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], state.tf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
+        let latest = rows.map(r => ({ ts: r[0], t: fmtDate(r[0], fetchTf), o: +r[1], h: +r[2], l: +r[3], c: +r[4] }));
         if (state.sym === 'XAUUSD') {
           latest = latest.filter(bar => !isWeekendIST(bar.ts));
+        }
+        if (is45m) {
+          latest = aggregateTo45m(latest);
         }
         for (const bar of latest) {
           const idx = state.liveCandles.findIndex(x => x.ts === bar.ts);
@@ -987,7 +1034,7 @@
 
       $('aiSummary').innerHTML =
         `<b>🤖 Live Analysis (${state.sym} · ${state.tf} · ${state.ind} · ${sideTxt}):</b><br>` +
-        `<span style="font-size:11.5px;color:var(--muted);">Range: ${fromDt} → ${toDt} (${candles.length} live candles${state.sym === 'XAUUSD' ? ' • Mon–Fri only' : ''})</span><br>` +
+        `<span style="font-size:11.5px;color:var(--muted);">Range: ${fromDt} → ${toDt} (${candles.length} live candles${state.sym === 'XAUUSD' ? ' • Mon–Fri only' : ''}${state.tf === '45m' ? ' • 45m from 15m' : ''})</span><br>` +
         `Signal ke baad jab <b class="up">${best.label}</b> ne High/Low toda, tab sabse zyada <b>${best.wr.toFixed(1)}%</b> baar target hit huwa (avg move <b>$${fmt(best.avgFav)}</b>, avg SL <b>$${fmt(best.avgSL)}</b>).<br><br>` +
         `${lines}`;
 
@@ -1020,9 +1067,9 @@
     async function refresh() {
       state.isFetching = true;
       renderHistoricalArchive();
-      const target = Math.max(1000, parseInt($('maxCandles').value) || 10000);
+      const modeVal = $('maxCandles').value || '10000';
       $('dataSourceBadge').innerHTML = `<span class="dot"></span> Loading Live...`;
-      const live = await fetchBinanceMax(state.sym, state.tf, target);
+      const live = await fetchBinanceMax(state.sym, state.tf, modeVal);
       state.isFetching = false;
       if (live && live.length > 20) {
         state.liveCandles = live;
