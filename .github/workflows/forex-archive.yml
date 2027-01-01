@@ -1,0 +1,32 @@
+name: Build Forex Backtest Archive (2018-2027)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run 2018-2027 Archive Builder
+        run: python public/forex-backtest/build_archive_2018.py
+
+      - name: Commit updated summary JSON
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/forex-backtest/btc_eth_other_tf_summary.json
+          git diff --staged --quiet || git commit -m "chore(forex-backtest): update 2018-2027 archive with 45m and 2h"
+          git push
