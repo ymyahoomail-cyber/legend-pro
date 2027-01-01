@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Forex Demo Trading</title>
+  <style>
+    :root {
+      --bg: #16070c;
+      --bg-glow: radial-gradient(circle at 15% 10%, rgba(232,69,107,.22), transparent 40%), linear-gradient(155deg, #18070d, #240a14 55%, #14050a);
+      --card: rgba(48, 16, 28, 0.72);
+      --soft: rgba(74, 26, 42, 0.62);
+      --line: rgba(255, 190, 210, 0.16);
+      --line-strong: rgba(255, 190, 210, 0.28);
+      --text: #f7eef1;
+      --muted: #c49ca9;
+      --acc: #e8456b;
+      --acc-2: #ff6b8d;
+      --up: #34d399;
+      --down: #fb7185;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: var(--bg); background-image: var(--bg-glow); background-attachment: fixed;
+      color: var(--text);
+      font: 14px/1.45 "Inter", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 12px 12px 48px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 16px; padding: 14px; margin-bottom: 12px;
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    h1 { font-size: 17px; margin: 0; }
+    h2 { font-size: 14px; margin: 0 0 8px; }
+    .badge { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
+    .badge.live { background: rgba(52,211,153,.14); border-color: var(--up); color: var(--up); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); display: inline-block; animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+    .assets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+    @media (max-width: 560px) { .assets { grid-template-columns: 1fr; } }
+    .asset-btn {
+      background: var(--soft); border: 1px solid var(--line); border-radius: 14px;
+      padding: 10px 12px; color: var(--text); text-align: left; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; transition: .15s;
+    }
+    .asset-btn.on {
+      border-color: var(--acc);
+      box-shadow: 0 0 0 1px var(--acc), 0 6px 18px rgba(0,0,0,.25);
+      background: linear-gradient(135deg, rgba(232,69,107,.22), var(--soft));
+    }
+    .asset-price { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+    @media (max-width: 600px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    .stat { background: var(--soft); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; }
+    .stat small { display: block; font-size: 11px; color: var(--muted); }
+    .stat strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+
+    .trade-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; align-items: end; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+    input, button {
+      font: inherit; color: var(--text); background: var(--soft);
+      border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; min-height: 40px;
+    }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .buy-btn { background: linear-gradient(135deg, #10b981, #34d399); border: none; color: #052e16; font-weight: 800; font-size: 15px; cursor: pointer; }
+    .sell-btn { background: linear-gradient(135deg, #e11d48, #fb7185); border: none; color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; }
+    .close-btn { background: rgba(251,113,133,.18); border-color: var(--down); color: var(--down); padding: 4px 10px; min-height: 30px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .reset-btn { min-height: 32px; padding: 4px 10px; font-size: 11.5px; cursor: pointer; }
+
+    .up { color: var(--up); } .down { color: var(--down); }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; white-space: nowrap; }
+    th, td { padding: 8px 7px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .empty { text-align: center; color: var(--muted); padding: 14px; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="head">
+        <h1>Demo Trading (Live Paper)</h1>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="badge live"><span class="dot"></span> LIVE Feed</span>
+          <button type="button" class="reset-btn" id="resetBtn">Reset $10,000</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><small>Balance</small><strong id="balVal">$10,000.00</strong></div>
+        <div class="stat"><small>Equity</small><strong id="eqVal">$10,000.00</strong></div>
+        <div class="stat"><small>Floating P&amp;L</small><strong id="floatVal">$0.00</strong></div>
+        <div class="stat"><small>Realized P&amp;L</small><strong id="realVal">$0.00</strong></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Select Asset</h2>
+      <div class="assets" id="assetGrid">
+        <button type="button" class="asset-btn on" data-sym="XAUUSD">
+          <span><strong>Gold</strong><br><small style="color:var(--muted);">XAUUSD</small></span>
+          <span class="asset-price" id="px-XAUUSD">-</span>
+        </button>
+        <button type="button" class="asset-btn" data-sym="BTCUSD">
+          <span><strong>Bitcoin</strong><br><small style="color:var(--muted);">BTCUSD</small></span>
+          <span class="asset-price" id="px-BTCUSD">-</span>
+        </button>
+        <button type="button" class="asset-btn" data-sym="ETHUSD">
+          <span><strong>Ethereum</strong><br><small style="color:var(--muted);">ETHUSD</small></span>
+          <span class="asset-price" id="px-ETHUSD">-</span>
+        </button>
+      </div>
+
+      <div class="trade-form">
+        <label>Quantity (Units)
+          <input type="number" id="qtyInput" value="1" min="0.001" step="0.01" />
+        </label>
+        <label>Stop Loss (Optional)
+          <input type="number" id="slInput" placeholder="Price" step="0.01" />
+        </label>
+        <label>Take Profit (Optional)
+          <input type="number" id="tpInput" placeholder="Price" step="0.01" />
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" class="buy-btn" id="buyBtn">BUY XAUUSD</button>
+        <button type="button" class="sell-btn" id="sellBtn">SELL XAUUSD</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Open Positions (<span id="openCount">0</span>)</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Asset</th><th>Side</th><th>Qty</th><th>Entry</th><th>Live</th><th>SL / TP</th><th>P&amp;L ($)</th><th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="openBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Trade History (<span id="histCount">0</span>)</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Asset</th><th>Side</th><th>Qty</th><th>Entry</th><th>Exit</th><th>P&amp;L ($)</th><th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="histBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Sync with Legend Pro Theme Settings
+    function applyLegendProTheme() {
+      try {
+        const hex = localStorage.getItem('legend_pro_accent');
+        const bg = localStorage.getItem('legend_pro_bg');
+        if (!hex) return;
+        const h = hex.replace('#', '');
+        const r = parseInt(h.slice(0, 2), 16) || 232;
+        const g = parseInt(h.slice(2, 4), 16) || 69;
+        const b = parseInt(h.slice(4, 6), 16) || 107;
+        const isPureBlack = bg === '#050507';
+        const baseBg = bg || `rgb(${Math.round(r * 0.08)}, ${Math.round(g * 0.06)}, ${Math.round(b * 0.08)})`;
+        const glow = isPureBlack
+          ? `linear-gradient(155deg, #050507 0%, #0b0b10 52%, #030304 100%)`
+          : `radial-gradient(circle at 12% 8%, rgba(${r}, ${g}, ${b}, 0.22), transparent 38%), radial-gradient(circle at 88% 18%, rgba(${r}, ${g}, ${b}, 0.16), transparent 42%), linear-gradient(155deg, ${baseBg} 0%, rgba(${Math.round(r * 0.14)}, ${Math.round(g * 0.09)}, ${Math.round(b * 0.12)}, 1) 52%, ${baseBg} 100%)`;
+        const rt = document.documentElement;
+        rt.style.setProperty('--acc', hex);
+        rt.style.setProperty('--acc-2', hex);
+        rt.style.setProperty('--bg', baseBg);
+        rt.style.setProperty('--bg-glow', glow);
+        rt.style.setProperty('--card', isPureBlack ? 'rgba(18,18,22,.92)' : `rgba(${Math.round(r*0.2)}, ${Math.round(g*0.12)}, ${Math.round(b*0.16)}, 0.88)`);
+        rt.style.setProperty('--soft', isPureBlack ? 'rgba(28,28,34,.88)' : `rgba(${Math.round(r*0.28)}, ${Math.round(g*0.16)}, ${Math.round(b*0.22)}, 0.82)`);
+        rt.style.setProperty('--line', `rgba(${r}, ${g}, ${b}, 0.24)`);
+        rt.style.setProperty('--line-strong', `rgba(${r}, ${g}, ${b}, 0.38)`);
+        document.body.style.backgroundColor = baseBg;
+        document.body.style.backgroundImage = glow;
+      } catch {}
+    }
+    applyLegendProTheme();
+    window.addEventListener('storage', e => {
+      if (e.key === 'legend_pro_accent' || e.key === 'legend_pro_bg') applyLegendProTheme();
+    });
+
+    const PAIR_MAP = { XAUUSD: 'PAXGUSDT', BTCUSD: 'BTCUSDT', ETHUSD: 'ETHUSDT' };
+    const STORE_KEY = 'legend_pro_demo_trading_v1';
+    const DEFAULT_BAL = 10000;
+
+    let selectedSym = 'XAUUSD';
+    let prices = { XAUUSD: 0, BTCUSD: 0, ETHUSD: 0 };
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+        if (s && typeof s === 'object') return s;
+      } catch {}
+      return { balance: DEFAULT_BAL, serial: 0, open: [], history: [] };
+    }
+    const saveState = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    const fmt = (v, d = 2) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    const pnlCls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+    const signUsd = v => `${v >= 0 ? '+' : '-'}$${fmt(Math.abs(v))}`;
+
+    function calcPnl(t, livePx) {
+      if (!livePx) return 0;
+      const diff = t.side === 'BUY' ? (livePx - t.entry) : (t.entry - livePx);
+      return diff * t.qty;
+    }
+
+    function openTrade(side) {
+      const px = prices[selectedSym];
+      if (!px) return;
+      const qty = Math.max(0.001, parseFloat(document.getElementById('qtyInput').value) || 0);
+      const sl = parseFloat(document.getElementById('slInput').value) || null;
+      const tp = parseFloat(document.getElementById('tpInput').value) || null;
+      state.open.unshift({
+        id: ++state.serial,
+        sym: selectedSym,
+        side,
+        qty,
+        entry: px,
+        sl,
+        tp,
+        openedAt: Date.now()
+      });
+      saveState();
+      render();
+    }
+
+    function closeTrade(id, reason = 'MANUAL') {
+      const idx = state.open.findIndex(x => x.id === id);
+      if (idx === -1) return;
+      const t = state.open[idx];
+      const exitPx = prices[t.sym] || t.entry;
+      const pnl = calcPnl(t, exitPx);
+      state.balance += pnl;
+      state.open.splice(idx, 1);
+      state.history.unshift({ ...t, exit: exitPx, pnl, reason, closedAt: Date.now() });
+      state.history = state.history.slice(0, 150);
+      saveState();
+      render();
+    }
+
+    function checkAutoSlTp() {
+      let changed = false;
+      for (const t of [...state.open]) {
+        const px = prices[t.sym];
+        if (!px) continue;
+        if (t.side === 'BUY') {
+          if (t.sl && px <= t.sl) { closeTrade(t.id, 'SL HIT'); changed = true; }
+          else if (t.tp && px >= t.tp) { closeTrade(t.id, 'TP HIT'); changed = true; }
+        } else {
+          if (t.sl && px >= t.sl) { closeTrade(t.id, 'SL HIT'); changed = true; }
+          else if (t.tp && px <= t.tp) { closeTrade(t.id, 'TP HIT'); changed = true; }
+        }
+      }
+      return changed;
+    }
+
+    function render() {
+      for (const sym of Object.keys(PAIR_MAP)) {
+        const el = document.getElementById('px-' + sym);
+        if (el) el.textContent = prices[sym] ? '$' + fmt(prices[sym], sym === 'XAUUSD' ? 2 : 1) : '-';
+      }
+
+      const floating = state.open.reduce((a, t) => a + calcPnl(t, prices[t.sym]), 0);
+      const realized = state.history.reduce((a, t) => a + (t.pnl || 0), 0);
+      const equity = state.balance + floating;
+
+      document.getElementById('balVal').textContent = '$' + fmt(state.balance);
+      document.getElementById('eqVal').textContent = '$' + fmt(equity);
+      const fEl = document.getElementById('floatVal');
+      fEl.textContent = signUsd(floating); fEl.className = pnlCls(floating);
+      const rEl = document.getElementById('realVal');
+      rEl.textContent = signUsd(realized); rEl.className = pnlCls(realized);
+
+      document.getElementById('openCount').textContent = state.open.length;
+      document.getElementById('openBody').innerHTML = state.open.length
+        ? state.open.map(t => {
+            const live = prices[t.sym] || t.entry;
+            const pnl = calcPnl(t, live);
+            return `<tr>
+              <td>#${t.id}</td>
+              <td><strong>${t.sym}</strong></td>
+              <td class="${t.side === 'BUY' ? 'up' : 'down'}"><strong>${t.side}</strong></td>
+              <td>${t.qty}</td>
+              <td>$${fmt(t.entry)}</td>
+              <td>$${fmt(live)}</td>
+              <td>${t.sl || '-'} / ${t.tp || '-'}</td>
+              <td class="${pnlCls(pnl)}"><strong>${signUsd(pnl)}</strong></td>
+              <td><button type="button" class="close-btn" data-close="${t.id}">Close</button></td>
+            </tr>`;
+          }).join('')
+        : `<tr><td colspan="9" class="empty">Koi open trade nahi hai.</td></tr>`;
+
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.onclick = () => closeTrade(Number(btn.dataset.close), 'MANUAL');
+      });
+
+      document.getElementById('histCount').textContent = state.history.length;
+      document.getElementById('histBody').innerHTML = state.history.length
+        ? state.history.map(t => `<tr>
+            <td>#${t.id}</td>
+            <td>${t.sym}</td>
+            <td class="${t.side === 'BUY' ? 'up' : 'down'}"><strong>${t.side}</strong></td>
+            <td>${t.qty}</td>
+            <td>$${fmt(t.entry)}</td>
+            <td>$${fmt(t.exit)}</td>
+            <td class="${pnlCls(t.pnl)}"><strong>${signUsd(t.pnl)}</strong></td>
+            <td>${t.reason}</td>
+          </tr>`).join('')
+        : `<tr><td colspan="8" class="empty">Abhi koi closed trade nahi hai.</td></tr>`;
+    }
+
+    async function fetchLivePrices() {
+      const syms = Object.values(PAIR_MAP);
+      try {
+        const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbols=${encodeURIComponent(JSON.stringify(syms))}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const rows = await res.json();
+        for (const [k, pair] of Object.entries(PAIR_MAP)) {
+          const hit = rows.find(r => r.symbol === pair);
+          if (hit) prices[k] = parseFloat(hit.price);
+        }
+        checkAutoSlTp();
+        render();
+      } catch {}
+    }
+
+    document.getElementById('assetGrid').addEventListener('click', e => {
+      const btn = e.target.closest('[data-sym]');
+      if (!btn) return;
+      selectedSym = btn.dataset.sym;
+      document.querySelectorAll('#assetGrid .asset-btn').forEach(b => b.classList.toggle('on', b === btn));
+      document.getElementById('buyBtn').textContent = `BUY ${selectedSym}`;
+      document.getElementById('sellBtn').textContent = `SELL ${selectedSym}`;
+    });
+
+    document.getElementById('buyBtn').onclick = () => openTrade('BUY');
+    document.getElementById('sellBtn').onclick = () => openTrade('SELL');
+    document.getElementById('resetBtn').onclick = () => {
+      state = { balance: DEFAULT_BAL, serial: 0, open: [], history: [] };
+      saveState();
+      render();
+    };
+
+    render();
+    fetchLivePrices();
+    setInterval(fetchLivePrices, 1500);
+  </script>
+</body>
+</html>
