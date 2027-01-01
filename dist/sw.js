@@ -1,6 +1,6 @@
 // App shell only. Market data and the /api/ server are never cached.
-const CACHE = 'legend-pro-45e8a776ab';
-const FILES = ["./","chunk-3RNHDNP5.js","chunk-44ZIGY3D.js","chunk-4YSKKC3V.js","chunk-5AAWDIPU.js","chunk-FB7ZW2PG.js","chunk-KXOVW7MA.js","chunk-LCX6BQLT.js","chunk-LQOCV6SZ.js","chunk-Q7SGHH6E.js","chunk-UNYUS6TG.js","chunk-VBHO6WWT.js","chunk-WWY7H6W2.js","demo-nav.js","icon-192.png","icon-512.png","icon.svg","index.html","main-LF3AYWAK.js","main-OJSFNFGG.css","manifest.webmanifest","scan.worker-LZ3NGN4T.js"];
+const CACHE = 'legend-pro-ec82036808';
+const FILES = ["./","chunk-3RNHDNP5.js","chunk-44ZIGY3D.js","chunk-4YSKKC3V.js","chunk-5AAWDIPU.js","chunk-FB7ZW2PG.js","chunk-KXOVW7MA.js","chunk-LCX6BQLT.js","chunk-LQOCV6SZ.js","chunk-Q7SGHH6E.js","chunk-UNYUS6TG.js","chunk-VBHO6WWT.js","chunk-WWY7H6W2.js","demo-nav.js","icon-192.png","icon-512.png","icon.svg","index.html","main-FOPSVBRX.js","main-OJSFNFGG.css","manifest.webmanifest","scan.worker-LZ3NGN4T.js"];
 
 self.addEventListener('install', e =>
   e.waitUntil(
