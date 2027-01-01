@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 type RiskLevel = 'green' | 'yellow' | 'red';
 
@@ -27,9 +27,25 @@ export function buildNewsUrl(symbol: string): string {
 export const NewsDot: React.FC<NewsDotProps> = ({ symbol, size = 9 }) => {
   const [open, setOpen] = useState(false);
   const [level] = useState<RiskLevel>('green');
+  const wrapRef = useRef<HTMLSpanElement>(null);
 
   const cleanSym = symbol.replace(/\.(NS|BO)$/i, '').replace(/-(EQ|BE)$/i, '').trim().toUpperCase();
   const newsUrl = buildNewsUrl(cleanSym);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+    };
+  }, [open]);
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -37,7 +53,7 @@ export const NewsDot: React.FC<NewsDotProps> = ({ symbol, size = 9 }) => {
   };
 
   return (
-    <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', marginLeft: 5 }}>
+    <span ref={wrapRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', marginLeft: 5 }}>
       <button
         type="button"
         onClick={handleClick}
@@ -75,19 +91,23 @@ export const NewsDot: React.FC<NewsDotProps> = ({ symbol, size = 9 }) => {
           onClick={e => e.stopPropagation()}
           style={{
             position: 'absolute',
-            top: '130%',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 90,
-            minWidth: 190,
-            padding: '8px 10px',
+            top: 'calc(100% + 6px)',
+            right: 0,
+            left: 'auto',
+            transform: 'none',
+            zIndex: 999,
+            width: 200,
+            maxWidth: 'calc(100vw - 32px)',
+            boxSizing: 'border-box',
+            padding: '10px 12px',
             borderRadius: 10,
             background: 'var(--card-solid, #1e0b12)',
             border: '1px solid var(--line-strong, rgba(255,255,255,.24))',
-            boxShadow: '0 8px 24px rgba(0,0,0,.5)',
+            boxShadow: '0 10px 28px rgba(0,0,0,.6)',
             fontSize: 11,
             color: 'var(--text, #fff)',
             whiteSpace: 'normal',
+            wordBreak: 'break-word',
             textAlign: 'left',
           }}
         >
