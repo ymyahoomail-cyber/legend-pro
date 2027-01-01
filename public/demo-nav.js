@@ -6,8 +6,8 @@
     const els = aside.querySelectorAll('button, a');
     for (const el of els) {
       if (el.id === ID) continue;
-      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (/^paper\s*trade$/i.test(txt)) return el;
+      const txt = (el.textContent || '').toLowerCase().replace(/\s+/g, ' ').trim();
+      if (txt.includes('paper trade')) return el;
     }
     return null;
   }
@@ -19,7 +19,7 @@
     if (refBtn && refBtn.className) {
       btn.className = refBtn.className;
     } else {
-      btn.style.cssText = 'width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#fff;font-size:14px;cursor:pointer;text-align:left;';
+      btn.style.cssText = 'width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#fff;font-size:14px;cursor:pointer;text-align:left;margin-top:6px;';
     }
     btn.innerHTML = '<span aria-hidden="true">🧪</span><span>Demo Trading</span>';
     btn.addEventListener('click', (e) => {
@@ -43,15 +43,15 @@
       } else if (paperBtn.className && demoBtn.className !== paperBtn.className) {
         demoBtn.className = paperBtn.className;
       }
-
-      // Check agar pehle se Paper Trade ke theek baad nahi laga hai
       if (paperBtn.nextElementSibling !== demoBtn) {
         paperBtn.insertAdjacentElement('afterend', demoBtn);
       }
+    } else if (!demoBtn) {
+      demoBtn = createBtn(null);
+      aside.appendChild(demoBtn);
     }
   }
 
-  // Initial + React render ke baad automatically sahi jagah par rakhne ke liye
   placeButton();
   const obs = new MutationObserver(() => placeButton());
   obs.observe(document.documentElement, { childList: true, subtree: true });
