@@ -1,23 +1,23 @@
 (function () {
   function mountDemoButton() {
-    var aside = document.querySelector('#root aside');
+    var aside = document.querySelector('#root aside') || document.querySelector('aside');
     if (!aside || aside.querySelector('[data-tab="demo-trading"]')) return;
 
     var ptBtn = aside.querySelector('[data-tab="paper-trade"]');
     if (!ptBtn) {
-      var btns = aside.querySelectorAll('button');
+      var btns = aside.querySelectorAll('button, a');
       for (var i = 0; i < btns.length; i++) {
-        if ((btns[i].textContent || '').trim() === 'Paper Trade') {
+        var txt = (btns[i].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (txt.includes('paper trade')) {
           ptBtn = btns[i];
           break;
         }
       }
     }
-    if (!ptBtn) return;
 
     var demoBtn = document.createElement('button');
     demoBtn.type = 'button';
-    demoBtn.className = ptBtn.className || 'nav-item sub-item';
+    demoBtn.className = (ptBtn && ptBtn.className) ? ptBtn.className : 'nav-item sub-item';
     demoBtn.setAttribute('data-tab', 'demo-trading');
     demoBtn.textContent = 'Demo Trading';
 
@@ -42,9 +42,13 @@
       window.location.hash = '#forex/demo-trading';
     });
 
-    ptBtn.insertAdjacentElement('afterend', demoBtn);
+    if (ptBtn) {
+      ptBtn.insertAdjacentElement('afterend', demoBtn);
+    } else {
+      aside.appendChild(demoBtn);
+    }
   }
 
   mountDemoButton();
-  setInterval(mountDemoButton, 600);
+  setInterval(mountDemoButton, 500);
 })();
