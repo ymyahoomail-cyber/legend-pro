@@ -385,15 +385,6 @@ function marketShouldBeOpen(now) {
   return h < 17 || h >= 19;
 }
 
-function heartbeat(state, now) {
-  const hr = new Date(now + IST).getUTCHours();
-  if (hr < rules.heartbeat_hour_ist || state.lastDailyReportDate === istDay(now)) return;
-  state.lastDailyReportDate = istDay(now);
-  const day = state.closedTrades.filter((t) => now - t.closedAt < 86400000);
-  queue(state, `💓 <b>Engine 2 zinda hai</b> — ${istStr(now)}\nPichhle 24h: ${day.length} closed, Net R ${f2(day.reduce((a, t) => a + t.netR, 0))}\n` +
-    `Strategies ON: ${STRATS.filter((x) => state.enabledStrategies[x.id]).length}/${STRATS.length}\nDetail: /stats`);
-}
-
 async function main() {
   if (!TOKEN || !CHAT) throw new Error('TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID secret missing');
   const state = loadState();
@@ -416,19 +407,12 @@ async function main() {
       }
       scalpSignals(state, m1, raw, now);
       const ageMin = (now - last.ts - M5) / 60000;
-      if (ageMin > 40 && marketShouldBeOpen(now) && now - state.lastStaleAlert > 6 * H1) {
-        state.lastStaleAlert = now;
-        queue(state, `⚠️ Data purana hai: last candle ${istStr(last.ts)}. Holiday ya Yahoo problem.`);
+      if (ageMin > 40 && marketShouldBeOpen(now)) {
+        console.log(`[STALE] last candle ${istStr(last.ts)}`);
       }
     } catch (e) {
       console.error('[DATA]', e.message);
       process.exitCode = 1;
-      if (now - state.lastErrorAlert > H1) { state.lastErrorAlert = now; queue(state, `⚠️ Engine 2 data error: ${esc(e.message)}`); }
-    }
-    heartbeat(state, now);
-    if (!(rules.news_events_utc || []).some((e) => Date.parse(e.utc) > now) && state.lastNewsWarn !== istDay(now)) {
-      state.lastNewsWarn = istDay(now);
-      queue(state, '⚠️ News blackout list me koi aane wali date nahi bachi (engine2-rules.json).');
     }
     for (const k of Object.keys(state.slDay)) if (!k.startsWith(istDay(now)) && !k.startsWith(istDay(now - 86400000))) delete state.slDay[k];
     state.lastRunAt = now;
