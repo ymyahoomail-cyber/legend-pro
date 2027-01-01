@@ -1,54 +1,58 @@
-(function () {
-  function mountDemoButton() {
-    var aside = document.querySelector('#root aside') || document.querySelector('aside');
-    if (!aside || aside.querySelector('[data-tab="demo-trading"]')) return;
+(() => {
+  const TARGET_URL = '/forex-demo-trading/';
+  const ID = 'lp-demo-trading-btn';
 
-    var ptBtn = aside.querySelector('[data-tab="paper-trade"]');
-    if (!ptBtn) {
-      var btns = aside.querySelectorAll('button, a');
-      for (var i = 0; i < btns.length; i++) {
-        var txt = (btns[i].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        if (txt.includes('paper trade')) {
-          ptBtn = btns[i];
-          break;
-        }
-      }
+  function findPaperTradeBtn(aside) {
+    const els = aside.querySelectorAll('button, a');
+    for (const el of els) {
+      if (el.id === ID) continue;
+      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/^paper\s*trade$/i.test(txt)) return el;
     }
+    return null;
+  }
 
-    var demoBtn = document.createElement('button');
-    demoBtn.type = 'button';
-    demoBtn.className = (ptBtn && ptBtn.className) ? ptBtn.className : 'nav-item sub-item';
-    demoBtn.setAttribute('data-tab', 'demo-trading');
-    demoBtn.textContent = 'Demo Trading';
-
-    demoBtn.addEventListener('click', function () {
-      var panel = document.querySelector('#paperTradePanel');
-      if (!panel && aside.parentElement) {
-        panel = document.createElement('section');
-        panel.id = 'paperTradePanel';
-        panel.className = 'tab-panel';
-        aside.parentElement.appendChild(panel);
-      }
-      aside.querySelectorAll('[data-tab]').forEach(function (el) {
-        el.classList.toggle('is-active', el === demoBtn);
-      });
-      document.querySelectorAll('#root .page, #root .chat').forEach(function (el) {
-        if (el.id !== 'paperTradePanel') el.hidden = true;
-      });
-      if (panel) {
-        panel.hidden = false;
-        panel.innerHTML = '<iframe src="/forex-demo-trading/index.html" style="width:100%;height:88vh;border:0;border-radius:14px;background:transparent;" title="Forex Demo Trading"></iframe>';
-      }
-      window.location.hash = '#forex/demo-trading';
-    });
-
-    if (ptBtn) {
-      ptBtn.insertAdjacentElement('afterend', demoBtn);
+  function createBtn(refBtn) {
+    const btn = document.createElement('button');
+    btn.id = ID;
+    btn.type = 'button';
+    if (refBtn && refBtn.className) {
+      btn.className = refBtn.className;
     } else {
-      aside.appendChild(demoBtn);
+      btn.style.cssText = 'width:100%;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#fff;font-size:14px;cursor:pointer;text-align:left;';
+    }
+    btn.innerHTML = '<span aria-hidden="true">🧪</span><span>Demo Trading</span>';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.location.href = TARGET_URL;
+    });
+    return btn;
+  }
+
+  function placeButton() {
+    const aside = document.querySelector('aside');
+    if (!aside) return;
+
+    const paperBtn = findPaperTradeBtn(aside);
+    let demoBtn = document.getElementById(ID);
+
+    if (paperBtn) {
+      if (!demoBtn) {
+        demoBtn = createBtn(paperBtn);
+      } else if (paperBtn.className && demoBtn.className !== paperBtn.className) {
+        demoBtn.className = paperBtn.className;
+      }
+
+      // Check agar pehle se Paper Trade ke theek baad nahi laga hai
+      if (paperBtn.nextElementSibling !== demoBtn) {
+        paperBtn.insertAdjacentElement('afterend', demoBtn);
+      }
     }
   }
 
-  mountDemoButton();
-  setInterval(mountDemoButton, 500);
+  // Initial + React render ke baad automatically sahi jagah par rakhne ke liye
+  placeButton();
+  const obs = new MutationObserver(() => placeButton());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
 })();
